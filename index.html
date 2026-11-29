@@ -270,6 +270,12 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     </div>
     <div class="field"><label for="sc-conf">Confiance minimum (strictement supérieure à, %)</label>
       <input id="sc-conf" type="number" value="55" min="30" max="95" step="1"></div>
+    <div class="grid2">
+      <div class="field"><label for="sc-vol">Volume par trade (lots)</label>
+        <input id="sc-vol" type="number" value="0.01" min="0.01" step="0.01"></div>
+      <div class="field"><label for="sc-auto">Envoi automatique sur MT5</label>
+        <select id="sc-auto"><option value="off" selected>Désactivé (alertes seulement)</option><option value="on">Activé (compte démo)</option></select></div>
+    </div>
     <button class="btn primary" id="sc-toggle">▶️ Démarrer le scan</button>
     <p class="hint" id="sc-state">Inactif</p>
     <p class="hint">Le scanner analyse la watchlist à intervalle régulier et te prévient (notification et Telegram) quand un setup atteint le R/R minimum. Il n'envoie <strong>aucun ordre</strong>. Il ne fonctionne que si l'onglet reste ouvert et l'appareil éveillé.</p>
@@ -889,11 +895,13 @@ async function scanOnce(){
     const price=lastC[lastC.length-1].close,lv=levels(res,syn,price);
     if(lv.rrNum<minRR||lv.rrNum>MAX_RR)continue;
     const key=sym+'|'+syn.signal+'|'+fmt(lv.en);
-    if(SC.seen.has(key))continue;
-    SC.seen.set(key,Date.now());
+    const seenAt=load('smc_seen',{});
+    if(seenAt[key]&&Date.now()-seenAt[key]<4*3600e3)continue;
+    seenAt[key]=Date.now();store('smc_seen',seenAt);
     SC.log.unshift({ts:Date.now(),sym,signal:syn.signal,conf:syn.conf,en:lv.en,sl:lv.sl,tp:lv.tp,rr:lv.rr});
     SC.log=SC.log.slice(0,50);store('smc_scanlog',SC.log);
     notify('Setup détecté',sym+' · '+syn.signal+' ('+syn.conf+'%) · R/R '+lv.rr);
+    if($('sc-auto').value==='on')await autoSend({sym,signal:syn.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:syn.conf,rr:lv.rr});
     tgSend('📡 *Scan SMC*\n'+sym+' — *'+syn.signal+'* ('+syn.conf+'%)\nEntrée '+fmt(lv.en)+' · SL '+fmt(lv.sl)+' · TP '+fmt(lv.tp)+'\nR/R '+lv.rr);
    }catch(e){console.warn('scan '+sym+' : '+e.message);}
   }
@@ -912,6 +920,31 @@ function toggleScan(){
  $('sc-toggle').textContent='⏹ Arrêter le scan';
  $('sc-state').textContent='Actif · toutes les '+min+' min';
  scanOnce();
+}
+
+/* ═══════════════ ENVOI AUTO DES SIGNAUX VERS MT5 ═══════════════ */
+const MAX_OPEN_AUTO=2;
+const MT5_NAME={'FTSE':'UK100'}; // adapte selon le nom exact chez ton broker
+const mt5Sym=s=>MT5_NAME[s]||s.replace('/','');
+const DUP_MS=4*3600e3;
+async function autoSend(s){
+ const sent=load('smc_sent',{}),now=Date.now();
+ const dupKey=s.sym+'|'+s.signal;
+ if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return; // déjà envoyé récemment
+ try{
+  const sym=mt5Sym(s.sym),buy=s.signal==='ACHAT';
+  const open=await MT.call('/positions');
+  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return; // position déjà ouverte dans ce sens
+  if(open.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions atteinte','warn',4000);return;}
+  const vol=+$('sc-vol').value||0.01;
+  const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp})});
+  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
+  if(done){sent[dupKey]=now;store('smc_sent',sent);}
+  const txt=(done?'✅ Position ouverte ':'⚠️ Ordre refusé ')+sym+' '+s.signal+' '+vol+' lot · SL '+fmt(s.sl)+' · TP '+fmt(s.tp);
+  toast(done?'Position ouverte sur MT5 ✓':'Ordre refusé : '+(r&&r.stringCode),done?'ok':'warn',4500);
+  notify('MT5 auto',txt);
+  tgSend(txt);
+ }catch(e){toast('Auto MT5 : '+e.message,'err',4500);}
 }
 
 /* ═══════════════ MT5 · METAAPI ═══════════════ */
