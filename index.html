@@ -248,6 +248,11 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <button class="btn" id="push-on">🔔 Activer</button><button class="btn" id="push-test">🧪 Tester</button>
     <div class="hint" id="push-status" style="margin-top:6px">Statut : en attente</div>
   </div>
+  <div class="card"><h2>Diagnostic symboles Deriv</h2>
+    <button class="btn" id="diag-sym">🔎 Lister les symboles disponibles chez Deriv</button>
+    <textarea id="diag-out" readonly style="width:100%;height:160px;margin-top:8px;font:12px ui-monospace,monospace;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
+    <p class="hint">Copie ce texte et envoie-le-moi : je corrigerai les noms exacts.</p>
+  </div>
   <div class="card"><h2>Données</h2>
     <button class="btn bad" id="clear" style="width:100%">🗑️ Effacer les positions</button>
     <button class="btn" id="export" style="width:100%">📥 Exporter le journal (JSON)</button>
@@ -259,7 +264,8 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card">
     <h2>Scanner automatique</h2>
     <div class="field"><label for="sc-list">Watchlist (séparée par des virgules)</label>
-      <input id="sc-list" value="GBP/JPY,USD/CAD,USD/CHF,EUR/USD,XAU/USD,FTSE"></div>
+      <input id="sc-list" value="GBP/JPY,USD/CAD,USD/CHF,EUR/USD,XAU/USD,FTSE">
+      <div class="groups" id="sc-groups"></div></div>
     <div class="grid3">
       <div class="field"><label for="sc-every">Fréquence</label>
         <select id="sc-every"><option value="15">15 min</option><option value="30">30 min</option></select></div>
@@ -276,6 +282,8 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="field"><label for="sc-auto">Envoi automatique sur MT5</label>
         <select id="sc-auto"><option value="off" selected>Désactivé (alertes seulement)</option><option value="on">Activé (compte démo)</option></select></div>
     </div>
+    <div class="field"><label for="sc-mode">Type d'entrée</label>
+      <select id="sc-mode"><option value="limit" selected>Limit sur l'Order Block (recommandé)</option><option value="market">Au marché</option></select></div>
     <button class="btn primary" id="sc-toggle">▶️ Démarrer le scan</button>
     <p class="hint" id="sc-state">Inactif</p>
     <p class="hint">Le scanner analyse la watchlist à intervalle régulier et te prévient (notification et Telegram) quand un setup atteint le R/R minimum. Il n'envoie <strong>aucun ordre</strong>. Il ne fonctionne que si l'onglet reste ouvert et l'appareil éveillé.</p>
@@ -289,7 +297,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <h2>Connexion bridge MT5 (VPS)</h2>
     <div class="field"><label for="mt-token">Clé API du bridge</label><input id="mt-token" type="password" placeholder="ta clé secrète"></div>
     <div class="grid2">
-      <div class="field"><label for="mt-account">URL HTTPS du bridge</label><input id="mt-account" placeholder="https://xxxx.trycloudflare.com"></div>
+      <div class="field"><label for="mt-account">URL WebSocket du bridge</label><input id="mt-account" placeholder="wss://xxxx.trycloudflare.com"></div>
       <div class="field" hidden><label for="mt-region">Région du compte</label>
         <select id="mt-region"><option value="new-york">New York</option><option value="london">Londres</option><option value="singapore">Singapour</option></select></div>
     </div>
@@ -299,6 +307,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card"><h2>Compte</h2><div id="mt-status"><div class="empty">Non connecté</div></div>
     <button class="btn" id="mt-refresh">🔄 Actualiser</button></div>
   <div class="card"><h2>Positions MT5</h2><div id="mt-pos"></div></div>
+  <div class="card"><h2>Ordres en attente</h2><div id="mt-orders"></div></div>
   <div class="card">
     <h2>Nouvel ordre au marché</h2>
     <div class="grid2">
@@ -337,7 +346,7 @@ const SYMBOLS={
 const DERIV_MAP={
  'EUR/USD':'frxEURUSD','GBP/USD':'frxGBPUSD','USD/JPY':'frxUSDJPY','USD/CHF':'frxUSDCHF','AUD/USD':'frxAUDUSD','USD/CAD':'frxUSDCAD','NZD/USD':'frxNZDUSD','EUR/GBP':'frxEURGBP','EUR/JPY':'frxEURJPY','GBP/JPY':'frxGBPJPY','EUR/CHF':'frxEURCHF','EUR/AUD':'frxEURAUD','GBP/CHF':'frxGBPCHF','XAU/USD':'frxXAUUSD','XAG/USD':'frxXAGUSD','XPT/USD':'frxXPTUSD','XPD/USD':'frxXPDUSD','BTC/USD':'cryBTCUSD','ETH/USD':'cryETHUSD','LTC/USD':'cryLTCUSD','XRP/USD':'cryXRPUSD','SOL/USD':'crySOLUSD','SPX':'OTC_SPC','NDX':'OTC_NDX','DJI':'OTC_DJI','RUT':'OTC_RUT','DAX':'OTC_DAX','CAC':'OTC_CAC','FTSE':'OTC_FTSE','STOXX50E':'OTC_SX5E',
  'Volatility 10 Index':'R_10','Volatility 25 Index':'R_25','Volatility 50 Index':'R_50','Volatility 75 Index':'R_75','Volatility 100 Index':'R_100','Volatility 10 (1s) Index':'1HZ10V','Volatility 25 (1s) Index':'1HZ25V','Volatility 50 (1s) Index':'1HZ50V','Volatility 75 (1s) Index':'1HZ75V','Volatility 100 (1s) Index':'1HZ100V','Volatility 150 (1s) Index':'1HZ150V','Volatility 250 (1s) Index':'1HZ250V',
- 'Boom 300 Index':'BOOM300','Boom 500 Index':'BOOM500','Boom 600 Index':'BOOM600','Boom 900 Index':'BOOM900','Boom 1000 Index':'BOOM1000','Crash 300 Index':'CRASH300','Crash 500 Index':'CRASH500','Crash 600 Index':'CRASH600','Crash 900 Index':'CRASH900','Crash 1000 Index':'CRASH1000','Step Index':'STEP','Step 200 Index':'STEP200','Step 300 Index':'STEP300','Step 400 Index':'STEP400','Step 500 Index':'STEP500','Jump 10 Index':'JD10','Jump 25 Index':'JD25','Jump 50 Index':'JD50','Jump 75 Index':'JD75','Jump 100 Index':'JD100','DEX 600 DOWN Index':'DEX600DOWN','DEX 600 UP Index':'DEX600UP','DEX 900 DOWN Index':'DEX900DOWN','DEX 900 UP Index':'DEX900UP','DEX 1500 DOWN Index':'DEX1500DOWN','DEX 1500 UP Index':'DEX1500UP','Drift Switch Index 10':'DSI10','Drift Switch Index 20':'DSI20','Drift Switch Index 30':'DSI30','Range Break 100 Index':'RB100','Range Break 200 Index':'RB200','Crash Boom Flip 150 Index':'CBF150','Crash Boom Flip 300 Index':'CBF300','Crash Boom Flip 500 Index':'CBF500','Crash Boom Flip 1000 Index':'CBF1000'
+ 'Boom 300 Index':'BOOM300','Boom 500 Index':'BOOM500','Boom 600 Index':'BOOM600','Boom 900 Index':'BOOM900','Boom 1000 Index':'BOOM1000','Crash 300 Index':'CRASH300','Crash 500 Index':'CRASH500','Crash 600 Index':'CRASH600','Crash 900 Index':'CRASH900','Crash 1000 Index':'CRASH1000','Step Index':'stpRNG','Step 200 Index':'stpRNG2','Step 300 Index':'stpRNG3','Step 400 Index':'stpRNG4','Step 500 Index':'stpRNG5','Jump 10 Index':'JD10','Jump 25 Index':'JD25','Jump 50 Index':'JD50','Jump 75 Index':'JD75','Jump 100 Index':'JD100','DEX 600 DOWN Index':'DEX600DN','DEX 600 UP Index':'DEX600UP','DEX 900 DOWN Index':'DEX900DN','DEX 900 UP Index':'DEX900UP','DEX 1500 DOWN Index':'DEX1500DN','DEX 1500 UP Index':'DEX1500UP','Drift Switch Index 10':'DSI10','Drift Switch Index 20':'DSI20','Drift Switch Index 30':'DSI30','Range Break 100 Index':'RB100','Range Break 200 Index':'RB200','Crash Boom Flip 150 Index':'CBF150','Crash Boom Flip 300 Index':'CBF300','Crash Boom Flip 500 Index':'CBF500','Crash Boom Flip 1000 Index':'CBF1000'
 };
 const TF_TD={H4:'4h',H1:'1h',M15:'15min',M5:'5min',D1:'1day'};
 const TF_SEC={M5:300,M15:900,H1:3600,H4:14400,D1:86400};
@@ -394,7 +403,7 @@ function derivConnect(){
   let ws;
   try{ws=new WebSocket(DERIV_WS);}catch(e){D.connecting=false;conn('err','Erreur Deriv');return resolve(false);}
   D.ws=ws;
-  ws.onopen=()=>{D.open=true;D.connecting=false;conn('ok','Deriv · prêt');resolve(true);};
+  ws.onopen=()=>{D.open=true;D.connecting=false;conn('ok','Deriv · prêt');resolve(true);loadDerivSymbols();};
   ws.onmessage=ev=>{
    let m;try{m=JSON.parse(ev.data);}catch(e){return;}
    if(m.req_id&&D.pending.has(m.req_id)){const p=D.pending.get(m.req_id);D.pending.delete(m.req_id);m.error?p.rej(new Error(m.error.message)):p.res(m);}
@@ -433,6 +442,28 @@ async function derivPrice(symbol){
  try{const r=await derivReq({ticks:DERIV_MAP[symbol]||symbol});return r.tick?+r.tick.quote:null;}catch(e){return null;}
 }
 
+async function loadDerivSymbols(){
+ try{
+  const r=await derivReq({active_symbols:'brief'});
+  let n=0;
+  for(const s of r.active_symbols||[]){
+   const name=s.underlying_symbol_name||s.display_name, code=s.underlying_symbol||s.symbol;
+   if(name&&code){DERIV_MAP[name]=code;n++;}
+  }
+  console.log('[Deriv] codes officiels appris :',n);
+ }catch(e){console.warn('active_symbols : '+e.message);}
+}
+async function diagDerivSymbols(){
+ const out=$('diag-out');
+ out.value='Interrogation de Deriv…';
+ try{
+  if(!await derivConnect())throw new Error('connexion Deriv impossible');
+  const r=await derivReq({active_symbols:'brief'});
+  const list=(r.active_symbols||[]).map(s=>(s.underlying_symbol_name||s.display_name||'?')+'  =  '+(s.underlying_symbol||s.symbol||'?')+'  ['+(s.market||'')+' / '+(s.submarket||'')+']');
+  list.sort();
+  out.value=list.length+' symboles :\n'+list.join('\n');
+ }catch(e){out.value='Erreur : '+e.message;}
+}
 /* ═══════════════ TWELVE DATA ═══════════════ */
 const tdKey=()=>(load(LS.td,'')||'').trim();
 async function tdConnect(){
@@ -927,7 +958,7 @@ const MAX_OPEN_AUTO=2;
 const MT5_NAME={'FTSE':'UK100'}; // adapte selon le nom exact chez ton broker
 const mt5Sym=s=>MT5_NAME[s]||s.replace('/','');
 const DUP_MS=4*3600e3;
-async function autoSend(s){
+async function autoSendOld(s){
  const sent=load('smc_sent',{}),now=Date.now();
  const dupKey=s.sym+'|'+s.signal;
  if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return; // déjà envoyé récemment
@@ -947,8 +978,99 @@ async function autoSend(s){
  }catch(e){toast('Auto MT5 : '+e.message,'err',4500);}
 }
 
-/* ═══════════════ MT5 · METAAPI ═══════════════ */
+/* ═══════════════ MT5 · BRIDGE WEBSOCKET ═══════════════ */
+const ORDER_EXPIRY_MIN=480;
+function renderScanGroups(){
+ const sel=new Set($('sc-list').value.split(',').map(s=>s.trim()).filter(Boolean));
+ $('sc-groups').innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>
+  `<div class="group-cat"><div class="group-cat-title">${esc(cat)}</div><div class="group-items">${list.map(s=>
+  `<label class="group-item"><input type="checkbox" class="sc-cb" value="${esc(s)}" ${sel.has(s)?'checked':''}> ${esc(s)}</label>`).join('')}</div></div>`).join('');
+ document.querySelectorAll('.sc-cb').forEach(cb=>cb.addEventListener('change',()=>{
+  $('sc-list').value=[...document.querySelectorAll('.sc-cb:checked')].map(c=>c.value).join(',');
+ }));
+}
+async function autoSend(s){
+ const sent=load('smc_sent',{}),now=Date.now();
+ const dupKey=s.sym+'|'+s.signal;
+ if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return;
+ try{
+  const sym=mt5Sym(s.sym),buy=s.signal==='ACHAT',isLimit=$('sc-mode').value==='limit';
+  const open=await MT.call('/positions');
+  const orders=await MT.call('/orders');
+  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return;
+  if(orders.some(o=>o.symbol===sym&&/BUY/.test(o.type)===buy))return;
+  if(open.length+orders.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions/ordres atteinte','warn',4000);return;}
+  const vol=+$('sc-vol').value||0.01;
+  const payload={actionType:isLimit?(buy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT'):(buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL'),symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp};
+  if(isLimit){payload.price=s.en;payload.expiryMin=ORDER_EXPIRY_MIN;}
+  const r=await MT.call('/trade',{method:'POST',body:JSON.stringify(payload)});
+  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
+  if(done){sent[dupKey]=now;store('smc_sent',sent);}
+  const txt=(done?'✅ ':'⚠️ ')+(isLimit?'Limit ':'Marché ')+sym+' '+s.signal+' '+vol+' lot · entrée '+fmt(s.en)+' · SL '+fmt(s.sl)+' · TP '+fmt(s.tp)+(done?'':' · refusé : '+(r&&r.comment||r&&r.stringCode||'?'));
+  toast(done?(isLimit?'Ordre limit placé ✓':'Position ouverte ✓'):'Ordre refusé',done?'ok':'warn',4500);
+  notify('MT5 auto',txt);
+  tgSend(txt);
+  mtOrdersRender();
+ }catch(e){toast('Auto MT5 : '+e.message,'err',4500);}
+}
+async function mtOrdersRender(){
+ const box=$('mt-orders');if(!box)return;
+ try{
+  const rows=await MT.call('/orders');
+  box.innerHTML=rows.length?rows.map(o=>{const buy=/BUY/.test(o.type);return `<div class="trade"><div class="t1"><span>${esc(o.symbol)} · ${o.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'LIMIT ACHAT':'LIMIT VENTE'}</span></div>
+  <div class="pr"><div>Entrée<b class="mono">${fmt(o.price)}</b></div><div>SL<b class="mono">${o.sl?fmt(o.sl):'—'}</b></div><div>TP<b class="mono">${o.tp?fmt(o.tp):'—'}</b></div></div>
+  <div class="acts"><button class="btn bad" onclick="mtCancel('${esc(o.id)}')">Annuler</button></div></div>`;}).join(''):'<div class="empty">Aucun ordre en attente</div>';
+ }catch(e){box.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}
+}
+window.mtCancel=async id=>{
+ if(!confirm('Annuler cet ordre en attente ?'))return;
+ try{await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'ORDER_CANCEL',orderId:id})});toast('Ordre annulé ✓');mtOrdersRender();}
+ catch(e){toast('Erreur : '+e.message,'err',4000);}
+};
 const MT={
+ ws:null,ready:null,seq:0,pending:new Map(),
+ cfg(){return load('smc_mt',{key:'',bridge:''});},
+ connect(){
+  const c=MT.cfg();
+  if(!c.bridge||!c.key)return Promise.reject(new Error('URL WebSocket ou clé du bridge manquante'));
+  if(MT.ws&&MT.ws.readyState===1)return Promise.resolve();
+  if(MT.ready)return MT.ready;
+  MT.ready=new Promise((res,rej)=>{
+   let ws;
+   try{ws=new WebSocket(c.bridge);}catch(e){MT.ready=null;return rej(new Error('URL WebSocket invalide'));}
+   MT.ws=ws;
+   ws.onopen=()=>ws.send(JSON.stringify({auth:c.key}));
+   ws.onmessage=ev=>{
+    let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+    if(m.auth==='ok'){MT.ready=null;return res();}
+    if(m.auth==='refused'){MT.ready=null;return rej(new Error('clé du bridge refusée'));}
+    const p=MT.pending.get(m.id);
+    if(p){MT.pending.delete(m.id);m.error?p.rej(new Error(m.error)):p.res(m.data);}
+   };
+   ws.onerror=()=>{MT.ready=null;rej(new Error('connexion WebSocket impossible'));};
+   ws.onclose=()=>{
+    MT.ws=null;MT.ready=null;
+    for(const p of MT.pending.values())p.rej(new Error('connexion au bridge fermée'));
+    MT.pending.clear();
+   };
+  });
+  return MT.ready;
+ },
+ async call(path,opts={}){
+  await MT.connect();
+  const action={'/account-information':'account','/positions':'positions','/orders':'orders','/trade':'trade'}[path];
+  if(!action)throw new Error('action inconnue : '+path);
+  const body=opts.body?JSON.parse(opts.body):undefined;
+  const id=++MT.seq;
+  return new Promise((res,rej)=>{
+   MT.pending.set(id,{res,rej});
+   MT.ws.send(JSON.stringify({id,action,body}));
+   setTimeout(()=>{if(MT.pending.has(id)){MT.pending.delete(id);rej(new Error('délai dépassé (bridge)'));}},20000);
+  });
+ }
+};
+/* ═══════════════ MT5 · METAAPI (ancien, inutilisé) ═══════════════ */
+const MT_HTTP_UNUSED={
  cfg(){return load('smc_mt',{key:'',bridge:''});},
  async call(path,opts={}){
   const c=MT.cfg();
@@ -964,6 +1086,7 @@ async function mtRefresh(){
   const a=await MT.call('/account-information');
   box.innerHTML=`<div class="stats">${stat('Balance',a.balance.toFixed(2)+' '+a.currency)}${stat('Equity',a.equity.toFixed(2))}${stat('Flottant',fmtMoney(a.equity-a.balance),a.equity>=a.balance?'up':'down')}${stat('Levier','1:'+a.leverage)}</div>`;
   const pos=await MT.call('/positions');
+  await mtOrdersRender();
   $('mt-pos').innerHTML=pos.length?pos.map(p=>{const buy=/BUY/.test(p.type);return `<div class="trade ${p.profit>=0?'tp':'sl'}">
    <div class="t1"><span>${esc(p.symbol)} · ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>
    <div class="pr"><div>Ouverture<b class="mono">${fmt(p.openPrice)}</b></div><div>SL<b class="mono">${p.stopLoss?fmt(p.stopLoss):'—'}</b></div><div>TP<b class="mono">${p.takeProfit?fmt(p.takeProfit):'—'}</b></div></div>
@@ -1086,6 +1209,8 @@ async function init(){
  fillSelect($('symbol'),'EUR/USD');
  $('symbol').addEventListener('change',startTicker);
  initBacktestUI();initSettings();initMT5();$('sc-toggle').onclick=toggleScan;renderScanLog();
+ renderScanGroups();$('sc-list').addEventListener('change',renderScanGroups);
+ $('diag-sym').onclick=diagDerivSymbols;
  $('analyze').addEventListener('click',runAnalysis);
  $('new-trade').onclick=()=>{$('form').hidden=!$('form').hidden;};
  $('f-cancel').onclick=()=>{$('form').hidden=true;};
