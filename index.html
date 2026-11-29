@@ -268,6 +268,8 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="field"><label for="sc-rr">R/R minimum</label>
         <select id="sc-rr"><option value="1.5">1:1.5</option><option value="2" selected>1:2</option><option value="3">1:3</option></select></div>
     </div>
+    <div class="field"><label for="sc-conf">Confiance minimum (strictement supérieure à, %)</label>
+      <input id="sc-conf" type="number" value="55" min="30" max="95" step="1"></div>
     <button class="btn primary" id="sc-toggle">▶️ Démarrer le scan</button>
     <p class="hint" id="sc-state">Inactif</p>
     <p class="hint">Le scanner analyse la watchlist à intervalle régulier et te prévient (notification et Telegram) quand un setup atteint le R/R minimum. Il n'envoie <strong>aucun ordre</strong>. Il ne fonctionne que si l'onglet reste ouvert et l'appareil éveillé.</p>
@@ -875,7 +877,7 @@ async function scanOnce(){
  if(SC.busy)return;SC.busy=true;
  try{
   const list=$('sc-list').value.split(',').map(s=>s.trim()).filter(Boolean);
-  const mode=$('sc-mtf').value,minRR=+$('sc-rr').value||2;
+  const mode=$('sc-mtf').value,minRR=+$('sc-rr').value||2,minConf=+$('sc-conf').value||55;
   const tfs=mode==='h4h1'?['H4','H1']:['H1','M15'];
   if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   for(const sym of list){
@@ -883,7 +885,7 @@ async function scanOnce(){
     const res={};let lastC=null;
     for(const tf of tfs){const c=await getCandles(sym,tf,200);const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;await sleep(400);}
     const syn=synthesize(res,mode);
-    if(!syn||syn.signal==='ATTENDRE')continue;
+    if(!syn||syn.signal==='ATTENDRE'||syn.conf<=minConf)continue;
     const price=lastC[lastC.length-1].close,lv=levels(res,syn,price);
     if(lv.rrNum<minRR||lv.rrNum>MAX_RR)continue;
     const key=sym+'|'+syn.signal+'|'+fmt(lv.en);
