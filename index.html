@@ -329,16 +329,17 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="field"><label for="sc-conf">Confiance minimum (strictement supérieure à, %)</label>
       <input id="sc-conf" type="number" value="55" min="30" max="95" step="1"></div>
     <div class="grid2">
-      <div class="field"><label for="sc-vol">Volume par trade (lots)</label>
-        <input id="sc-vol" type="number" value="0.01" min="0.01" step="0.01"></div>
-      <div class="field"><label for="sc-auto">Envoi automatique sur MT5</label>
-        <select id="sc-auto"><option value="off" selected>Désactivé (alertes seulement)</option><option value="on">Activé (compte démo)</option></select></div>
+      <div class="field"><label>Volume envoyé</label>
+        <div class="ticker" style="margin:0"><span class="v">Automatique</span></div>
+        <div class="hint">Calculé selon le risque configuré et la distance du stop-loss.</div></div>
+      <div class="field"><label for="sc-auto">Envoi automatique commun</label>
+        <select id="sc-auto"><option value="off">Désactivé (journal seulement)</option><option value="on">Activé (ordres réels MT5)</option></select></div>
     </div>
     <div class="field"><label for="sc-mode">Type d'entrée</label>
       <select id="sc-mode"><option value="limit" selected>Limit sur l'Order Block (recommandé)</option><option value="market">Au marché</option></select></div>
     <button class="btn primary" id="sc-toggle">▶️ Démarrer le scan</button>
     <p class="hint" id="sc-state">Inactif</p>
-    <p class="hint">Le scanner analyse la watchlist à intervalle régulier et te prévient (notification et Telegram) quand un setup atteint le R/R minimum. Il n'envoie <strong>aucun ordre</strong>. Il ne fonctionne que si l'onglet reste ouvert et l'appareil éveillé.</p>
+    <p class="hint">Le même interrupteur « Envoi automatique commun » pilote l'Analyse individuelle, l'Analyse par lot et le Scanner. Lorsqu'il est activé, chaque setup validé peut envoyer un ordre réel sur le compte MT5 connecté, après contrôle du risque, des doublons et de la limite de positions. En mode désactivé, les signaux sont seulement ajoutés au journal. Le scanner fonctionne uniquement si l'application reste ouverte et l'appareil éveillé. Teste d'abord sur un compte démo.</p>
   </div>
   <div class="card"><h2>Derniers signaux</h2><div id="sc-log"><div class="empty">Aucun signal</div></div></div>
 </section>
@@ -355,6 +356,11 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     </div>
     <button class="btn" id="mt-save">Enregistrer et connecter</button>
     <p class="hint">Le bridge tourne sur ton VPS (bridge.ps1) et est exposé via un tunnel HTTPS. Le token est stocké uniquement sur cet appareil. Crée un token dédié et révoque-le si tu ne l'utilises plus.</p>
+    <div class="field" style="margin-top:10px"><label for="mt-symbol-map">Correspondance des symboles MT5 (JSON facultatif)</label>
+      <textarea id="mt-symbol-map" rows="4" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card2);color:var(--ink);font:12px ui-monospace,monospace" placeholder='{"XAU/USD":"XAUUSD.a","EUR/USD":"EURUSD.a","FTSE":"UK100"}'></textarea>
+      <div class="hint">À utiliser si ton broker ajoute un suffixe ou utilise un nom différent. Sans correspondance, l'application retire simplement « / » (ex. EUR/USD → EURUSD).</div>
+      <button class="btn" id="mt-map-save">Enregistrer les correspondances</button>
+    </div>
   </div>
   <div class="card"><h2>Compte</h2><div id="mt-status"><div class="empty">Non connecté</div></div>
     <button class="btn" id="mt-refresh">🔄 Actualiser</button></div>
@@ -690,7 +696,7 @@ async function runAnalysis(){
   const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
   renderReport(res,fin,lv,price,sym);
   lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
-  if(fin.signal!=='ATTENDRE')sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr},'analyse');
+  if(fin.signal!=='ATTENDRE')await sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr},'analyse');
   toast('Analyse complète ✓');
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
  finally{status(null);btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
@@ -1023,14 +1029,21 @@ function todayPnl(){
 async function sigToJournal(s,source){
  const sent=load('smc_jsent',{}),now=Date.now();
  const key=s.sym+'|'+s.signal;
- if(sent[key]&&now-sent[key]<DUP_MS)return;           // même setup récent : rien d'ajouté
+ if(sent[key]&&now-sent[key]<DUP_MS){
+  console.info('Signal ignoré : doublon récent',key);
+  return {ok:true,duplicate:true,paper:false,reason:'Signal déjà traité récemment'};
+ }
+ // En mode auto, ne jamais marquer le signal comme traité avant l'acceptation MT5.
+ if($('sc-auto').value==='on'){
+  const result=await autoSend({...s,source});
+  if(!result||!result.ok)return result||{ok:false,reason:'Envoi MT5 non confirmé'};
+  sent[key]=now;store('smc_jsent',sent);
+  cloudSignal(s,source).catch(()=>{});
+  return result;
+ }
  sent[key]=now;store('smc_jsent',sent);
  cloudSignal(s,source).catch(()=>{});
- if($('sc-auto').value==='on'){                       // envoi MT5 activé : l'ordre entre au journal s'il passe
-  await autoSend({sym:s.sym,signal:s.signal,en:s.en,sl:s.sl,tp:s.tp,conf:s.conf,rr:s.rr});
-  return;
- }
- // sans envoi MT5 : position "papier" suivie dans le journal, taille basée sur un capital de référence
+ // Mode manuel : position papier suivie dans le journal.
  const direction=s.signal==='ACHAT'?'buy':'sell';
  const cap=+load('smc_paper_cap',1000), rk=load('smc_risk',{risk:1}).risk;
  const size=Math.max(0.01,Math.floor(cap*rk/100/(Math.abs(s.en-s.sl)*contractSize(s.sym))*100)/100);
@@ -1040,6 +1053,7 @@ async function sigToJournal(s,source){
   source,conf:s.conf,pnl:{pips:0,dollars:0}});
  saveTrades(j);renderJournal();
  toast('Position ajoutée au journal ('+source+') ✓');
+ return {ok:true,paper:true};
 }
 
 /* ═══════════════ RAPPORTS TELEGRAM : quotidien 19h01, hebdomadaire dimanche 6h01 ═══════════════ */
@@ -1179,7 +1193,7 @@ function renderBatch(rows){
  $('an-batch').innerHTML='<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>Instrument</th><th>Signal</th><th>Conf.</th><th>Entrée</th><th>SL</th><th>TP</th><th>R/R</th><th>Statut</th></tr>'+
  rows.map(r=>r.err
   ?`<tr><td>${esc(r.sym)}</td><td colspan="7" class="down">${esc(r.err)}</td></tr>`
-  :`<tr><td>${esc(r.sym)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'—'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'✅ journal':esc(r.reason||'ATTENDRE')}</td></tr>`
+  :`<tr><td>${esc(r.sym)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'—'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'✅ setup validé':esc(r.reason||'ATTENDRE')}</td></tr>`
  ).join('')+'</table></div>';
 }
 /* ═══════════════ CLOUD (Supabase, connexion par e-mail) ═══════════════ */
@@ -1324,11 +1338,15 @@ async function scanOnce(){
     const key=sym+'|'+syn.signal+'|'+fmt(lv.en);
     const seenAt=load('smc_seen',{});
     if(seenAt[key]&&Date.now()-seenAt[key]<4*3600e3)continue;
+    const routed=await sigToJournal({sym,signal:syn.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:syn.conf,rr:lv.rr},'scan');
+    if(!routed||!routed.ok){
+     console.warn('Signal non transmis / non enregistré',sym,routed&&routed.reason||'doublon');
+     continue; // ne pas mémoriser : le prochain scan pourra réessayer
+    }
     seenAt[key]=Date.now();store('smc_seen',seenAt);
-    SC.log.unshift({ts:Date.now(),sym,signal:syn.signal,conf:syn.conf,en:lv.en,sl:lv.sl,tp:lv.tp,rr:lv.rr});
+    SC.log.unshift({ts:Date.now(),sym,signal:syn.signal,conf:syn.conf,en:lv.en,sl:lv.sl,tp:lv.tp,rr:lv.rr,mt5:!routed.paper});
     SC.log=SC.log.slice(0,50);store('smc_scanlog',SC.log);
     notify('Setup détecté',sym+' · '+syn.signal+' ('+syn.conf+'%) · R/R '+lv.rr);
-    await sigToJournal({sym,signal:syn.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:syn.conf,rr:lv.rr},'scan');
     tgSend('📡 *Scan SMC*\n'+sym+' — *'+syn.signal+'* ('+syn.conf+'%)\nEntrée '+fmt(lv.en)+' · SL '+fmt(lv.sl)+' · TP '+fmt(lv.tp)+'\nR/R '+lv.rr);
    }catch(e){console.warn('scan '+sym+' : '+e.message);}
   }
@@ -1338,7 +1356,7 @@ async function scanOnce(){
  finally{SC.busy=false;}
 }
 function renderScanLog(){
- $('sc-log').innerHTML=SC.log.length?SC.log.map(s=>`<div class="row"><span><span class="tag ${s.signal==='ACHAT'?'bull':'bear'}">${s.signal}</span>${esc(s.sym)} · ${s.conf}%</span><span class="mono">${fmt(s.en)} → ${fmt(s.tp)} · ${s.rr}</span></div>`).join(''):'<div class="empty">Aucun signal</div>';
+ $('sc-log').innerHTML=SC.log.length?SC.log.map(s=>`<div class="row"><span><span class="tag ${s.signal==='ACHAT'?'bull':'bear'}">${s.signal}</span>${esc(s.sym)} · ${s.conf}%${s.mt5?' · MT5':' · journal'}</span><span class="mono">${fmt(s.en)} → ${fmt(s.tp)} · ${s.rr}</span></div>`).join(''):'<div class="empty">Aucun signal</div>';
 }
 function toggleScan(){
  if(SC.timer){clearInterval(SC.timer);SC.timer=null;$('sc-toggle').textContent='▶️ Démarrer le scan';$('sc-state').textContent='Inactif';return;}
@@ -1352,7 +1370,7 @@ function toggleScan(){
 /* ═══════════════ ENVOI AUTO DES SIGNAUX VERS MT5 ═══════════════ */
 const MAX_OPEN_AUTO=2;
 const MT5_NAME={'FTSE':'UK100'}; // adapte selon le nom exact chez ton broker
-const mt5Sym=s=>MT5_NAME[s]||s.replace('/','');
+const mt5Sym=s=>{const custom=load('smc_mt5_symbols',{});return (custom&&typeof custom[s]==='string'&&custom[s].trim())||MT5_NAME[s]||s.replace('/','');};
 const DUP_MS=4*3600e3;
 async function autoSendOld(s){
  const sent=load('smc_sent',{}),now=Date.now();
@@ -1397,28 +1415,64 @@ function renderScanGroups(){
 async function autoSend(s){
  const sent=load('smc_sent',{}),now=Date.now();
  const dupKey=s.sym+'|'+s.signal;
- if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return;
+ if(sent[dupKey]&&now-sent[dupKey]<DUP_MS){
+  toast('MT5 : signal déjà envoyé récemment, doublon évité','warn',4000);
+  return {ok:true,duplicate:true,paper:false,reason:'Signal déjà envoyé récemment'};
+ }
  try{
   const sym=mt5Sym(s.sym),buy=s.signal==='ACHAT',isLimit=$('sc-mode').value==='limit';
-  const open=await MT.call('/positions');
-  const orders=await MT.call('/orders');
-  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return;
-  if(orders.some(o=>o.symbol===sym&&/BUY/.test(o.type)===buy))return;
-  if(open.length+orders.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions/ordres atteinte','warn',4000);return;}
-  const {vol,acc}=await calcVolume(sym,s.en,s.sl);
-  if(todayPnl()<=-(acc.balance*load('smc_risk',{dailyMaxPct:2}).dailyMaxPct/100)){toast('Auto MT5 : perte journalière maximale atteinte, envoi bloqué','err',5000);return;}
-  const payload={actionType:isLimit?(buy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT'):(buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL'),symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp};
-  if(isLimit){payload.price=s.en;payload.expiryMin=ORDER_EXPIRY_MIN;}
+  if(!sym)throw new Error('Symbole MT5 vide');
+  // La connexion et l'état du compte sont vérifiés avant toute tentative d'ordre.
+  const acc=await MT.call('/account-information');
+  if(!acc||!Number.isFinite(+acc.balance))throw new Error('Informations du compte MT5 invalides');
+  const [open,orders]=await Promise.all([MT.call('/positions'),MT.call('/orders')]);
+  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy)){
+   toast('MT5 : position du même sens déjà ouverte sur '+sym,'warn',4500);
+   return {ok:true,duplicate:true,paper:false,reason:'Position du même sens déjà ouverte'};
+  }
+  if(orders.some(o=>o.symbol===sym&&/BUY/.test(o.type)===buy)){
+   toast('MT5 : ordre du même sens déjà en attente sur '+sym,'warn',4500);
+   return {ok:true,duplicate:true,paper:false,reason:'Ordre du même sens déjà en attente'};
+  }
+  if(open.length+orders.length>=MAX_OPEN_AUTO){
+   const msg='Limite de '+MAX_OPEN_AUTO+' positions/ordres atteinte';
+   toast('Auto MT5 : '+msg,'warn',4500);
+   return {ok:false,reason:msg};
+  }
+  const {vol}=await calcVolume(sym,s.en,s.sl);
+  const riskCfg=load('smc_risk',{risk:1,dailyMaxPct:2});
+  const dailyLimit=+(riskCfg.dailyMaxPct??2);
+  if(todayPnl()<=-(+acc.balance*dailyLimit/100)){
+   const msg='Perte journalière maximale atteinte';
+   toast('Auto MT5 : '+msg,'err',5000);
+   return {ok:false,reason:msg};
+  }
+  const payload={actionType:isLimit?(buy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT'):(buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL'),symbol:sym,volume:vol,stopLoss:+s.sl,takeProfit:+s.tp};
+  if(isLimit){payload.price=+s.en;payload.expiryMin=ORDER_EXPIRY_MIN;}
   const r=await MT.call('/trade',{method:'POST',body:JSON.stringify(payload)});
-  if(r&&r.stringCode==='TRADE_RETCODE_DONE')mtJournalAdd({sym,direction:buy?'buy':'sell',pending:isLimit,en:s.en,price:r.price,sl:s.sl,tp:s.tp,vol,orderId:r.orderId});
-  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
-  if(done){sent[dupKey]=now;store('smc_sent',sent);}
-  const txt=(done?'✅ ':'⚠️ ')+(isLimit?'Limit ':'Marché ')+sym+' '+s.signal+' '+vol+' lot · entrée '+fmt(s.en)+' · SL '+fmt(s.sl)+' · TP '+fmt(s.tp)+(done?'':' · refusé : '+(r&&r.comment||r&&r.stringCode||'?'));
-  toast(done?(isLimit?'Ordre limit placé ✓':'Position ouverte ✓'):'Ordre refusé',done?'ok':'warn',4500);
-  notify('MT5 auto',txt);
-  tgSend(txt);
-  mtOrdersRender();
- }catch(e){toast('Auto MT5 : '+e.message,'err',4500);}
+  // MT5 renvoie généralement PLACED pour un ordre en attente et DONE pour un ordre marché.
+  const code=r&&r.stringCode;
+  const accepted=isLimit
+   ? (code==='TRADE_RETCODE_PLACED'||code==='TRADE_RETCODE_DONE')
+   : (code==='TRADE_RETCODE_DONE'||code==='TRADE_RETCODE_DONE_PARTIAL');
+  if(!accepted){
+   const reason=(r&&(r.comment||r.message||code))||'réponse MT5 non reconnue';
+   toast('Ordre MT5 refusé : '+reason,'err',6000);
+   notify('MT5 · ordre refusé',sym+' '+s.signal+' · '+reason);
+   return {ok:false,reason,response:r};
+  }
+  sent[dupKey]=now;store('smc_sent',sent);
+  mtJournalAdd({sym,direction:buy?'buy':'sell',pending:isLimit,en:s.en,price:r.price,sl:s.sl,tp:s.tp,vol,orderId:r.orderId});
+  const txt=(isLimit?'✅ Ordre Limit accepté ':'✅ Ordre marché accepté ')+sym+' '+s.signal+' '+vol+' lot · entrée '+fmt(isLimit?s.en:r.price)+' · SL '+fmt(s.sl)+' · TP '+fmt(s.tp);
+  toast(isLimit?'Ordre Limit placé sur MT5 ✓':'Ordre exécuté sur MT5 ✓','ok',4500);
+  notify('MT5 auto',txt);tgSend(txt);
+  mtOrdersRender();mtRefresh();
+  return {ok:true,orderId:r.orderId,volume:vol,pending:isLimit,response:r};
+ }catch(e){
+  toast('Auto MT5 : '+e.message,'err',6000);
+  console.error('autoSend MT5',s,e);
+  return {ok:false,reason:e.message};
+ }
 }
 async function mtOrdersRender(){
  const box=$('mt-orders');if(!box)return;
@@ -1627,8 +1681,40 @@ async function mtOrder(){
 }
 window.mtClose=async id=>{
  if(!confirm('Fermer cette position au marché ?'))return;
- try{await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'POSITION_CLOSE_ID',positionId:String(id)})});toast('Position fermée ✓');mtRefresh();}
- catch(e){toast('Erreur : '+e.message,'err',5000);}
+ const positionId=String(id);
+ try{
+  // La commande de fermeture est envoyée immédiatement : aucune vérification préalable.
+  const result=await MT.call('/trade',{
+   method:'POST',
+   body:JSON.stringify({actionType:'POSITION_CLOSE_ID',positionId})
+  });
+
+  // La vérification intervient uniquement après l'envoi de la demande à MT5.
+  let stillOpen=true;
+  let checkError=null;
+  for(let attempt=0;attempt<4;attempt++){
+   try{
+    const positions=await MT.call('/positions');
+    stillOpen=positions.some(p=>String(p.id)===positionId);
+    if(!stillOpen)break;
+   }catch(e){checkError=e;break;}
+   if(attempt<3)await new Promise(resolve=>setTimeout(resolve,700));
+  }
+
+  if(!stillOpen){
+   toast('Position fermée et absence confirmée sur MT5 ✓','ok',4500);
+  }else if(checkError){
+   toast('Demande envoyée, mais vérification impossible : '+checkError.message,'warn',6000);
+  }else{
+   const code=result&&result.stringCode?result.stringCode:'réponse non confirmée';
+   const detail=result&&(result.comment||result.message);
+   toast('Fermeture non confirmée — position toujours ouverte ('+code+(detail?' : '+detail:'')+')','err',6500);
+  }
+  await mtRefresh();
+ }catch(e){
+  toast('Échec de la demande de fermeture : '+e.message,'err',6000);
+  try{await mtRefresh();}catch(refreshError){}
+ }
 };
 function mtPrefill(){
  if(!lastAnalysis)return toast('Lance d\'abord une analyse','warn');
@@ -1650,6 +1736,15 @@ function initMT5(){
  $('mt-refresh').onclick=mtRefresh;
  $('mt-pre').onclick=mtPrefill;
  $('mt-send').onclick=mtOrder;
+ $('mt-symbol-map').value=JSON.stringify(load('smc_mt5_symbols',{}),null,2);
+ $('mt-map-save').onclick=()=>{
+  try{
+   const map=JSON.parse($('mt-symbol-map').value||'{}');
+   if(!map||Array.isArray(map)||typeof map!=='object')throw new Error('Le JSON doit être un objet {"symbole source":"symbole MT5"}');
+   for(const [k,v] of Object.entries(map))if(!k.trim()||typeof v!=='string'||!v.trim())throw new Error('Chaque correspondance doit avoir un nom source et un symbole MT5 non vide');
+   store('smc_mt5_symbols',map);toast('Correspondances MT5 enregistrées ✓','ok');
+  }catch(e){toast('Correspondances invalides : '+e.message,'err',6000);}
+ };
 }
 
 /* ═══════════════ INIT ═══════════════ */
@@ -1719,7 +1814,20 @@ async function init(){
  initTheme();initTabs();
  fillSelect($('symbol'),'EUR/USD');
  $('symbol').addEventListener('change',startTicker);
- initBacktestUI();initSettings();initMT5();$('sc-toggle').onclick=toggleScan;renderScanLog();
+ initBacktestUI();initSettings();initMT5();
+ const autoCfg=load('smc_auto_mt5',{enabled:false,mode:'limit'});
+ $('sc-auto').value=autoCfg.enabled?'on':'off';
+ $('sc-mode').value=autoCfg.mode==='market'?'market':'limit';
+ $('sc-auto').addEventListener('change',()=>{
+  const enabled=$('sc-auto').value==='on';
+  store('smc_auto_mt5',{enabled,mode:$('sc-mode').value});
+  toast(enabled?'Envoi automatique activé pour Analyse + Scanner. Vérifie le compte MT5.':'Envoi automatique désactivé : aucun ordre auto ne sera envoyé.','warn',5500);
+ });
+ $('sc-mode').addEventListener('change',()=>{
+  const cfg=load('smc_auto_mt5',{enabled:$('sc-auto').value==='on'});
+  store('smc_auto_mt5',{enabled:$('sc-auto').value==='on',mode:$('sc-mode').value});
+ });
+ $('sc-toggle').onclick=toggleScan;renderScanLog();
  renderScanGroups();$('sc-list').addEventListener('change',renderScanGroups);
  $('diag-sym').onclick=diagDerivSymbols;
  const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
