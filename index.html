@@ -266,6 +266,11 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <button class="btn" id="gr-save">Enregistrer</button>
     <p class="hint">Le volume de chaque ordre automatique est calculé pour que le stop coûte ce pourcentage du solde MT5. Les envois sont bloqués si la perte du jour atteint la limite.</p>
   </div>
+  <div class="card"><h2>Rapports Telegram</h2>
+    <p class="hint">Envoi automatique : quotidien à 19h01, hebdomadaire le dimanche à 6h01. Les rapports sont calculés à partir du journal.</p>
+    <button class="btn" id="rep-d">📤 Rapport journalier maintenant</button>
+    <button class="btn" id="rep-w">📤 Rapport hebdomadaire maintenant</button>
+  </div>
   <div class="card"><h2>Diagnostic symboles Deriv</h2>
     <button class="btn" id="diag-sym">🔎 Lister les symboles disponibles chez Deriv</button>
     <textarea id="diag-out" readonly style="width:100%;height:160px;margin-top:8px;font:12px ui-monospace,monospace;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
@@ -632,6 +637,7 @@ async function runAnalysis(){
   const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
   renderReport(res,fin,lv,price,sym);
   lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
+  if(fin.signal!=='ATTENDRE')sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr},'analyse');
   toast('Analyse complète ✓');
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
  finally{status(null);btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
@@ -952,6 +958,66 @@ function todayPnl(){
  return trades().filter(t=>t.status==='closed'&&(t.closedAt||0)>=d0.getTime())
    .reduce((s,t)=>s+(t.pnl?.dollars||0),0);
 }
+/* ═══════════════ SIGNAUX VALIDES → JOURNAL (scan et analyse) ═══════════════ */
+async function sigToJournal(s,source){
+ const sent=load('smc_jsent',{}),now=Date.now();
+ const key=s.sym+'|'+s.signal;
+ if(sent[key]&&now-sent[key]<DUP_MS)return;           // même setup récent : rien d'ajouté
+ sent[key]=now;store('smc_jsent',sent);
+ if($('sc-auto').value==='on'){                       // envoi MT5 activé : l'ordre entre au journal s'il passe
+  await autoSend({sym:s.sym,signal:s.signal,en:s.en,sl:s.sl,tp:s.tp,conf:s.conf,rr:s.rr});
+  return;
+ }
+ // sans envoi MT5 : position "papier" suivie dans le journal, taille basée sur un capital de référence
+ const direction=s.signal==='ACHAT'?'buy':'sell';
+ const cap=+load('smc_paper_cap',1000), rk=load('smc_risk',{risk:1}).risk;
+ const size=Math.max(0.01,Math.floor(cap*rk/100/(Math.abs(s.en-s.sl)*contractSize(s.sym))*100)/100);
+ const j=trades();
+ j.unshift({id:Date.now()+Math.random(),instrument:s.sym,direction,entry:s.en,sl:s.sl,tp:s.tp,
+  size:String(size),capital:cap,risk:rk,status:'open',beMoved:false,openedAt:Date.now(),
+  source,conf:s.conf,pnl:{pips:0,dollars:0}});
+ saveTrades(j);renderJournal();
+ toast('Position ajoutée au journal ('+source+') ✓');
+}
+
+/* ═══════════════ RAPPORTS TELEGRAM : quotidien 19h01, hebdomadaire dimanche 6h01 ═══════════════ */
+function periodStats(days){
+ const since=Date.now()-days*864e5;
+ const all=trades(), c=all.filter(t=>t.status==='closed'&&(t.closedAt||0)>=since);
+ const tp=c.filter(t=>t.result==='tp').length, sl=c.filter(t=>t.result==='sl').length;
+ const be=c.filter(t=>t.result==='be').length, can=c.filter(t=>t.result==='cancel').length;
+ const usd=sum(c.map(t=>t.pnl?.dollars||0));
+ const pn=c.map(t=>t.pnl?.dollars||0);
+ return {n:c.length,tp,sl,be,can,usd,
+   wr:(tp+sl)?tp/(tp+sl)*100:0,
+   best:pn.length?Math.max(...pn):0,worst:pn.length?Math.min(...pn):0,
+   open:all.filter(t=>t.status==='open').length};
+}
+function reportText(title,s){
+ return '📊 '+title+'\n\n'+
+  'Trades clôturés : '+s.n+'\n'+
+  'TP : '+s.tp+' · SL : '+s.sl+' · BE : '+s.be+'\n'+
+  'Annulés (non exécutés) : '+s.can+'\n'+
+  'Winrate TP/SL : '+s.wr.toFixed(1)+' %\n'+
+  'P&L : '+fmtMoney(s.usd)+'\n'+
+  'Meilleur : '+fmtMoney(s.best)+' · Pire : '+fmtMoney(s.worst)+'\n'+
+  'Positions en cours : '+s.open;
+}
+function sendDailyReport(){tgSend(reportText('Rapport journalier '+new Date().toLocaleDateString('fr-FR'),periodStats(1)));}
+function sendWeeklyReport(){tgSend(reportText('Rapport hebdomadaire (7 jours)',periodStats(7)));}
+function reportTick(){
+ const now=new Date(), hh=now.getHours(), mm=now.getMinutes();
+ const dayKey=now.toISOString().slice(0,10);
+ const rep=load('smc_reports',{});
+ // quotidien : à partir de 19h01, une seule fois par jour
+ if((hh>19||(hh===19&&mm>=1))&&rep.d!==dayKey){
+  rep.d=dayKey;store('smc_reports',rep);sendDailyReport();
+ }
+ // hebdomadaire : dimanche à partir de 6h01 (rattrapage jusqu'à midi), une seule fois
+ if(now.getDay()===0&&(hh>6||(hh===6&&mm>=1))&&hh<12&&rep.w!==dayKey){
+  rep.w=dayKey;store('smc_reports',rep);sendWeeklyReport();
+ }
+}
 /* ═══════════════ SCANNER ═══════════════ */
 const SC={timer:null,busy:false,seen:new Map(),log:load('smc_scanlog',[])};
 async function scanOnce(){
@@ -976,7 +1042,7 @@ async function scanOnce(){
     SC.log.unshift({ts:Date.now(),sym,signal:syn.signal,conf:syn.conf,en:lv.en,sl:lv.sl,tp:lv.tp,rr:lv.rr});
     SC.log=SC.log.slice(0,50);store('smc_scanlog',SC.log);
     notify('Setup détecté',sym+' · '+syn.signal+' ('+syn.conf+'%) · R/R '+lv.rr);
-    if($('sc-auto').value==='on')await autoSend({sym,signal:syn.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:syn.conf,rr:lv.rr});
+    await sigToJournal({sym,signal:syn.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:syn.conf,rr:lv.rr},'scan');
     tgSend('📡 *Scan SMC*\n'+sym+' — *'+syn.signal+'* ('+syn.conf+'%)\nEntrée '+fmt(lv.en)+' · SL '+fmt(lv.sl)+' · TP '+fmt(lv.tp)+'\nR/R '+lv.rr);
    }catch(e){console.warn('scan '+sym+' : '+e.message);}
   }
@@ -1362,6 +1428,7 @@ async function init(){
  initBacktestUI();initSettings();initMT5();$('sc-toggle').onclick=toggleScan;renderScanLog();
  renderScanGroups();$('sc-list').addEventListener('change',renderScanGroups);
  $('diag-sym').onclick=diagDerivSymbols;
+ $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
  $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrée ✓');};
  const qv=load('smc_quality',{maxRR:5.1,minStop:0.1,maxStop:3});
@@ -1379,7 +1446,8 @@ async function init(){
  renderJournal();renderStats();
  if(useDeriv())await derivConnect();else await tdConnect();
  startTicker();
- setInterval(syncPrices,5*60*1000);
+ setInterval(syncPrices,60*1000);
+ setInterval(reportTick,30*1000);reportTick();
  setInterval(mtTrack,60*1000);
  setTimeout(syncPrices,5000);
  window.OneSignalDeferred=window.OneSignalDeferred||[];
