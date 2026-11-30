@@ -283,6 +283,14 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <button class="btn" id="rep-d">📤 Rapport journalier maintenant</button>
     <button class="btn" id="rep-w">📤 Rapport hebdomadaire maintenant</button>
   </div>
+  <div class="card"><h2>API Deriv (compte de trading)</h2>
+    <div class="field"><label for="dk-app">App ID Deriv</label><input id="dk-app" placeholder="ex. 1089 (test public)"></div>
+    <div class="field"><label for="dk-token">Token API Deriv</label><input id="dk-token" type="password" placeholder="token avec droit trade"></div>
+    <button class="btn" id="dk-save">Enregistrer sur cet appareil</button>
+    <button class="btn" id="dk-test">Tester la connexion</button>
+    <div class="hint" id="dk-status">Non testé</div>
+    <p class="hint">Le test vérifie le token sans passer d'ordre : il affiche le compte, DÉMO ou RÉEL, et le solde. Le token est stocké uniquement dans ce navigateur : ne l'utilise pas sur un appareil partagé. Ne le partage jamais.</p>
+  </div>
   <div class="card"><h2>Cloud (sauvegarde en ligne)</h2>
     <div class="field"><label for="cl-url">URL du projet Supabase</label><input id="cl-url" placeholder="https://xxxx.supabase.co"></div>
     <div class="field"><label for="cl-key">Clé publique (anon key)</label><input id="cl-key" placeholder="eyJ..."></div>
@@ -508,6 +516,29 @@ async function diagDerivSymbols(){
   list.sort();
   out.value=list.length+' symboles :\n'+list.join('\n');
  }catch(e){out.value='Erreur : '+e.message;}
+}
+/* ═══════════════ API DERIV : configuration et test (lecture seule) ═══════════════ */
+function dkCfg(){return load('smc_deriv_api',{app:'',token:''});}
+function dkTest(){
+ const c=dkCfg(), st=$('dk-status');
+ if(!c.token)return toast('Renseigne et enregistre le token','warn');
+ st.textContent='Test en cours…';
+ let ws;
+ try{ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id='+encodeURIComponent(c.app||'1089'));}
+ catch(e){st.textContent='URL de connexion invalide';return;}
+ const timer=setTimeout(()=>{st.textContent='Délai dépassé : pas de réponse de Deriv';try{ws.close();}catch(e){}},10000);
+ ws.onopen=()=>ws.send(JSON.stringify({authorize:c.token}));
+ ws.onerror=()=>{clearTimeout(timer);st.textContent='Connexion impossible (réseau ou point d\'accès)';};
+ ws.onmessage=ev=>{
+  clearTimeout(timer);
+  let r;try{r=JSON.parse(ev.data);}catch(e){st.textContent='Réponse illisible';return;}
+  try{ws.close();}catch(e){}
+  if(r.error){st.textContent='Erreur Deriv : '+r.error.message;return;}
+  const a=r.authorize||{};
+  st.innerHTML='Connecté : '+esc(a.loginid)+' · '+(a.is_virtual?'<b class="up">DÉMO</b>':'<b class="down">RÉEL</b>')+
+   ' · solde '+esc(String(a.balance))+' '+esc(a.currency||'');
+  if(!a.is_virtual)toast('Attention : ce token est lié à un compte RÉEL','warn',6000);
+ };
 }
 /* ═══════════════ TWELVE DATA ═══════════════ */
 const tdKey=()=>(load(LS.td,'')||'').trim();
@@ -1691,6 +1722,9 @@ async function init(){
  initBacktestUI();initSettings();initMT5();$('sc-toggle').onclick=toggleScan;renderScanLog();
  renderScanGroups();$('sc-list').addEventListener('change',renderScanGroups);
  $('diag-sym').onclick=diagDerivSymbols;
+ const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
+ $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistré sur cet appareil ✓');};
+ $('dk-test').onclick=dkTest;
  const cc=clCfg();$('cl-url').value=cc.url||'';$('cl-key').value=cc.key||'';
  $('cl-cfg').onclick=async()=>{store('smc_cloud',{url:$('cl-url').value.trim(),key:$('cl-key').value.trim()});CL.sb=null;await clInit();toast('Configuration cloud enregistrée ✓');};
  $('cl-login').onclick=clLogin;$('cl-logout').onclick=clLogout;
