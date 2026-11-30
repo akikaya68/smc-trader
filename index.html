@@ -93,6 +93,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 .toast.ok{background:var(--bull);color:#fff}.toast.err{background:var(--bear);color:#fff}.toast.warn{background:var(--acc);color:#000}
 .disc{font-size:11px;color:var(--dim);text-align:center;margin-top:12px}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
 <header>
@@ -123,6 +124,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
           <option value="h4h1">H4 + H1 — Tendance de fond</option>
           <option value="h1m15" selected>H1 + M15 — Intraday</option>
           <option value="h1m15m5">H1 + M15 + M5 — Scalping</option>
+          <option value="h4h1m5">H4 + H1 + M5 — Scalping</option>
         </select></div>
     </div>
   </div>
@@ -131,7 +133,15 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <input id="an-rr" type="number" value="2" min="0.5" max="20" step="0.1"></div>
     <p class="hint">Tape le ratio que tu exiges : 2 = 1:2, 2.5 = 1:2,5, 3 = 1:3. Si le setup est inférieur, le signal devient ATTENDRE.</p>
   </div>
-  <div class="ticker"><span class="hint">Prix actuel</span><span class="v mono" id="price">—</span><span class="mono" id="pchg"></span></div>
+  <div class="card">
+  <div class="grid2">
+    <div class="field"><label for="an-scope">Portée de l'analyse</label>
+      <select id="an-scope"><option value="one" selected>Un instrument</option><option value="fam">Une famille complète</option><option value="wl">Watchlist du scan</option></select></div>
+    <div class="field" id="an-fam-wrap" hidden><label for="an-family">Famille</label><select id="an-family"></select></div>
+  </div>
+  <div id="an-batch"></div>
+</div>
+<div class="ticker"><span class="hint">Prix actuel</span><span class="v mono" id="price">—</span><span class="mono" id="pchg"></span></div>
   <button class="btn primary" id="analyze">Lancer l'analyse SMC</button>
 
   <div id="report" hidden>
@@ -199,7 +209,8 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 
 <!-- ════════ JOURNAL ════════ -->
 <section class="panel" id="p-journal">
-  <div style="margin-bottom:10px"><button class="btn" id="new-trade">➕ Nouvelle position</button><button class="btn" id="sync">🔄 Sync prix</button></div>
+  <div style="margin-bottom:10px"><button class="btn" id="new-trade">➕ Nouvelle position</button><button class="btn" id="cloud-sync">☁️ Cloud</button>
+  <button class="btn" id="sync">🔄 Sync prix</button></div>
   <div class="card" id="form" hidden>
     <h2>Nouvelle position</h2>
     <div class="grid2">
@@ -227,6 +238,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card"><h2>Global</h2><div class="stats" id="st-all"></div></div>
   <div class="card"><h2>Courbe de performance</h2><div class="chart"><canvas id="perf"></canvas></div></div>
   <div class="card"><h2>Cette semaine</h2><div class="stats" id="st-week"></div></div>
+  <div class="card"><h2>Statistiques détaillées</h2><div id="st-detail"></div></div>
 </section>
 
 <!-- ════════ RÉGLAGES ════════ -->
@@ -271,6 +283,15 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <button class="btn" id="rep-d">📤 Rapport journalier maintenant</button>
     <button class="btn" id="rep-w">📤 Rapport hebdomadaire maintenant</button>
   </div>
+  <div class="card"><h2>Cloud (sauvegarde en ligne)</h2>
+    <div class="field"><label for="cl-url">URL du projet Supabase</label><input id="cl-url" placeholder="https://xxxx.supabase.co"></div>
+    <div class="field"><label for="cl-key">Clé publique (anon key)</label><input id="cl-key" placeholder="eyJ..."></div>
+    <button class="btn" id="cl-cfg">Enregistrer la configuration</button>
+    <div class="field" style="margin-top:8px"><label for="cl-email">Adresse e-mail</label><input id="cl-email" type="email" placeholder="ton@email.com"></div>
+    <button class="btn" id="cl-login">Recevoir le lien de connexion</button>
+    <button class="btn" id="cl-logout">Déconnexion</button>
+    <div class="hint" id="cl-status">Non configuré</div>
+  </div>
   <div class="card"><h2>Diagnostic symboles Deriv</h2>
     <button class="btn" id="diag-sym">🔎 Lister les symboles disponibles chez Deriv</button>
     <textarea id="diag-out" readonly style="width:100%;height:160px;margin-top:8px;font:12px ui-monospace,monospace;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
@@ -293,7 +314,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="field"><label for="sc-every">Fréquence</label>
         <select id="sc-every"><option value="15">15 min</option><option value="30">30 min</option></select></div>
       <div class="field"><label for="sc-mtf">Multi-timeframe</label>
-        <select id="sc-mtf"><option value="h4h1">H4 + H1</option><option value="h1m15" selected>H1 + M15</option></select></div>
+        <select id="sc-mtf"><option value="h4h1">H4 + H1</option><option value="h1m15" selected>H1 + M15</option><option value="h4h1m5">H4 + H1 + M5 (scalping)</option></select></div>
       <div class="field"><label for="sc-rr">R/R minimum</label>
         <input id="sc-rr" type="number" value="2" min="0.5" max="20" step="0.1"></div>
     </div>
@@ -588,7 +609,7 @@ function analyzeTF(c){
 }
 function synthesize(res,mode){
  const tfs=Object.keys(res);if(!tfs.length)return null;
- const w=mode==='h4h1'?{H4:.65,H1:.35}:mode==='h1m15'?{H1:.55,M15:.45}:{H1:.5,M15:.3,M5:.2};
+ const w=mode==='h4h1m5'?{H4:.45,H1:.35,M5:.2}:mode==='h4h1'?{H4:.65,H1:.35}:mode==='h1m15'?{H1:.55,M15:.45}:{H1:.5,M15:.3,M5:.2};
  let b=0,s=0,tw=0;
  for(const tf of tfs){const ww=w[tf]||.33,r=res[tf];if(r.dir==='bullish')b+=ww*r.strength/100;else if(r.dir==='bearish')s+=ww*r.strength/100;tw+=ww;}
  const bn=b/tw,sn=s/tw;
@@ -615,12 +636,13 @@ function levels(res,syn,price){
 /* ═══════════════ ANALYSE ═══════════════ */
 let lastAnalysis=null;
 async function runAnalysis(){
+ if($('an-scope').value!=='one')return runBatchAnalysis(batchList());
  const btn=$('analyze');btn.disabled=true;btn.textContent='Analyse en cours…';status('Chargement des données…');
  try{
   if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   else if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
   const sym=$('symbol').value,mode=$('mtf').value;
-  const tfs=mode==='h4h1'?['H4','H1']:mode==='h1m15'?['H1','M15']:['H1','M15','M5'];
+  const tfs=mode==='h4h1m5'?['H4','H1','M5']:mode==='h4h1'?['H4','H1']:mode==='h1m15'?['H1','M15']:['H1','M15','M5'];
   const res={};let lastC=null;
   for(const tf of tfs){
    status('Chargement '+sym+' '+tf+'…');
@@ -844,7 +866,7 @@ function download(content,name,type){const u=URL.createObjectURL(new Blob([conte
 
 /* ═══════════════ JOURNAL ═══════════════ */
 const trades=()=>load(LS.trades,[]);
-const saveTrades=t=>store(LS.trades,t);
+const saveTrades=t=>{store(LS.trades,t);cloudTradesSoon();};
 function pnlOf(t,price){
  const d=t.direction==='buy'?1:-1,pips=(price-t.entry)*d/pipSize(t.instrument);
  return{pips:+pips.toFixed(1),dollars:+((price-t.entry)*d*(+t.size||1)*contractSize(t.instrument)).toFixed(2)};
@@ -913,6 +935,7 @@ function renderStats(){
  const closed=all.filter(t=>t.status==='closed').sort((a,b)=>a.closedAt-b.closedAt);
  let c=0;const curve=[0];closed.forEach(t=>{c+=t.pnl?.dollars||0;curve.push(c);});
  drawLine($('perf'),closed.length>=1?curve:[0,0],0);
+ renderDetailed(trades());
 }
 
 /* ═══════════════ FORMULAIRE POSITION ═══════════════ */
@@ -964,6 +987,7 @@ async function sigToJournal(s,source){
  const key=s.sym+'|'+s.signal;
  if(sent[key]&&now-sent[key]<DUP_MS)return;           // même setup récent : rien d'ajouté
  sent[key]=now;store('smc_jsent',sent);
+ cloudSignal(s,source).catch(()=>{});
  if($('sc-auto').value==='on'){                       // envoi MT5 activé : l'ordre entre au journal s'il passe
   await autoSend({sym:s.sym,signal:s.signal,en:s.en,sl:s.sl,tp:s.tp,conf:s.conf,rr:s.rr});
   return;
@@ -1018,6 +1042,170 @@ function reportTick(){
   rep.w=dayKey;store('smc_reports',rep);sendWeeklyReport();
  }
 }
+/* ═══════════════ ANALYSE PAR LOT : famille ou watchlist ═══════════════ */
+function batchList(){
+ if($('an-scope').value==='fam')return SYMBOLS[$('an-family').value]||[];
+ return $('sc-list').value.split(',').map(s=>s.trim()).filter(Boolean);
+}
+async function runBatchAnalysis(list){
+ if(!list.length)return toast('Aucun instrument sélectionné','warn');
+ const mode=$('mtf').value;
+ const tfs=mode==='h4h1m5'?['H4','H1','M5']:mode==='h4h1'?['H4','H1']:mode==='h1m15'?['H1','M15']:['H1','M15','M5'];
+ const btn=$('analyze');btn.disabled=true;
+ const rows=[];
+ try{
+  if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
+  const minRR=+$('an-rr').value||2;
+  for(let i=0;i<list.length;i++){
+   const sym=list[i];
+   btn.textContent='Analyse '+(i+1)+'/'+list.length;
+   try{
+    const res={};let lastC=null;
+    for(const tf of tfs){const c=(await getCandles(sym,tf,200)).slice(0,-1);const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;await sleep(350);}
+    const syn=synthesize(res,mode);
+    if(!syn){rows.push({sym,err:'données insuffisantes'});continue;}
+    const price=lastC[lastC.length-1].close;
+    const lv=levels(res,syn,price);
+    const chk=syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:checkSetup(lv,minRR,price);
+    const L=chk.lv||lv;
+    rows.push({sym,signal:syn.signal,conf:syn.conf,lv:L,ok:chk.ok,reason:chk.reason});
+    if(chk.ok)await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr},'analyse-lot');
+   }catch(e){rows.push({sym,err:e.message});}
+  }
+  renderBatch(rows);
+  toast(rows.filter(r=>r.ok).length+' setup(s) valide(s) sur '+list.length,'ok',4000);
+ }catch(e){toast('Erreur : '+e.message,'err',4500);}
+ finally{btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
+}
+function renderBatch(rows){
+ $('an-batch').innerHTML='<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>Instrument</th><th>Signal</th><th>Conf.</th><th>Entrée</th><th>SL</th><th>TP</th><th>R/R</th><th>Statut</th></tr>'+
+ rows.map(r=>r.err
+  ?`<tr><td>${esc(r.sym)}</td><td colspan="7" class="down">${esc(r.err)}</td></tr>`
+  :`<tr><td>${esc(r.sym)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'—'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'✅ journal':esc(r.reason||'ATTENDRE')}</td></tr>`
+ ).join('')+'</table></div>';
+}
+/* ═══════════════ CLOUD (Supabase, connexion par e-mail) ═══════════════ */
+const CL={sb:null,user:null,timer:null};
+const clCfg=()=>load('smc_cloud',{url:'',key:''});
+function clStatus(m){const e=$('cl-status');if(e)e.textContent=m;}
+async function clInit(){
+ const c=clCfg();
+ if(!c.url||!c.key||!window.supabase){clStatus('Non configuré');return;}
+ try{
+  if(!CL.sb)CL.sb=window.supabase.createClient(c.url,c.key);
+  const {data}=await CL.sb.auth.getSession();
+  CL.user=data.session?data.session.user:null;
+  clStatus(CL.user?'Connecté : '+CL.user.email:'Non connecté — saisis ton e-mail');
+  if(CL.user)cloudTradesPull();
+ }catch(e){clStatus('Erreur : '+e.message);}
+}
+async function clUser(){
+ if(!CL.sb)await clInit();
+ if(!CL.sb)return null;
+ const {data}=await CL.sb.auth.getSession();
+ CL.user=data.session?data.session.user:null;
+ return CL.user;
+}
+async function clLogin(){
+ if(!CL.sb)await clInit();
+ if(!CL.sb)return toast('Renseigne l\'URL et la clé Supabase','warn');
+ const email=$('cl-email').value.trim();
+ if(!email)return toast('Entre ton adresse e-mail','warn');
+ const {error}=await CL.sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
+ if(error)toast('Erreur : '+error.message,'err',5000);
+ else toast('Lien de connexion envoyé à '+email+' ✓','ok',5000);
+}
+async function clLogout(){
+ if(CL.sb)await CL.sb.auth.signOut();
+ CL.user=null;clStatus('Déconnecté');
+}
+function cloudTradesSoon(){clearTimeout(CL.timer);CL.timer=setTimeout(cloudTradesPush,4000);}
+async function cloudTradesPush(){
+ const u=await clUser(); if(!u)return;
+ const rows=trades().map(t=>({user_id:u.id,id:String(t.id),data:t,updated_at:new Date().toISOString()}));
+ if(!rows.length)return;
+ const {error}=await CL.sb.from('trades').upsert(rows,{onConflict:'user_id,id'});
+ if(error)console.warn('cloud trades :',error.message);
+}
+async function cloudTradesPull(){
+ const u=await clUser(); if(!u)return 0;
+ const {data,error}=await CL.sb.from('trades').select('id,data');
+ if(error){toast('Cloud : '+error.message,'err',4000);return 0;}
+ const map=new Map(trades().map(t=>[String(t.id),t]));
+ for(const r of data||[])map.set(String(r.id),r.data);   // le cloud fait foi
+ const merged=[...map.values()].sort((a,b)=>(b.openedAt||0)-(a.openedAt||0));
+ store(LS.trades,merged);
+ renderJournal();renderStats();
+ return (data||[]).length;
+}
+async function cloudSyncAll(){
+ const u=await clUser();
+ if(!u)return toast('Connecte-toi au cloud dans Réglages','warn');
+ await cloudTradesPush();
+ const n=await cloudTradesPull();
+ toast('Cloud synchronisé : '+n+' trades ✓');
+}
+async function cloudSignal(s,source){
+ const u=await clUser(); if(!u)return;
+ const {error}=await CL.sb.from('signals').insert({user_id:u.id,sym:s.sym,signal:s.signal,conf:s.conf,
+  entry:s.en,sl:s.sl,tp:s.tp,rr:String(s.rr),source,created_at:new Date().toISOString()});
+ if(error)console.warn('cloud signal :',error.message);
+}
+/* ═══════════════ STATISTIQUES DÉTAILLÉES ═══════════════ */
+function renderDetailed(all){
+ const box=$('st-detail');if(!box)return;
+ const c=all.filter(t=>t.status==='closed');
+ if(!c.length){box.innerHTML='<div class="empty">Pas encore de trade clôturé</div>';return;}
+ const dol=t=>t.pnl?.dollars||0;
+ const pn=c.map(dol), win=pn.filter(x=>x>0), loss=pn.filter(x=>x<0);
+ const gp=sum(win), gl=-sum(loss), net=sum(pn);
+ const pf=gl>0?gp/gl:(gp>0?Infinity:0);
+ const tpsl=c.filter(t=>t.result==='tp'||t.result==='sl');
+ const wr=tpsl.length?tpsl.filter(t=>t.result==='tp').length/tpsl.length*100:0;
+ const ord=[...c].sort((a,b)=>(a.closedAt||0)-(b.closedAt||0));
+ let eq=0,peak=0,dd=0,cw=0,cl=0,mcw=0,mcl=0;
+ const curve=[0];
+ for(const t of ord){
+  const d=dol(t); eq+=d; curve.push(eq);
+  peak=Math.max(peak,eq); dd=Math.max(dd,peak-eq);
+  if(d>0){cw++;cl=0;} else if(d<0){cl++;cw=0;} else {cw=0;cl=0;}
+  mcw=Math.max(mcw,cw); mcl=Math.max(mcl,cl);
+ }
+ const avgW=win.length?gp/win.length:0, avgL=loss.length?-gl/loss.length:0;
+ const exp=net/c.length;
+ const group=fn=>{const m={};for(const t of c){const k=fn(t)||'—';(m[k]=m[k]||[]).push(t);}return m;};
+ const table=(title,m)=>{
+  const rows=Object.entries(m).sort((a,b)=>sum(b[1].map(dol))-sum(a[1].map(dol)));
+  return `<h2 style="margin-top:12px">${title}</h2><div class="scroll"><table class="tbl"><tr><th>Groupe</th><th>Trades</th><th>TP</th><th>SL</th><th>Win %</th><th>P&amp;L</th></tr>`+
+   rows.map(([k,arr])=>{const w=arr.filter(t=>t.result==='tp').length,l=arr.filter(t=>t.result==='sl').length;const s=sum(arr.map(dol));
+    return `<tr><td>${esc(k)}</td><td>${arr.length}</td><td>${w}</td><td>${l}</td><td>${(w+l)?(w/(w+l)*100).toFixed(0):0}%</td><td class="${s>=0?'up':'down'}">${fmtMoney(s)}</td></tr>`;}).join('')+'</table></div>';
+ };
+ const days={};
+ for(const t of c){const k=new Date(t.closedAt||0).toLocaleDateString('fr-FR');(days[k]=days[k]||[]).push(t);}
+ const dayKeys=Object.keys(days).slice(-14);
+ box.innerHTML=
+  '<div class="stats">'+
+   stat('Trades clôturés',c.length)+
+   stat('Winrate TP/SL',wr.toFixed(1)+'%',wr>=50?'up':'down')+
+   stat('Profit factor',isFinite(pf)?pf.toFixed(2):'∞',pf>=1?'up':'down')+
+   stat('P&L net',fmtMoney(net),net>=0?'up':'down')+
+   stat('Espérance / trade',fmtMoney(exp),exp>=0?'up':'down')+
+   stat('Gain moyen',fmtMoney(avgW),'up')+
+   stat('Perte moyenne',fmtMoney(avgL),'down')+
+   stat('Drawdown max','-'+dd.toFixed(2)+'€','down')+
+   stat('Série gagnante max',mcw,'up')+
+   stat('Série perdante max',mcl,'down')+
+   stat('Annulés',all.filter(t=>t.result==='cancel').length)+
+   stat('Sorties manuelles',c.filter(t=>t.result==='be').length)+
+  '</div>'+
+  '<div class="chart" style="margin-top:10px"><canvas id="st-eq"></canvas></div>'+
+  table('Par instrument',group(t=>t.instrument))+
+  table('Par sens',group(t=>t.direction==='buy'?'Achat':'Vente'))+
+  table('Par source',group(t=>t.source||(t.mtOrder?'MT5':'manuel')))+
+  table('Par résultat',group(t=>({tp:'TP',sl:'SL',be:'Sortie manuelle',cancel:'Annulé'})[t.result]||t.result))+
+  table('14 derniers jours',Object.fromEntries(dayKeys.map(k=>[k,days[k]])));
+ setTimeout(()=>drawLine($('st-eq'),curve,0),30);
+}
 /* ═══════════════ SCANNER ═══════════════ */
 const SC={timer:null,busy:false,seen:new Map(),log:load('smc_scanlog',[])};
 async function scanOnce(){
@@ -1025,7 +1213,7 @@ async function scanOnce(){
  try{
   const list=$('sc-list').value.split(',').map(s=>s.trim()).filter(Boolean);
   const mode=$('sc-mtf').value,minRR=+$('sc-rr').value||2,minConf=+$('sc-conf').value||55;
-  const tfs=mode==='h4h1'?['H4','H1']:['H1','M15'];
+  const tfs=mode==='h4h1m5'?['H4','H1','M5']:mode==='h4h1'?['H4','H1']:['H1','M15'];
   if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   for(const sym of list){
    try{
@@ -1093,12 +1281,20 @@ async function autoSendOld(s){
 const ORDER_EXPIRY_MIN=480;
 function renderScanGroups(){
  const sel=new Set($('sc-list').value.split(',').map(s=>s.trim()).filter(Boolean));
- $('sc-groups').innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>
-  `<div class="group-cat"><div class="group-cat-title">${esc(cat)}</div><div class="group-items">${list.map(s=>
+ $('sc-groups').innerHTML=
+  '<div style="margin-bottom:8px"><button class="btn" id="sc-all">Tout cocher</button><button class="btn" id="sc-none">Tout décocher</button></div>'+
+  Object.entries(SYMBOLS).map(([cat,list])=>
+  `<div class="group-cat"><div class="group-cat-title">${esc(cat)} <button class="btn sc-fam" data-cat="${esc(cat)}">famille</button></div><div class="group-items">${list.map(s=>
   `<label class="group-item"><input type="checkbox" class="sc-cb" value="${esc(s)}" ${sel.has(s)?'checked':''}> ${esc(s)}</label>`).join('')}</div></div>`).join('');
- document.querySelectorAll('.sc-cb').forEach(cb=>cb.addEventListener('change',()=>{
-  $('sc-list').value=[...document.querySelectorAll('.sc-cb:checked')].map(c=>c.value).join(',');
+ const sync=()=>{$('sc-list').value=[...document.querySelectorAll('.sc-cb:checked')].map(c=>c.value).join(',');};
+ document.querySelectorAll('.sc-cb').forEach(cb=>cb.addEventListener('change',sync));
+ document.querySelectorAll('.sc-fam').forEach(b=>b.addEventListener('click',()=>{
+  const cbs=[...b.closest('.group-cat').querySelectorAll('.sc-cb')];
+  const all=cbs.every(c=>c.checked);
+  cbs.forEach(c=>c.checked=!all); sync();
  }));
+ $('sc-all').onclick=()=>{document.querySelectorAll('.sc-cb').forEach(c=>c.checked=true);sync();};
+ $('sc-none').onclick=()=>{document.querySelectorAll('.sc-cb').forEach(c=>c.checked=false);sync();};
 }
 async function autoSend(s){
  const sent=load('smc_sent',{}),now=Date.now();
@@ -1428,6 +1624,13 @@ async function init(){
  initBacktestUI();initSettings();initMT5();$('sc-toggle').onclick=toggleScan;renderScanLog();
  renderScanGroups();$('sc-list').addEventListener('change',renderScanGroups);
  $('diag-sym').onclick=diagDerivSymbols;
+ const cc=clCfg();$('cl-url').value=cc.url||'';$('cl-key').value=cc.key||'';
+ $('cl-cfg').onclick=async()=>{store('smc_cloud',{url:$('cl-url').value.trim(),key:$('cl-key').value.trim()});CL.sb=null;await clInit();toast('Configuration cloud enregistrée ✓');};
+ $('cl-login').onclick=clLogin;$('cl-logout').onclick=clLogout;
+ $('cloud-sync').onclick=cloudSyncAll;
+ clInit();
+ $('an-family').innerHTML=Object.keys(SYMBOLS).map(k=>`<option>${esc(k)}</option>`).join('');
+ $('an-scope').addEventListener('change',()=>{$('an-fam-wrap').hidden=$('an-scope').value!=='fam';});
  $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
  $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrée ✓');};
