@@ -889,13 +889,20 @@ async function syncPrices(){
   j[i].currentPrice=price;saveTrades(j);
   const d=t.direction==='buy'?1:-1;
   if(d>0?price>=t.tp:price<=t.tp){closeTrade(t.id,'tp',price);continue;}
-  if(d>0?price<=t.sl:price>=t.sl){closeTrade(t.id,t.beMoved?'be':'sl',price);continue;}
-  const risk=Math.abs(t.entry-(t.originalSl||t.sl)),move=Math.abs(price-t.entry);
-  if(!t.beMoved&&risk>0&&move/risk>=1&&((price-t.entry)*d>0)){
+  if(d>0?price<=t.sl:price>=t.sl){closeTrade(t.id,(t.beStage||0)>=2?'be':'sl',price);continue;}
+  // break-even progressif : 30 % du chemin vers le TP -> stop à 50 % du risque ; 60 % -> stop à l'entrée
+  const risk=Math.abs(t.entry-(t.originalSl||t.sl));
+  const up=Math.abs(t.tp-t.entry), prog=up>0?((price-t.entry)*d)/up:0;
+  const stage=t.beStage||0;
+  let target=null, ns=stage;
+  if(prog>=0.6&&stage<2){ns=2;target=t.entry;}
+  else if(prog>=0.3&&stage<1){ns=1;target=t.entry-d*0.5*risk;}
+  if(target!==null&&risk>0){
    const k=trades(),x=k.findIndex(y=>y.id===t.id);
-   if(x>=0){k[x].originalSl=k[x].originalSl||k[x].sl;k[x].sl=k[x].entry;k[x].beMoved=true;saveTrades(k);}
-   notify('BE déplacé',t.instrument+' — SL → '+fmt(t.entry));
-   tgSend('🎯 *BE déplacé*\n'+t.instrument+' · SL → '+fmt(t.entry));
+   if(x>=0){k[x].originalSl=k[x].originalSl||k[x].sl;k[x].sl=target;k[x].beStage=ns;k[x].beMoved=ns>=2;saveTrades(k);}
+   const lbl=ns===2?'BE à l\'entrée':'stop à -50 % du risque';
+   notify('Stop déplacé',t.instrument+' — '+lbl+' → '+fmt(target));
+   tgSend('🎯 *Stop déplacé*\n'+t.instrument+' · '+lbl+' → '+fmt(target));
   }
  }
  renderJournal();renderStats();
@@ -1005,30 +1012,90 @@ async function sigToJournal(s,source){
 }
 
 /* ═══════════════ RAPPORTS TELEGRAM : quotidien 19h01, hebdomadaire dimanche 6h01 ═══════════════ */
-function periodStats(days){
- const since=Date.now()-days*864e5;
- const all=trades(), c=all.filter(t=>t.status==='closed'&&(t.closedAt||0)>=since);
+function inPeriod(list,from,to){return list.filter(t=>t.status==='closed'&&(t.closedAt||0)>=from&&(t.closedAt||0)<to);}
+function calcStats(c){
+ const dol=t=>t.pnl?.dollars||0;
  const tp=c.filter(t=>t.result==='tp').length, sl=c.filter(t=>t.result==='sl').length;
  const be=c.filter(t=>t.result==='be').length, can=c.filter(t=>t.result==='cancel').length;
- const usd=sum(c.map(t=>t.pnl?.dollars||0));
- const pn=c.map(t=>t.pnl?.dollars||0);
- return {n:c.length,tp,sl,be,can,usd,
-   wr:(tp+sl)?tp/(tp+sl)*100:0,
-   best:pn.length?Math.max(...pn):0,worst:pn.length?Math.min(...pn):0,
-   open:all.filter(t=>t.status==='open').length};
+ const pn=c.map(dol), win=pn.filter(x=>x>0), loss=pn.filter(x=>x<0);
+ const gp=sum(win), gl=-sum(loss), net=sum(pn);
+ const srt=[...c].sort((a,b)=>dol(b)-dol(a));
+ return {n:c.length,tp,sl,be,can,usd:net,
+  wr:(tp+sl)?tp/(tp+sl)*100:0,
+  pf:gl>0?gp/gl:(gp>0?Infinity:0),
+  exp:c.length?net/c.length:0,
+  best:srt[0]||null, worst:srt[srt.length-1]||null};
 }
-function reportText(title,s){
- return '📊 '+title+'\n\n'+
-  'Trades clôturés : '+s.n+'\n'+
-  'TP : '+s.tp+' · SL : '+s.sl+' · BE : '+s.be+'\n'+
-  'Annulés (non exécutés) : '+s.can+'\n'+
-  'Winrate TP/SL : '+s.wr.toFixed(1)+' %\n'+
-  'P&L : '+fmtMoney(s.usd)+'\n'+
-  'Meilleur : '+fmtMoney(s.best)+' · Pire : '+fmtMoney(s.worst)+'\n'+
-  'Positions en cours : '+s.open;
+function progPct(t){
+ if(t.currentPrice==null||!t.entry||!t.tp)return null;
+ const d=t.direction==='buy'?1:-1, up=(t.tp-t.entry)*d, mv=(t.currentPrice-t.entry)*d;
+ return up>0?Math.round(mv/up*100):null;
 }
-function sendDailyReport(){tgSend(reportText('Rapport journalier '+new Date().toLocaleDateString('fr-FR'),periodStats(1)));}
-function sendWeeklyReport(){tgSend(reportText('Rapport hebdomadaire (7 jours)',periodStats(7)));}
+function lineTrade(t){
+ const res={tp:'✅ TP',sl:'❌ SL',be:'⚖️ BE',cancel:'⛔ annulé'}[t.result]||t.result;
+ return '• '+t.instrument+' '+(t.direction==='buy'?'achat':'vente')+' · '+res+' · '+fmtMoney(t.pnl?.dollars||0)+
+  ' · '+fmt(t.entry)+' → '+fmt(t.exitPrice||t.entry)+(t.source?' · '+t.source:'');
+}
+function groupTxt(list,keyFn,label){
+ const m={};for(const t of list){const k=keyFn(t)||'—';(m[k]=m[k]||[]).push(t);}
+ const rows=Object.entries(m).sort((a,b)=>sum(b[1].map(x=>x.pnl?.dollars||0))-sum(a[1].map(x=>x.pnl?.dollars||0)));
+ if(!rows.length)return '';
+ return '\n\n'+label+'\n'+rows.map(([k,arr])=>{const s=calcStats(arr);
+  return '• '+k+' : '+s.n+' trade(s), TP '+s.tp+' / SL '+s.sl+', '+fmtMoney(s.usd);}).join('\n');
+}
+function verdict(s,prev){
+ if(!s.n)return ['Aucune position clôturée sur la période. Vérifie que le scan ou l\'analyse tourne et que des signaux passent les filtres.'];
+ const L=[s.usd>=0?'Période positive : '+fmtMoney(s.usd)+'.':'Période négative : '+fmtMoney(s.usd)+'.'];
+ if(s.tp+s.sl>=5){
+  L.push(s.wr>=33.3?'Winrate '+s.wr.toFixed(0)+' % : au-dessus du seuil de rentabilité à 1:2 (33 %).'
+   :'Winrate '+s.wr.toFixed(0)+' % : sous le seuil de rentabilité à 1:2 (33 %). Seuls des gains plus grands que les pertes rendent la période rentable.');
+ } else L.push('Moins de 5 trades TP/SL : résultat peu significatif.');
+ if(isFinite(s.pf))L.push('Profit factor '+s.pf.toFixed(2)+(s.pf>=1.3?' (solide)':s.pf>=1?' (juste positif)':' (négatif)')+'.');
+ if(prev&&prev.n){const dn=s.usd-prev.usd;
+  L.push('Par rapport à la période précédente : '+fmtMoney(dn)+' de P&L ('+(dn>=0?'mieux':'moins bien')+'), '+(s.n-prev.n>=0?'+':'')+(s.n-prev.n)+' trade(s).');}
+ if(s.be>0)L.push(s.be+' trade(s) sortis en BE : le break-even protège le capital mais limite les gains.');
+ if(s.can>0)L.push(s.can+' ordre(s) limit non exécuté(s) : le prix n\'est pas revenu sur l\'Order Block.');
+ return L;
+}
+function reportText(title,days){
+ const now=Date.now(), from=now-days*864e5, prevFrom=now-2*days*864e5;
+ const all=trades();
+ const c=inPeriod(all,from,now), pc=inPeriod(all,prevFrom,from);
+ const s=calcStats(c), ps=calcStats(pc);
+ const open=all.filter(t=>t.status==='open');
+ const fd=ms=>new Date(ms).toLocaleDateString('fr-FR');
+ let out='📊 '+title+'\nPériode : '+fd(from)+' → '+fd(now)+'\n';
+ out+='\n📌 RÉSUMÉ\nTrades clôturés : '+s.n+' · TP '+s.tp+' · SL '+s.sl+' · BE '+s.be+' · annulés '+s.can+
+  '\nWinrate TP/SL : '+s.wr.toFixed(1)+' %\nP&L : '+fmtMoney(s.usd)+' · Profit factor : '+(isFinite(s.pf)?s.pf.toFixed(2):'∞')+
+  '\nEspérance par trade : '+fmtMoney(s.exp);
+ if(s.best)out+='\nMeilleur : '+fmtMoney(s.best.pnl?.dollars||0)+' ('+s.best.instrument+') · Pire : '+fmtMoney(s.worst.pnl?.dollars||0)+' ('+s.worst.instrument+')';
+ if(c.length){
+  out+='\n\n🧾 TRADES CLÔTURÉS (20 derniers)\n'+[...c].sort((a,b)=>(a.closedAt||0)-(b.closedAt||0)).slice(-20).map(lineTrade).join('\n');
+  out+=groupTxt(c,t=>t.instrument,'📈 PAR INSTRUMENT');
+  out+=groupTxt(c,t=>t.source||(t.mtOrder?'MT5':'manuel'),'🔎 PAR SOURCE');
+  out+=groupTxt(c,t=>t.direction==='buy'?'achat':'vente','↕️ PAR SENS');
+  if(days>1)out+=groupTxt(c,t=>fd(t.closedAt||0),'📅 PAR JOUR');
+ }
+ if(open.length){
+  out+='\n\n⏳ POSITIONS EN COURS\n'+open.map(t=>{const p=progPct(t);
+   return '• '+t.instrument+' '+(t.direction==='buy'?'achat':'vente')+(t.pending?' (limit en attente)':'')+
+    (p!==null?' · '+(p>=0?'+':'')+p+' % du chemin vers le TP':'');}).join('\n');
+ }
+ out+='\n\n🧠 LECTURE\n'+verdict(s,ps).map(x=>'• '+x).join('\n');
+ return out;
+}
+function splitMsg(text){
+ const parts=[];let cur='';
+ for(const line of text.split('\n')){
+  if((cur+line+'\n').length>3800){parts.push(cur);cur='';}
+  cur+=line+'\n';
+ }
+ if(cur)parts.push(cur);
+ return parts;
+}
+function sendReport(title,days){for(const m of splitMsg(reportText(title,days)))tgSend(m);}
+function sendDailyReport(){sendReport('Rapport journalier',1);}
+function sendWeeklyReport(){sendReport('Rapport hebdomadaire',7);}
 function reportTick(){
  const now=new Date(), hh=now.getHours(), mm=now.getMinutes();
  const dayKey=now.toISOString().slice(0,10);
@@ -1650,7 +1717,6 @@ async function init(){
  if(useDeriv())await derivConnect();else await tdConnect();
  startTicker();
  setInterval(syncPrices,60*1000);
- setInterval(reportTick,30*1000);reportTick();
  setInterval(mtTrack,60*1000);
  setTimeout(syncPrices,5000);
  window.OneSignalDeferred=window.OneSignalDeferred||[];
