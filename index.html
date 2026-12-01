@@ -92,9 +92,6 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 .toast.show{transform:translate(-50%,0)}
 .toast.ok{background:var(--bull);color:#fff}.toast.err{background:var(--bear);color:#fff}.toast.warn{background:var(--acc);color:#000}
 .disc{font-size:11px;color:var(--dim);text-align:center;margin-top:12px}
-.group-cat-title{font-size:11px;font-weight:700;color:var(--dim);margin:8px 0 4px;display:flex;justify-content:space-between;align-items:center}
-.group-items{display:flex;flex-wrap:wrap;gap:4px}
-.group-item{display:flex;align-items:center;gap:4px;font-size:12px;background:var(--card);padding:4px 8px;border-radius:6px;border:1px solid var(--line);cursor:pointer}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
@@ -332,17 +329,16 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="field"><label for="sc-conf">Confiance minimum (strictement supérieure à, %)</label>
       <input id="sc-conf" type="number" value="55" min="30" max="95" step="1"></div>
     <div class="grid2">
-      <div class="field"><label>Volume envoyé</label>
-        <div class="ticker" style="margin:0"><span class="v">Automatique</span></div>
-        <div class="hint">Calculé selon le risque configuré et la distance du stop-loss.</div></div>
-      <div class="field"><label for="sc-auto">Envoi automatique commun</label>
-        <select id="sc-auto"><option value="off">Désactivé (journal seulement)</option><option value="on">Activé (ordres réels MT5)</option></select></div>
+      <div class="field"><label for="sc-vol">Volume par trade (lots)</label>
+        <input id="sc-vol" type="number" value="0.01" min="0.01" step="0.01"></div>
+      <div class="field"><label for="sc-auto">Envoi automatique sur MT5</label>
+        <select id="sc-auto"><option value="off" selected>Désactivé (alertes seulement)</option><option value="on">Activé (compte démo)</option></select></div>
     </div>
     <div class="field"><label for="sc-mode">Type d'entrée</label>
       <select id="sc-mode"><option value="limit" selected>Limit sur l'Order Block (recommandé)</option><option value="market">Au marché</option></select></div>
     <button class="btn primary" id="sc-toggle">▶️ Démarrer le scan</button>
     <p class="hint" id="sc-state">Inactif</p>
-    <p class="hint">Le même interrupteur « Envoi automatique commun » pilote l'Analyse individuelle, l'Analyse par lot et le Scanner. Lorsqu'il est activé, chaque setup validé peut envoyer un ordre réel sur le compte MT5 connecté, après contrôle du risque, des doublons et de la limite de positions. En mode désactivé, les signaux sont seulement ajoutés au journal. Le scanner fonctionne uniquement si l'application reste ouverte et l'appareil éveillé. Teste d'abord sur un compte démo.</p>
+    <p class="hint">Le scanner analyse la watchlist à intervalle régulier et te prévient (notification et Telegram) quand un setup atteint le R/R minimum. Il n'envoie <strong>aucun ordre</strong>. Il ne fonctionne que si l'onglet reste ouvert et l'appareil éveillé.</p>
   </div>
   <div class="card"><h2>Derniers signaux</h2><div id="sc-log"><div class="empty">Aucun signal</div></div></div>
 </section>
@@ -350,23 +346,21 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 <!-- ════════ MT5 (METAAPI) ════════ -->
 <section class="panel" id="p-mt5">
   <div class="card">
-    <h2>Connexion API MT5 (VPS)</h2>
-    <div class="field"><label for="mt-token">Clé API (facultatif)</label><input id="mt-token" type="password" placeholder="vide = pas de clé"></div>
+    <h2>Connexion bridge MT5 (VPS)</h2>
+    <div class="field"><label for="mt-token">Clé API du bridge</label><input id="mt-token" type="password" placeholder="ta clé secrète"></div>
     <div class="grid2">
-      <div class="field"><label for="mt-account">URL de l'API Flask</label><input id="mt-account" placeholder="http://127.0.0.1:5000"></div>
+      <div class="field"><label for="mt-account">URL WebSocket du bridge</label><input id="mt-account" placeholder="wss://xxxx.trycloudflare.com"></div>
+      <div class="field" hidden><label for="mt-region">Région du compte</label>
+        <select id="mt-region"><option value="new-york">New York</option><option value="london">Londres</option><option value="singapore">Singapour</option></select></div>
     </div>
     <button class="btn" id="mt-save">Enregistrer et connecter</button>
-    <p class="hint">Le serveur API (api_bot.py) doit tourner sur ton VPS. Le token est stocké uniquement sur cet appareil.</p>
-    <div class="field" style="margin-top:10px"><label for="mt-symbol-map">Correspondance des symboles MT5 (JSON facultatif)</label>
-      <textarea id="mt-symbol-map" rows="4" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card2);color:var(--ink);font:12px ui-monospace,monospace" placeholder='{"XAU/USD":"XAUUSD.a","EUR/USD":"EURUSD.a","FTSE":"UK100"}'></textarea>
-      <div class="hint">À utiliser si ton broker ajoute un suffixe ou utilise un nom différent.</div>
-      <button class="btn" id="mt-map-save">Enregistrer les correspondances</button>
-    </div>
+    <p class="hint">Le bridge tourne sur ton VPS (bridge.ps1) et est exposé via un tunnel HTTPS. Le token est stocké uniquement sur cet appareil. Crée un token dédié et révoque-le si tu ne l'utilises plus.</p>
   </div>
   <div class="card"><h2>Compte</h2><div id="mt-status"><div class="empty">Non connecté</div></div>
     <button class="btn" id="mt-refresh">🔄 Actualiser</button></div>
   <div class="card"><h2>Positions MT5</h2><div id="mt-pos"></div></div>
   <div class="card"><h2>Ordres en attente</h2><div id="mt-orders"></div></div>
+  <div class="card"><h2>Progression des positions</h2><div id="mt-route"></div></div>
   <div class="card">
     <h2>Nouvel ordre au marché</h2>
     <div class="grid2">
@@ -378,7 +372,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="field"><label for="mt-sl">Stop Loss</label><input id="mt-sl" type="number" step="any"></div>
       <div class="field"><label for="mt-tp">Take Profit</label><input id="mt-tp" type="number" step="any"></div>
     </div>
-    <p class="hint">Ordre au marché : l'entrée se fait au prix actuel. Le symbole doit correspondre exactement à celui de ton broker.</p>
+    <p class="hint">Ordre au marché : l'entrée se fait au prix actuel, pas au niveau de l'analyse. Le symbole doit correspondre exactement à celui de ton broker (souvent sans « / », parfois avec suffixe, ex. EURUSD.m).</p>
     <button class="btn" id="mt-pre">↺ Préremplir depuis l'analyse</button>
     <button class="btn primary" id="mt-send">🚀 Envoyer l'ordre (confirmation demandée)</button>
   </div>
@@ -430,38 +424,6 @@ function pipSize(sym){
  if(/BTC/.test(sym))return 1;
  return .0001;
 }
-
-/* ═══════════════ MT5 HTTP CLIENT ═══════════════ */
-const MT = {
-    baseUrl: 'http://127.0.0.1:5000',
-    token: '',
-    state: 'disconnected',
-    load() {
-        const cfg = load('smc_mt5', {url:'http://127.0.0.1:5000', token:''});
-        this.baseUrl = (cfg.url || 'http://127.0.0.1:5000').replace(/\/$/, '');
-        this.token = cfg.token || '';
-    },
-    async call(path, opts = {}) {
-        this.load();
-        const url = this.baseUrl + '/api' + path;
-        const headers = { 'Content-Type': 'application/json' };
-        if (this.token) headers['X-API-Key'] = this.token;
-        try {
-            const r = await fetch(url, { method: opts.method || 'GET', headers, body: opts.body || null });
-            if (!r.ok) { const txt = await r.text(); throw new Error(`HTTP ${r.status} — ${txt}`); }
-            return await r.json();
-        } catch (e) {
-            if (e.message.includes('Failed to fetch') || e.message.includes('NetworkError')) {
-                throw new Error('API MT5 injoignable. Lance python api_bot.py sur le VPS.');
-            }
-            throw e;
-        }
-    },
-    save(url, token) {
-        store('smc_mt5', { url: url || 'http://127.0.0.1:5000', token: token || '' });
-        this.load();
-    }
-};
 
 /* ═══════════════ SERVICE WORKER ═══════════════ */
 async function registerSW(){
@@ -532,6 +494,7 @@ async function derivCandles(symbol,tf,count){
 async function derivPrice(symbol){
  try{const r=await derivReq({ticks:DERIV_MAP[symbol]||symbol});return r.tick?+r.tick.quote:null;}catch(e){return null;}
 }
+
 async function loadDerivSymbols(){
  try{
   const r=await derivReq({active_symbols:'brief'});
@@ -554,7 +517,6 @@ async function diagDerivSymbols(){
   out.value=list.length+' symboles :\n'+list.join('\n');
  }catch(e){out.value='Erreur : '+e.message;}
 }
-
 /* ═══════════════ API DERIV : configuration et test (lecture seule) ═══════════════ */
 function dkCfg(){return load('smc_deriv_api',{app:'',token:''});}
 function dkTest(){
@@ -578,7 +540,6 @@ function dkTest(){
   if(!a.is_virtual)toast('Attention : ce token est lié à un compte RÉEL','warn',6000);
  };
 }
-
 /* ═══════════════ TWELVE DATA ═══════════════ */
 const tdKey=()=>(load(LS.td,'')||'').trim();
 async function tdConnect(){
@@ -596,6 +557,7 @@ async function tdCandles(symbol,tf,count){
  return d.values.reverse().map(v=>({time:Math.floor(new Date(v.datetime).getTime()/1000),open:+v.open,high:+v.high,low:+v.low,close:+v.close}));
 }
 async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD_API+'/price?symbol='+encodeURIComponent(symbol)+'&apikey='+encodeURIComponent(k))).json();return d.price?+d.price:null;}catch(e){return null;}}
+
 const useDeriv=()=>load(LS.src,'deriv')==='deriv';
 const getCandles=(s,tf,n)=>useDeriv()?derivCandles(s,tf,n):tdCandles(s,tf,n);
 const getPrice=s=>useDeriv()?derivPrice(s):tdPrice(s);
@@ -607,7 +569,7 @@ function swings(c,lb=3){
   let H=true,L=true;
   for(let j=1;j<=lb;j++){
    if(c[i].high<=c[i-j].high||c[i].high<=c[i+j].high)H=false;
-   if(c[i].low>=c[i-j].low||c[i].low<=c[i+j].low)L=false;
+   if(c[i].low>=c[i-j].low||c[i].low>=c[i+j].low)L=false;
   }
   if(H)out.push({type:'high',index:i,price:c[i].high});
   if(L)out.push({type:'low',index:i,price:c[i].low});
@@ -728,7 +690,7 @@ async function runAnalysis(){
   const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
   renderReport(res,fin,lv,price,sym);
   lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
-  if(fin.signal!=='ATTENDRE')await sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr},'analyse');
+  if(fin.signal!=='ATTENDRE')sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr},'analyse');
   toast('Analyse complète ✓');
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
  finally{status(null);btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
@@ -768,17 +730,6 @@ function renderReport(res,syn,lv,price,sym){
  $('scen').innerHTML=sc.map(s=>`<div class="scen ${s.c}"><b>${esc(s.t)}</b> <span class="hint">· ${esc(s.p)}</span><div>${esc(s.x)}</div></div>`).join('');
  $('report').scrollIntoView({behavior:'smooth',block:'start'});
  $('price').textContent=fmt(price);
-}
-
-/* ═══════════════ QUALITY CHECK ═══════════════ */
-function qualityCheck(en,sl,tp,rr,minRR){
- const q=load('smc_quality',{maxRR:5.1,minStop:0,maxStop:0});
- if(rr<minRR)return 'R/R ('+rr.toFixed(2)+') inférieur au minimum ('+minRR+')';
- if(q.maxRR>0&&rr>q.maxRR)return 'R/R ('+rr.toFixed(2)+') supérieur au maximum ('+q.maxRR+')';
- const stopPct=Math.abs(en-sl)/en*100;
- if(q.minStop>0&&stopPct<q.minStop)return 'Stop trop serré ('+stopPct.toFixed(2)+'% < '+q.minStop+'%)';
- if(q.maxStop>0&&stopPct>q.maxStop)return 'Stop trop large ('+stopPct.toFixed(2)+'% > '+q.maxStop+'%)';
- return null;
 }
 
 /* ═══════════════ BACKTEST ═══════════════ */
@@ -970,6 +921,7 @@ async function syncPrices(){
   const d=t.direction==='buy'?1:-1;
   if(d>0?price>=t.tp:price<=t.tp){closeTrade(t.id,'tp',price);continue;}
   if(d>0?price<=t.sl:price>=t.sl){closeTrade(t.id,(t.beStage||0)>=2?'be':'sl',price);continue;}
+  // break-even progressif : 30 % du chemin vers le TP -> stop à 50 % du risque ; 60 % -> stop à l'entrée
   const risk=Math.abs(t.entry-(t.originalSl||t.sl));
   const up=Math.abs(t.tp-t.entry), prog=up>0?((price-t.entry)*d)/up:0;
   const stage=t.beStage||0;
@@ -1003,19 +955,6 @@ function renderJournal(){
   <div class="pr"><div>Entrée<b class="mono">${fmt(t.entry)}</b></div><div>Sortie<b class="mono">${fmt(t.exitPrice)}</b></div><div>P&amp;L<b class="${p.dollars>=0?'up':'down'}">${fmtMoney(p.dollars)}</b></div></div>
   <div class="hint">${new Date(t.closedAt).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div></div>`;
  }).join(''):'<div class="empty">Aucune position fermée</div>';
-}
-function routeBar(en,sl,tp,cur,dir){
- if(!cur)return '';
- const d=dir==='buy'?1:-1;
- const min=Math.min(en,sl,tp,cur),max=Math.max(en,sl,tp,cur),range=max-min||1;
- const pos=v=>((v-min)/range*100).toFixed(1);
- const wSl=Math.abs(sl-en)/range*100,wTp=Math.abs(tp-en)/range*100;
- const cdir=dir==='buy'?'#1f9d63':'#d64545';
- return `<div style="margin:8px 0"><div style="height:6px;background:var(--line);border-radius:3px;position:relative">
-  <div style="position:absolute;left:${pos(Math.min(en,sl))}%;width:${Math.abs(pos(en)-pos(sl))}%;height:100%;background:rgba(214,69,69,.35)"></div>
-  <div style="position:absolute;left:${pos(Math.min(en,tp))}%;width:${Math.abs(pos(en)-pos(tp))}%;height:100%;background:rgba(31,157,99,.35)"></div>
-  <div style="position:absolute;left:${pos(cur)}%;top:-2px;width:2px;height:10px;background:${cdir}"></div>
- </div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--dim);margin-top:2px"><span>${fmt(min)}</span><span>${fmt(max)}</span></div></div>`;
 }
 
 /* ═══════════════ STATS ═══════════════ */
@@ -1057,11 +996,12 @@ function saveForm(){
 }
 
 /* ═══════════════ TAILLE, RISQUE ET PERTE JOURNALIÈRE ═══════════════ */
+// Taille de contrat : nombre d'unités pour 1 lot (à vérifier chez ton broker pour les indices/synthétiques)
 function contractSize(sym){
  if(/XAU/.test(sym))return 100;
  if(/XAG/.test(sym))return 5000;
- if(/^[A-Z]{6}$/.test(sym))return 100000;
- return 1;
+ if(/^[A-Z]{6}$/.test(sym))return 100000;   // paires forex
+ return 1;                                   // indices, synthétiques, crypto : à vérifier
 }
 async function calcVolume(sym,en,sl){
  const acc=await MT.call('/account-information');
@@ -1069,9 +1009,9 @@ async function calcVolume(sym,en,sl){
  const dist=Math.abs(en-sl);
  if(!dist)throw new Error('distance du stop nulle');
  let vol=acc.balance*rk.risk/100/(dist*contractSize(sym));
- vol=Math.floor(vol*100)/100;
+ vol=Math.floor(vol*100)/100;                // arrondi vers le bas : jamais plus de risque que prévu
  if(vol<0.01)throw new Error('volume < 0,01 : risque insuffisant pour ce stop');
- if(vol>5)vol=5;
+ if(vol>5)vol=5;                             // plafond de sécurité
  return {vol,acc};
 }
 function todayPnl(){
@@ -1079,24 +1019,18 @@ function todayPnl(){
  return trades().filter(t=>t.status==='closed'&&(t.closedAt||0)>=d0.getTime())
    .reduce((s,t)=>s+(t.pnl?.dollars||0),0);
 }
-
 /* ═══════════════ SIGNAUX VALIDES → JOURNAL (scan et analyse) ═══════════════ */
 async function sigToJournal(s,source){
  const sent=load('smc_jsent',{}),now=Date.now();
  const key=s.sym+'|'+s.signal;
- if(sent[key]&&now-sent[key]<DUP_MS){
-  console.info('Signal ignoré : doublon récent',key);
-  return {ok:true,duplicate:true,paper:false,reason:'Signal déjà traité récemment'};
- }
- if($('sc-auto').value==='on'){
-  const result=await autoSend({...s,source});
-  if(!result||!result.ok)return result||{ok:false,reason:'Envoi MT5 non confirmé'};
-  sent[key]=now;store('smc_jsent',sent);
-  cloudSignal(s,source).catch(()=>{});
-  return result;
- }
+ if(sent[key]&&now-sent[key]<DUP_MS)return;           // même setup récent : rien d'ajouté
  sent[key]=now;store('smc_jsent',sent);
  cloudSignal(s,source).catch(()=>{});
+ if($('sc-auto').value==='on'){                       // envoi MT5 activé : l'ordre entre au journal s'il passe
+  await autoSend({sym:s.sym,signal:s.signal,en:s.en,sl:s.sl,tp:s.tp,conf:s.conf,rr:s.rr});
+  return;
+ }
+ // sans envoi MT5 : position "papier" suivie dans le journal, taille basée sur un capital de référence
  const direction=s.signal==='ACHAT'?'buy':'sell';
  const cap=+load('smc_paper_cap',1000), rk=load('smc_risk',{risk:1}).risk;
  const size=Math.max(0.01,Math.floor(cap*rk/100/(Math.abs(s.en-s.sl)*contractSize(s.sym))*100)/100);
@@ -1106,10 +1040,9 @@ async function sigToJournal(s,source){
   source,conf:s.conf,pnl:{pips:0,dollars:0}});
  saveTrades(j);renderJournal();
  toast('Position ajoutée au journal ('+source+') ✓');
- return {ok:true,paper:true};
 }
 
-/* ═══════════════ RAPPORTS TELEGRAM ═══════════════ */
+/* ═══════════════ RAPPORTS TELEGRAM : quotidien 19h01, hebdomadaire dimanche 6h01 ═══════════════ */
 function inPeriod(list,from,to){return list.filter(t=>t.status==='closed'&&(t.closedAt||0)>=from&&(t.closedAt||0)<to);}
 function calcStats(c){
  const dol=t=>t.pnl?.dollars||0;
@@ -1198,10 +1131,15 @@ function reportTick(){
  const now=new Date(), hh=now.getHours(), mm=now.getMinutes();
  const dayKey=now.toISOString().slice(0,10);
  const rep=load('smc_reports',{});
- if((hh>19||(hh===19&&mm>=1))&&rep.d!==dayKey){rep.d=dayKey;store('smc_reports',rep);sendDailyReport();}
- if(now.getDay()===0&&(hh>6||(hh===6&&mm>=1))&&hh<12&&rep.w!==dayKey){rep.w=dayKey;store('smc_reports',rep);sendWeeklyReport();}
+ // quotidien : à partir de 19h01, une seule fois par jour
+ if((hh>19||(hh===19&&mm>=1))&&rep.d!==dayKey){
+  rep.d=dayKey;store('smc_reports',rep);sendDailyReport();
+ }
+ // hebdomadaire : dimanche à partir de 6h01 (rattrapage jusqu'à midi), une seule fois
+ if(now.getDay()===0&&(hh>6||(hh===6&&mm>=1))&&hh<12&&rep.w!==dayKey){
+  rep.w=dayKey;store('smc_reports',rep);sendWeeklyReport();
+ }
 }
-
 /* ═══════════════ ANALYSE PAR LOT : famille ou watchlist ═══════════════ */
 function batchList(){
  if($('an-scope').value==='fam')return SYMBOLS[$('an-family').value]||[];
@@ -1226,7 +1164,7 @@ async function runBatchAnalysis(list){
     if(!syn){rows.push({sym,err:'données insuffisantes'});continue;}
     const price=lastC[lastC.length-1].close;
     const lv=levels(res,syn,price);
-    const chk=syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:{ok:!qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR),lv,reason:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR)};
+    const chk=syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:checkSetup(lv,minRR,price);
     const L=chk.lv||lv;
     rows.push({sym,signal:syn.signal,conf:syn.conf,lv:L,ok:chk.ok,reason:chk.reason});
     if(chk.ok)await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr},'analyse-lot');
@@ -1241,11 +1179,10 @@ function renderBatch(rows){
  $('an-batch').innerHTML='<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>Instrument</th><th>Signal</th><th>Conf.</th><th>Entrée</th><th>SL</th><th>TP</th><th>R/R</th><th>Statut</th></tr>'+
  rows.map(r=>r.err
   ?`<tr><td>${esc(r.sym)}</td><td colspan="7" class="down">${esc(r.err)}</td></tr>`
-  :`<tr><td>${esc(r.sym)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'—'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'✅ setup validé':esc(r.reason||'ATTENDRE')}</td></tr>`
+  :`<tr><td>${esc(r.sym)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'—'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'✅ journal':esc(r.reason||'ATTENDRE')}</td></tr>`
  ).join('')+'</table></div>';
 }
-
-/* ═══════════════ CLOUD (Supabase) ═══════════════ */
+/* ═══════════════ CLOUD (Supabase, connexion par e-mail) ═══════════════ */
 const CL={sb:null,user:null,timer:null};
 const clCfg=()=>load('smc_cloud',{url:'',key:''});
 function clStatus(m){const e=$('cl-status');if(e)e.textContent=m;}
@@ -1293,7 +1230,7 @@ async function cloudTradesPull(){
  const {data,error}=await CL.sb.from('trades').select('id,data');
  if(error){toast('Cloud : '+error.message,'err',4000);return 0;}
  const map=new Map(trades().map(t=>[String(t.id),t]));
- for(const r of data||[])map.set(String(r.id),r.data);
+ for(const r of data||[])map.set(String(r.id),r.data);   // le cloud fait foi
  const merged=[...map.values()].sort((a,b)=>(b.openedAt||0)-(a.openedAt||0));
  store(LS.trades,merged);
  renderJournal();renderStats();
@@ -1312,7 +1249,6 @@ async function cloudSignal(s,source){
   entry:s.en,sl:s.sl,tp:s.tp,rr:String(s.rr),source,created_at:new Date().toISOString()});
  if(error)console.warn('cloud signal :',error.message);
 }
-
 /* ═══════════════ STATISTIQUES DÉTAILLÉES ═══════════════ */
 function renderDetailed(all){
  const box=$('st-detail');if(!box)return;
@@ -1368,7 +1304,6 @@ function renderDetailed(all){
   table('14 derniers jours',Object.fromEntries(dayKeys.map(k=>[k,days[k]])));
  setTimeout(()=>drawLine($('st-eq'),curve,0),30);
 }
-
 /* ═══════════════ SCANNER ═══════════════ */
 const SC={timer:null,busy:false,seen:new Map(),log:load('smc_scanlog',[])};
 async function scanOnce(){
@@ -1389,15 +1324,11 @@ async function scanOnce(){
     const key=sym+'|'+syn.signal+'|'+fmt(lv.en);
     const seenAt=load('smc_seen',{});
     if(seenAt[key]&&Date.now()-seenAt[key]<4*3600e3)continue;
-    const routed=await sigToJournal({sym,signal:syn.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:syn.conf,rr:lv.rr},'scan');
-    if(!routed||!routed.ok){
-     console.warn('Signal non transmis / non enregistré',sym,routed&&routed.reason||'doublon');
-     continue;
-    }
     seenAt[key]=Date.now();store('smc_seen',seenAt);
-    SC.log.unshift({ts:Date.now(),sym,signal:syn.signal,conf:syn.conf,en:lv.en,sl:lv.sl,tp:lv.tp,rr:lv.rr,mt5:!routed.paper});
+    SC.log.unshift({ts:Date.now(),sym,signal:syn.signal,conf:syn.conf,en:lv.en,sl:lv.sl,tp:lv.tp,rr:lv.rr});
     SC.log=SC.log.slice(0,50);store('smc_scanlog',SC.log);
     notify('Setup détecté',sym+' · '+syn.signal+' ('+syn.conf+'%) · R/R '+lv.rr);
+    await sigToJournal({sym,signal:syn.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:syn.conf,rr:lv.rr},'scan');
     tgSend('📡 *Scan SMC*\n'+sym+' — *'+syn.signal+'* ('+syn.conf+'%)\nEntrée '+fmt(lv.en)+' · SL '+fmt(lv.sl)+' · TP '+fmt(lv.tp)+'\nR/R '+lv.rr);
    }catch(e){console.warn('scan '+sym+' : '+e.message);}
   }
@@ -1407,7 +1338,7 @@ async function scanOnce(){
  finally{SC.busy=false;}
 }
 function renderScanLog(){
- $('sc-log').innerHTML=SC.log.length?SC.log.map(s=>`<div class="row"><span><span class="tag ${s.signal==='ACHAT'?'bull':'bear'}">${s.signal}</span>${esc(s.sym)} · ${s.conf}%${s.mt5?' · MT5':' · journal'}</span><span class="mono">${fmt(s.en)} → ${fmt(s.tp)} · ${s.rr}</span></div>`).join(''):'<div class="empty">Aucun signal</div>';
+ $('sc-log').innerHTML=SC.log.length?SC.log.map(s=>`<div class="row"><span><span class="tag ${s.signal==='ACHAT'?'bull':'bear'}">${s.signal}</span>${esc(s.sym)} · ${s.conf}%</span><span class="mono">${fmt(s.en)} → ${fmt(s.tp)} · ${s.rr}</span></div>`).join(''):'<div class="empty">Aucun signal</div>';
 }
 function toggleScan(){
  if(SC.timer){clearInterval(SC.timer);SC.timer=null;$('sc-toggle').textContent='▶️ Démarrer le scan';$('sc-state').textContent='Inactif';return;}
@@ -1419,232 +1350,413 @@ function toggleScan(){
 }
 
 /* ═══════════════ ENVOI AUTO DES SIGNAUX VERS MT5 ═══════════════ */
-const MAX_OPEN_AUTO=200;
-const MT5_NAME={'FTSE':'UK100'};
-const mt5Sym=s=>{const custom=load('smc_mt5_symbols',{});return (custom&&typeof custom[s]==='string'&&custom[s].trim())||MT5_NAME[s]||s.replace('/','');};
+const MAX_OPEN_AUTO=2;
+const MT5_NAME={'FTSE':'UK100'}; // adapte selon le nom exact chez ton broker
+const mt5Sym=s=>MT5_NAME[s]||s.replace('/','');
 const DUP_MS=4*3600e3;
-
-async function autoSend(s){
+async function autoSendOld(s){
  const sent=load('smc_sent',{}),now=Date.now();
  const dupKey=s.sym+'|'+s.signal;
- if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return {ok:false,reason:'déjà envoyé récemment'};
+ if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return; // déjà envoyé récemment
  try{
   const sym=mt5Sym(s.sym),buy=s.signal==='ACHAT';
   const open=await MT.call('/positions');
-  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return {ok:false,reason:'position déjà ouverte dans ce sens'};
-  if(open.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions atteinte','warn',4000);return {ok:false,reason:'limite positions atteinte'};}
+  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return; // position déjà ouverte dans ce sens
+  if(open.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions atteinte','warn',4000);return;}
   const {vol,acc}=await calcVolume(sym,s.en,s.sl);
-  const rk=load('smc_risk',{risk:1,dailyMaxPct:2});
-  if(todayPnl()<=-(acc.balance*rk.dailyMaxPct/100)){toast('Auto MT5 : perte journalière maximale atteinte, envoi bloqué','err',5000);return {ok:false,reason:'perte journalière max atteinte'};}
+  if(todayPnl()<=-(acc.balance*load('smc_risk',{dailyMaxPct:2}).dailyMaxPct/100)){toast('Auto MT5 : perte journalière maximale atteinte, envoi bloqué','err',5000);return;}
   const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp})});
-  const done=r&&r.success;
+  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
   if(done){sent[dupKey]=now;store('smc_sent',sent);}
   const txt=(done?'✅ Position ouverte ':'⚠️ Ordre refusé ')+sym+' '+s.signal+' '+vol+' lot · SL '+fmt(s.sl)+' · TP '+fmt(s.tp);
-  toast(done?'Position ouverte sur MT5 ✓':'Ordre refusé : '+(r&&r.error||r&&r.stringCode),done?'ok':'warn',4500);
+  toast(done?'Position ouverte sur MT5 ✓':'Ordre refusé : '+(r&&r.stringCode),done?'ok':'warn',4500);
   notify('MT5 auto',txt);
   tgSend(txt);
-  return {ok:done, reason: done ? null : (r.error || 'refus MT5')};
- }catch(e){toast('Auto MT5 : '+e.message,'err',4500);return {ok:false,reason:e.message};}
+ }catch(e){toast('Auto MT5 : '+e.message,'err',4500);}
 }
 
-/* ═══════════════ MT5 · GESTION UI ═══════════════ */
-async function refreshMT5Status() {
- try {
-  const acc = await MT.call('/account-information');
-  $('mt-status').innerHTML = `
-   <div class="row"><span>Compte</span><b>${esc(acc.login)}</b></div>
-   <div class="row"><span>Serveur</span><b>${esc(acc.server)}</b></div>
-   <div class="row"><span>Type</span><span class="tag ${acc.is_demo?'bull':'bear'}">${acc.is_demo?'DÉMO':'RÉEL'}</span></div>
-   <div class="row"><span>Balance</span><b class="mono">${acc.balance.toFixed(2)} ${esc(acc.currency)}</b></div>
-   <div class="row"><span>Équité</span><b class="mono">${acc.equity.toFixed(2)} ${esc(acc.currency)}</b></div>`;
-  conn('ok', 'MT5 connecté');
-  refreshMT5Positions();
-  refreshMT5Orders();
- } catch (e) {
-  conn('err', 'MT5 hors ligne');
-  $('mt-status').innerHTML = `<div class="empty down">${esc(e.message)}</div>`;
+/* ═══════════════ MT5 · BRIDGE WEBSOCKET ═══════════════ */
+const ORDER_EXPIRY_MIN=480;
+function renderScanGroups(){
+ const sel=new Set($('sc-list').value.split(',').map(s=>s.trim()).filter(Boolean));
+ $('sc-groups').innerHTML=
+  '<div style="margin-bottom:8px"><button class="btn" id="sc-all">Tout cocher</button><button class="btn" id="sc-none">Tout décocher</button></div>'+
+  Object.entries(SYMBOLS).map(([cat,list])=>
+  `<div class="group-cat"><div class="group-cat-title">${esc(cat)} <button class="btn sc-fam" data-cat="${esc(cat)}">famille</button></div><div class="group-items">${list.map(s=>
+  `<label class="group-item"><input type="checkbox" class="sc-cb" value="${esc(s)}" ${sel.has(s)?'checked':''}> ${esc(s)}</label>`).join('')}</div></div>`).join('');
+ const sync=()=>{$('sc-list').value=[...document.querySelectorAll('.sc-cb:checked')].map(c=>c.value).join(',');};
+ document.querySelectorAll('.sc-cb').forEach(cb=>cb.addEventListener('change',sync));
+ document.querySelectorAll('.sc-fam').forEach(b=>b.addEventListener('click',()=>{
+  const cbs=[...b.closest('.group-cat').querySelectorAll('.sc-cb')];
+  const all=cbs.every(c=>c.checked);
+  cbs.forEach(c=>c.checked=!all); sync();
+ }));
+ $('sc-all').onclick=()=>{document.querySelectorAll('.sc-cb').forEach(c=>c.checked=true);sync();};
+ $('sc-none').onclick=()=>{document.querySelectorAll('.sc-cb').forEach(c=>c.checked=false);sync();};
+}
+async function autoSend(s){
+ const sent=load('smc_sent',{}),now=Date.now();
+ const dupKey=s.sym+'|'+s.signal;
+ if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return;
+ try{
+  const sym=mt5Sym(s.sym),buy=s.signal==='ACHAT',isLimit=$('sc-mode').value==='limit';
+  const open=await MT.call('/positions');
+  const orders=await MT.call('/orders');
+  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return;
+  if(orders.some(o=>o.symbol===sym&&/BUY/.test(o.type)===buy))return;
+  if(open.length+orders.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions/ordres atteinte','warn',4000);return;}
+  const {vol,acc}=await calcVolume(sym,s.en,s.sl);
+  if(todayPnl()<=-(acc.balance*load('smc_risk',{dailyMaxPct:2}).dailyMaxPct/100)){toast('Auto MT5 : perte journalière maximale atteinte, envoi bloqué','err',5000);return;}
+  const payload={actionType:isLimit?(buy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT'):(buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL'),symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp};
+  if(isLimit){payload.price=s.en;payload.expiryMin=ORDER_EXPIRY_MIN;}
+  const r=await MT.call('/trade',{method:'POST',body:JSON.stringify(payload)});
+  if(r&&r.stringCode==='TRADE_RETCODE_DONE')mtJournalAdd({sym,direction:buy?'buy':'sell',pending:isLimit,en:s.en,price:r.price,sl:s.sl,tp:s.tp,vol,orderId:r.orderId});
+  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
+  if(done){sent[dupKey]=now;store('smc_sent',sent);}
+  const txt=(done?'✅ ':'⚠️ ')+(isLimit?'Limit ':'Marché ')+sym+' '+s.signal+' '+vol+' lot · entrée '+fmt(s.en)+' · SL '+fmt(s.sl)+' · TP '+fmt(s.tp)+(done?'':' · refusé : '+(r&&r.comment||r&&r.stringCode||'?'));
+  toast(done?(isLimit?'Ordre limit placé ✓':'Position ouverte ✓'):'Ordre refusé',done?'ok':'warn',4500);
+  notify('MT5 auto',txt);
+  tgSend(txt);
+  mtOrdersRender();
+ }catch(e){toast('Auto MT5 : '+e.message,'err',4500);}
+}
+async function mtOrdersRender(){
+ const box=$('mt-orders');if(!box)return;
+ try{
+  const rows=await MT.call('/orders');
+  box.innerHTML=rows.length?rows.map(o=>{const buy=/BUY/.test(o.type);return `<div class="trade"><div class="t1"><span>${esc(o.symbol)} · ${o.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'LIMIT ACHAT':'LIMIT VENTE'}</span></div>
+  <div class="pr"><div>Entrée<b class="mono">${fmt(o.price)}</b></div><div>SL<b class="mono">${o.sl?fmt(o.sl):'—'}</b></div><div>TP<b class="mono">${o.tp?fmt(o.tp):'—'}</b></div></div>
+  <div class="acts"><button class="btn bad" onclick="mtCancel('${esc(o.id)}')">Annuler</button></div></div>`;}).join(''):'<div class="empty">Aucun ordre en attente</div>';
+ }catch(e){box.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}
+}
+window.mtCancel=async id=>{
+ if(!confirm('Annuler cet ordre en attente ?'))return;
+ try{await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'ORDER_CANCEL',orderId:id})});toast('Ordre annulé ✓');mtOrdersRender();}
+ catch(e){toast('Erreur : '+e.message,'err',4000);}
+};
+const MT={
+ ws:null,ready:null,seq:0,pending:new Map(),
+ cfg(){return load('smc_mt',{key:'',bridge:''});},
+ connect(){
+  const c=MT.cfg();
+  if(!c.bridge||!c.key)return Promise.reject(new Error('URL WebSocket ou clé du bridge manquante'));
+  if(MT.ws&&MT.ws.readyState===1)return Promise.resolve();
+  if(MT.ready)return MT.ready;
+  MT.ready=new Promise((res,rej)=>{
+   let ws;
+   try{ws=new WebSocket(c.bridge);}catch(e){MT.ready=null;return rej(new Error('URL WebSocket invalide'));}
+   MT.ws=ws;
+   ws.onopen=()=>ws.send(JSON.stringify({auth:c.key}));
+   ws.onmessage=ev=>{
+    let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+    if(m.auth==='ok'){MT.ready=null;return res();}
+    if(m.auth==='refused'){MT.ready=null;return rej(new Error('clé du bridge refusée'));}
+    const p=MT.pending.get(m.id);
+    if(p){MT.pending.delete(m.id);m.error?p.rej(new Error(m.error)):p.res(m.data);}
+   };
+   ws.onerror=()=>{MT.ready=null;rej(new Error('connexion WebSocket impossible'));};
+   ws.onclose=()=>{
+    MT.ws=null;MT.ready=null;
+    for(const p of MT.pending.values())p.rej(new Error('connexion au bridge fermée'));
+    MT.pending.clear();
+   };
+  });
+  return MT.ready;
+ },
+ async call(path,opts={}){
+  await MT.connect();
+  const action={'/account-information':'account','/positions':'positions','/orders':'orders','/trade':'trade','/history':'history'}[path];
+  if(!action)throw new Error('action inconnue : '+path);
+  const body=opts.body?JSON.parse(opts.body):undefined;
+  const id=++MT.seq;
+  return new Promise((res,rej)=>{
+   MT.pending.set(id,{res,rej});
+   MT.ws.send(JSON.stringify({id,action,body}));
+   setTimeout(()=>{if(MT.pending.has(id)){MT.pending.delete(id);rej(new Error('délai dépassé (bridge)'));}},20000);
+  });
+ }
+};
+/* ═══════════════ JOURNAL ↔ MT5 : suivi des ordres et résultats ═══════════════ */
+let mtTracking=false;
+function mtJournalAdd(p){
+ const j=trades();
+ j.unshift({id:Date.now()+Math.random(),instrument:p.sym,direction:p.direction,
+  entry:p.pending?p.en:p.price,sl:p.sl,tp:p.tp,size:String(p.vol),capital:0,risk:0,
+  status:'open',beMoved:false,openedAt:Date.now(),
+  mtOrder:String(p.orderId),mtPos:null,pending:!!p.pending,
+  pnl:{pips:0,dollars:0}});
+ saveTrades(j);renderJournal();
+}
+async function mtTrack(){
+ if(mtTracking)return;
+ const tracked=trades().filter(t=>t.mtOrder&&t.status==='open');
+ if(!tracked.length)return;
+ mtTracking=true;
+ try{
+  const since=Math.min(...tracked.map(t=>t.openedAt))-60000;
+  const [orders,positions,hist]=await Promise.all([
+   MT.call('/orders'),MT.call('/positions'),
+   MT.call('/history',{method:'POST',body:JSON.stringify({since})})]);
+  const pendIds=new Set(orders.map(o=>String(o.id)));
+  const posIds=new Set(positions.map(p=>String(p.id)));
+  const hOrd=new Map(hist.orders.map(o=>[String(o.ticket),o]));
+  const deals=hist.deals;
+  const all=trades();let changed=false;
+  for(const t of all){
+   if(!t.mtOrder||t.status!=='open')continue;
+   if(!t.mtPos){
+    if(pendIds.has(t.mtOrder))continue;          // ordre encore en attente
+    const ho=hOrd.get(t.mtOrder);
+    if(!ho)continue;
+    if(ho.state==='filled'&&ho.positionId){     // ordre exécuté -> position ouverte
+     const fill=deals.find(d=>String(d.positionId)===String(ho.positionId)&&d.entry===0);
+     t.mtPos=String(ho.positionId);
+     if(fill)t.entry=fill.price;
+     changed=true;
+    }else{                                       // expiré ou annulé sans exécution
+     t.status='closed';t.result='cancel';t.closedAt=Date.now();t.pnl={pips:0,dollars:0};
+     changed=true;notify('Ordre non exécuté',t.instrument+' — annulé ou expiré');
+     continue;
+    }
+   }
+   const pmt=positions.find(p=>String(p.id)===t.mtPos);
+   if(pmt&&pmt.currentPrice){t.currentPrice=pmt.currentPrice;changed=true;}
+   if(!posIds.has(t.mtPos)){                    // position fermée : résultat réel MT5
+    const out=deals.filter(d=>String(d.positionId)===t.mtPos&&d.entry===1).sort((a,b)=>b.time-a.time)[0];
+    if(!out)continue;
+    t.result=out.reason===5?'tp':out.reason===4?'sl':'be';   // 5 = TP, 4 = SL
+    const pp=pnlOf(t,out.price);
+    t.status='closed';t.closedAt=out.time*1000;t.exitPrice=out.price;
+    t.pnl={pips:pp.pips,dollars:+out.profit.toFixed(2)};
+    changed=true;
+    const lbl={tp:'TAKE PROFIT',sl:'STOP LOSS',be:'SORTIE MANUELLE'}[t.result];
+    const txt='📕 Position fermée : '+t.instrument+' — '+lbl+' — '+fmtMoney(t.pnl.dollars);
+    notify('Position fermée',txt);tgSend(txt);
+   }
+  }
+  if(changed){saveTrades(all);renderJournal();renderStats();}
+ }catch(e){/* bridge indisponible : nouvel essai au prochain cycle */}
+ finally{mtTracking=false;}
+}
+async function anSend(){
+ if(!lastAnalysis)return toast('Lance d\'abord une analyse','warn');
+ const a=lastAnalysis;
+ if(a.signal==='ATTENDRE')return toast('Signal ATTENDRE : rien à envoyer','warn');
+ await autoSend({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr});
+}
+/* ═══════════════ PROGRESSION EN % (SL = -100 %, entrée = 0 %, TP = +100 %) ═══════════════ */
+function routeBar(entry,sl,tp,price,direction){
+ if(!entry||!sl||!tp||price==null)return '';
+ const d=direction==='buy'?1:-1;
+ const move=(price-entry)*d, up=(tp-entry)*d, down=(sl-entry)*d;   // up > 0, down < 0
+ let pct=move>=0?(up>0?move/up*100:0):(down<0?move/(-down)*100:0);
+ pct=Math.max(-100,Math.min(100,pct));
+ const col=pct>=0?'var(--bull)':'var(--bear)';
+ return `<div style="margin-top:8px">
+  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim)"><span>SL</span><b class="mono" style="color:${col}">${pct>=0?'+':''}${pct.toFixed(1)} %</b><span>TP</span></div>
+  <div style="position:relative;height:8px;background:var(--line);border-radius:4px;margin-top:3px;overflow:hidden">
+   <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--dim)"></div>
+   <div style="position:absolute;top:0;bottom:0;left:${pct>=0?50:50+pct/2}%;width:${Math.abs(pct)/2}%;background:${col}"></div>
+  </div></div>`;
+}
+function mtRouteRender(pos){
+ const box=$('mt-route');if(!box)return;
+ box.innerHTML=pos.length?pos.map(p=>{const buy=/BUY/.test(p.type);
+  return `<div class="trade"><div class="t1"><span>${esc(p.symbol)} · ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>`+
+   (routeBar(p.openPrice,p.stopLoss,p.takeProfit,p.currentPrice,buy?'buy':'sell')||'<div class="hint">SL ou TP absent : progression non calculable</div>')+`</div>`;
+ }).join(''):'<div class="empty">Aucune position</div>';
+}
+/* ═══════════════ FILTRE DE QUALITÉ DES SETUPS (R/R min/max, distance du stop) ═══════════════ */
+function qualityCheck(en,sl,tp,rr,minRR){
+ const q=load('smc_quality',{maxRR:5.1,minStop:0.1,maxStop:3});
+ if(!(rr>=minRR))return 'R/R '+rr.toFixed(2)+' < minimum '+minRR;
+ const sp=Math.abs(en-sl)/en*100;
+ // stop trop serré : contrôlé seulement quand le R/R dépasse le maximum
+ if(rr>q.maxRR){
+  if(sp<q.minStop)return 'R/R '+rr.toFixed(2)+' > '+q.maxRR+' : stop trop serré ('+sp.toFixed(3)+' % < '+q.minStop+' %), faux R/R';
+  return 'R/R '+rr.toFixed(2)+' > maximum '+q.maxRR+' (setup suspect)';
+ }
+ if(sp>q.maxStop)return 'stop trop large ('+sp.toFixed(2)+' % > '+q.maxStop+' %)';
+ return null;
+}
+/* ═══════════════ MT5 · METAAPI (ancien, inutilisé) ═══════════════ */
+const MT_HTTP_UNUSED={
+ cfg(){return load('smc_mt',{key:'',bridge:''});},
+ async call(path,opts={}){
+  const c=MT.cfg();
+  if(!c.bridge||!c.key)throw new Error('URL du bridge ou clé manquante');
+  const r=await fetch(c.bridge.replace(/\/$/,'')+path,{...opts,headers:{'x-api-key':c.key,'Content-Type':'application/json'}});
+  if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).message||m;}catch(e){}throw new Error(m);}
+  return r.status===204?null:r.json();
+ }
+};
+async function mtRefresh(){
+ const box=$('mt-status');
+ try{
+  const a=await MT.call('/account-information');
+  box.innerHTML=`<div class="stats">${stat('Balance',a.balance.toFixed(2)+' '+a.currency)}${stat('Equity',a.equity.toFixed(2))}${stat('Flottant',fmtMoney(a.equity-a.balance),a.equity>=a.balance?'up':'down')}${stat('Levier','1:'+a.leverage)}</div>`;
+  const pos=await MT.call('/positions');
+  await mtOrdersRender();
+  mtRouteRender(pos);
+  $('mt-pos').innerHTML=pos.length?pos.map(p=>{const buy=/BUY/.test(p.type);return `<div class="trade ${p.profit>=0?'tp':'sl'}">
+   <div class="t1"><span>${esc(p.symbol)} · ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>
+   <div class="pr"><div>Ouverture<b class="mono">${fmt(p.openPrice)}</b></div><div>SL<b class="mono">${p.stopLoss?fmt(p.stopLoss):'—'}</b></div><div>TP<b class="mono">${p.takeProfit?fmt(p.takeProfit):'—'}</b></div></div>
+   <div class="row" style="border:0;padding:6px 0 0"><span>P&amp;L</span><b class="${p.profit>=0?'up':'down'}">${fmtMoney(p.profit)}</b></div>
+   <div class="acts"><button class="btn bad" onclick="mtClose('${esc(p.id)}')">Fermer la position</button></div></div>`;}).join(''):'<div class="empty">Aucune position ouverte sur MT5</div>';
+ }catch(e){
+  box.innerHTML='<div class="empty">'+esc(e.message)+'</div>';
+  $('mt-pos').innerHTML='';
  }
 }
-async function refreshMT5Positions() {
- try {
-  const pos = await MT.call('/positions');
-  if (!pos || !pos.length) { $('mt-pos').innerHTML = '<div class="empty">Aucune position ouverte</div>'; return; }
-  $('mt-pos').innerHTML = pos.map(p => `
-   <div class="row">
-    <span><span class="tag ${p.type==='BUY'?'bull':'bear'}">${p.type}</span> ${esc(p.symbol)} · ${p.volume} lot</span>
-    <span class="mono ${p.profit>=0?'up':'down'}">${p.profit.toFixed(2)}€</span>
-   </div>
-   <div class="hint" style="margin-bottom:6px">Entrée ${fmt(p.price_open)} · Actuel ${fmt(p.price_current)} · SL ${fmt(p.sl)} · TP ${fmt(p.tp)}</div>
-  `).join('');
- } catch (e) { $('mt-pos').innerHTML = `<div class="empty down">${esc(e.message)}</div>`; }
+async function mtOrder(){
+ const sym=$('mt-sym').value.trim(),dir=$('mt-dir').value,vol=+$('mt-vol').value;
+ const sl=+$('mt-sl').value||undefined,tp=+$('mt-tp').value||undefined;
+ if(!sym||!(vol>0))return toast('Symbole et volume requis','warn');
+ if(sl&&tp&&((dir==='buy'&&!(sl<tp))||(dir==='sell'&&!(sl>tp))))return toast('Vérifie le sens : SL et TP incohérents','err');
+ const ok=confirm(`Envoyer un ordre réel sur MT5 ?\n\n${dir==='buy'?'ACHAT':'VENTE'} ${vol} lot(s) ${sym}\nSL : ${sl||'aucun'} · TP : ${tp||'aucun'}\nCompte : ${MT.cfg().account}`);
+ if(!ok)return;
+ const btn=$('mt-send');btn.disabled=true;
+ try{
+  const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:dir==='buy'?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:sym,volume:vol,stopLoss:sl,takeProfit:tp})});
+  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
+  toast(done?'Ordre exécuté ✓':'Réponse MT5 : '+((r&&r.stringCode)||'inconnue'),done?'ok':'warn',4000);
+  notify('MT5 · ordre '+(done?'exécuté':'refusé'),sym+' '+dir.toUpperCase()+' '+vol);
+  mtRefresh();
+ }catch(e){toast('Erreur MT5 : '+e.message,'err',5000);}
+ finally{btn.disabled=false;}
 }
-async function refreshMT5Orders() {
- try {
-  const orders = await MT.call('/orders');
-  if (!orders || !orders.length) { $('mt-orders').innerHTML = '<div class="empty">Aucun ordre en attente</div>'; return; }
-  $('mt-orders').innerHTML = orders.map(o => `
-   <div class="row">
-    <span><span class="tag ${o.type.includes('BUY')?'bull':'bear'}">${o.type}</span> ${esc(o.symbol)} · ${o.volume} lot</span>
-    <span class="mono">${fmt(o.price_open)}</span>
-   </div>
-   <div class="hint" style="margin-bottom:6px">SL ${fmt(o.sl)} · TP ${fmt(o.tp)}</div>
-  `).join('');
- } catch (e) { $('mt-orders').innerHTML = `<div class="empty down">${esc(e.message)}</div>`; }
+window.mtClose=async id=>{
+ if(!confirm('Fermer cette position au marché ?'))return;
+ try{const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'POSITION_CLOSE_ID',positionId:String(id)})});if(r&&r.stringCode==='TRADE_RETCODE_DONE'){toast('Position fermée sur MT5 ✓');}else{toast('MT5 n\'a pas fermé la position : '+((r&&r.comment)||(r&&r.stringCode)||'refus'),'err',6000);}mtRefresh();}
+ catch(e){toast('Erreur : '+e.message,'err',5000);}
+};
+function mtPrefill(){
+ if(!lastAnalysis)return toast('Lance d\'abord une analyse','warn');
+ const a=lastAnalysis;
+ if(a.signal==='ATTENDRE')toast('Signal ATTENDRE : rien à préremplir de fiable','warn');
+ $('mt-sym').value=a.sym.replace('/','');
+ $('mt-dir').value=a.signal==='VENTE'?'sell':'buy';
+ $('mt-sl').value=a.lv.sl.toFixed(decimals(a.lv.sl));
+ $('mt-tp').value=a.lv.tp.toFixed(decimals(a.lv.tp));
+ toast('Champs préremplis : vérifie le prix avant d\'envoyer');
+}
+function initMT5(){
+ const c=MT.cfg();
+ $('mt-token').value=c.key||'';$('mt-account').value=c.bridge||'';
+ $('mt-save').onclick=async()=>{
+  store('smc_mt',{key:$('mt-token').value.trim(),bridge:$('mt-account').value.trim()});
+  toast('Configuration enregistrée');await mtRefresh();
+ };
+ $('mt-refresh').onclick=mtRefresh;
+ $('mt-pre').onclick=mtPrefill;
+ $('mt-send').onclick=mtOrder;
 }
 
-$('mt-save').onclick = async () => {
- const url = $('mt-account').value.trim() || 'http://127.0.0.1:5000';
- const token = $('mt-token').value.trim();
- MT.save(url, token);
- await refreshMT5Status();
-};
-$('mt-refresh').onclick = refreshMT5Status;
-$('mt-send').onclick = async () => {
- const symbol = $('mt-sym').value.trim();
- const action = $('mt-dir').value === 'buy' ? 'ORDER_TYPE_BUY' : 'ORDER_TYPE_SELL';
- const volume = +$('mt-vol').value || 0.01;
- const sl = +$('mt-sl').value || 0;
- const tp = +$('mt-tp').value || 0;
- if (!symbol) return toast('Renseigne le symbole', 'warn');
- if (!confirm(`Confirmer ${action} ${volume} lot(s) sur ${symbol} ?`)) return;
- try {
-  const r = await MT.call('/trade', { method: 'POST', body: JSON.stringify({ symbol, actionType: action, volume, stopLoss: sl, takeProfit: tp }) });
-  if (r.success) { toast(`✓ Ordre exécuté · Ticket ${r.ticket}`, 'ok', 4000); refreshMT5Status(); }
-  else { toast(`Refusé : ${r.error || r.stringCode}`, 'err', 5000); }
- } catch (e) { toast('Erreur : ' + e.message, 'err', 5000); }
-};
-$('mt-pre').onclick = () => {
- if (!lastAnalysis) return toast('Lance une analyse d\'abord','warn');
- $('mt-sym').value = mt5Sym(lastAnalysis.sym);
- $('mt-dir').value = lastAnalysis.signal === 'ACHAT' ? 'buy' : 'sell';
- $('mt-sl').value = fmt(lastAnalysis.lv.sl);
- $('mt-tp').value = fmt(lastAnalysis.lv.tp);
- toast('Champs préremplis ✓');
-};
-$('mt-map-save').onclick = () => {
- try { const m = JSON.parse($('mt-symbol-map').value || '{}'); store('smc_mt5_symbols', m); toast('Correspondances enregistrées ✓'); }
- catch (e) { toast('JSON invalide','err'); }
-};
+/* ═══════════════ INIT ═══════════════ */
+function fillSelect(sel,def){
+ sel.innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>`<optgroup label="${esc(cat)}">${list.map(s=>`<option ${s===def?'selected':''}>${esc(s)}</option>`).join('')}</optgroup>`).join('');
+}
+function renderGroups(){
+ $('bt-groups').innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>`<h4>${esc(cat)}</h4>${list.map(s=>`<label class="chip"><input type="checkbox" class="bt-cb" value="${esc(s)}"> ${esc(s)}</label>`).join('')}`).join('');
+ document.querySelectorAll('.bt-cb').forEach(cb=>cb.addEventListener('change',updateCount));
+ updateCount();
+}
+function updateCount(){$('bt-count').textContent=document.querySelectorAll('.bt-cb:checked').length;}
+function initBacktestUI(){
+ fillSelect($('bt-symbol'),'EUR/USD');
+ $('bt-family').innerHTML=Object.keys(SYMBOLS).map(k=>`<option>${esc(k)}</option>`).join('');
+ renderGroups();
+ const sync=()=>{const m=$('bt-mode').value;
+  $('bt-sym-wrap').hidden=m!=='single';$('bt-fam-wrap').hidden=m!=='family';$('bt-grp-wrap').hidden=m!=='group';};
+ $('bt-mode').addEventListener('change',sync);sync();
+ $('bt-all').onclick=()=>{document.querySelectorAll('.bt-cb').forEach(c=>c.checked=true);updateCount();};
+ $('bt-none').onclick=()=>{document.querySelectorAll('.bt-cb').forEach(c=>c.checked=false);updateCount();};
+ $('bt-run').addEventListener('click',runBacktest);
+}
+function initSettings(){
+ $('src').value=load(LS.src,'deriv');
+ $('src').addEventListener('change',async e=>{store(LS.src,e.target.value);
+  if(e.target.value==='deriv')await derivConnect();else await tdConnect();
+  startTicker();toast('Source : '+(useDeriv()?'Deriv':'Twelve Data'));});
+ $('td-key').value=tdKey();
+ $('td-save').onclick=async()=>{const v=$('td-key').value.trim();store(LS.td,v);if(!v)return toast('Clé supprimée','warn');toast(await tdConnect()?'Clé valide ✓':'Clé invalide','ok');};
+ const tg=tgCfg();$('tg-token').value=tg.token||'';$('tg-chat').value=tg.chatId||'';
+ $('tg-save').onclick=()=>{store(LS.tg,{token:$('tg-token').value.trim(),chatId:$('tg-chat').value.trim()});toast('Telegram enregistré ✓');};
+ $('tg-test').onclick=async()=>{const ok=await tgSend('🧠 *SMC Trader Pro* — test ✅');toast(ok?'Message envoyé ✓':'Échec : vérifie token et chat ID',ok?'ok':'err');};
+ $('push-on').onclick=async()=>{if(!('Notification'in window))return toast('Non supporté','warn');const p=await Notification.requestPermission();$('push-status').textContent='Statut : '+p;toast(p==='granted'?'Notifications activées ✓':'Refusées',p==='granted'?'ok':'warn');};
+ $('push-test').onclick=async()=>{toast(await notify('SMC Trader','Les notifications fonctionnent ✅')?'Notification envoyée ✓':'Active d’abord les notifications','ok');};
+ $('clear').onclick=()=>{if(!confirm('Effacer toutes les positions ?'))return;store(LS.trades,[]);renderJournal();renderStats();toast('Positions effacées','warn');};
+ $('export').onclick=()=>download(JSON.stringify({trades:trades(),exportDate:new Date().toISOString()},null,2),'smc-backup-'+Date.now()+'.json','application/json');
+}
+let tickTimer=null;
+function startTicker(){
+ clearInterval(tickTimer);
+ const sym=$('symbol').value;
+ const show=p=>{if(!p)return;const prev=+$('price').dataset.v||null;$('price').textContent=fmt(p);$('price').dataset.v=p;
+  if(prev!=null){const d=p-prev;$('pchg').textContent=(d>=0?'▲ +':'▼ ')+fmt(Math.abs(d));$('pchg').className='mono '+(d>=0?'up':'down');}};
+ getPrice(sym).then(show);
+ if(useDeriv()){D.ticks.set(DERIV_MAP[sym]||sym,show);derivReq({ticks:DERIV_MAP[sym]||sym,subscribe:1}).catch(()=>{});}
+ else tickTimer=setInterval(async()=>show(await getPrice(sym)),15000);
+}
+function initTabs(){
+ document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
+  if(b.dataset.p==='journal')renderJournal();
+  if(b.dataset.p==='stats')renderStats();
+  if(b.dataset.p==='mt5')mtRefresh();
+ }));
+}
+function initTheme(){
+ let dark=load(LS.dark,null);
+ if(dark===null)dark=true;else dark=dark==='1'||dark===true;
+ document.body.classList.toggle('dark',dark);$('theme').textContent=dark?'☀️':'🌙';
+ $('theme').onclick=()=>{const d=!document.body.classList.contains('dark');document.body.classList.toggle('dark',d);$('theme').textContent=d?'☀️':'🌙';store(LS.dark,d?'1':'0');renderStats();};
+}
 
-/* ═══════════════ INITIALISATION ═══════════════ */
-(function init() {
- // Thème
- const dark = load(LS.dark, false);
- if (dark) document.body.classList.add('dark');
- $('theme').onclick = () => {
-  document.body.classList.toggle('dark');
-  store(LS.dark, document.body.classList.contains('dark'));
- };
-
- // Navigation
- document.querySelectorAll('nav button').forEach(b => {
-  b.onclick = () => {
-   document.querySelectorAll('nav button').forEach(x => x.classList.remove('on'));
-   document.querySelectorAll('.panel').forEach(x => x.classList.remove('on'));
-   b.classList.add('on');
-   $('p-' + b.dataset.p).classList.add('on');
-   if (b.dataset.p === 'mt5') refreshMT5Status();
-   if (b.dataset.p === 'journal') renderJournal();
-   if (b.dataset.p === 'stats') renderStats();
-  };
- });
-
- // Remplir les listes de symboles
- const symOpts = Object.values(SYMBOLS).flat().map(s => `<option value="${s}">${s}</option>`).join('');
- $('symbol').innerHTML = symOpts;
- $('bt-symbol').innerHTML = symOpts;
- $('an-family').innerHTML = Object.keys(SYMBOLS).map(k => `<option value="${k}">${k}</option>`).join('');
- $('bt-family').innerHTML = Object.keys(SYMBOLS).map(k => `<option value="${k}">${k}</option>`).join('');
-
- // Groupes backtest
- $('bt-groups').innerHTML = Object.entries(SYMBOLS).map(([cat, list]) =>
-  `<h4>${esc(cat)}</h4>` + list.map(s => `<label class="group-item"><input type="checkbox" class="bt-cb" value="${s}"> ${s}</label>`).join('')
- ).join('');
- $('bt-all').onclick = () => { document.querySelectorAll('.bt-cb').forEach(c => c.checked = true); $('bt-count').textContent = document.querySelectorAll('.bt-cb:checked').length; };
- $('bt-none').onclick = () => { document.querySelectorAll('.bt-cb').forEach(c => c.checked = false); $('bt-count').textContent = 0; };
- document.querySelectorAll('.bt-cb').forEach(c => c.onchange = () => $('bt-count').textContent = document.querySelectorAll('.bt-cb:checked').length);
-
- // Mode backtest
- $('bt-mode').onchange = () => {
-  const m = $('bt-mode').value;
-  $('bt-sym-wrap').hidden = m !== 'single';
-  $('bt-fam-wrap').hidden = m !== 'family';
-  $('bt-grp-wrap').hidden = m !== 'group';
- };
-
- // Groupes scanner
- renderScanGroups();
- $('an-scope').onchange = () => {
-  $('an-fam-wrap').hidden = $('an-scope').value !== 'fam';
- };
-
- // Boutons analyse / backtest
- $('analyze').onclick = runAnalysis;
- $('bt-run').onclick = runBacktest;
-
- // Journal
- $('new-trade').onclick = () => $('form').hidden = false;
- $('f-cancel').onclick = () => $('form').hidden = true;
- $('f-save').onclick = saveForm;
- $('f-en').oninput = updateSize;
- $('f-sl').oninput = updateSize;
- $('f-inst').oninput = updateSize;
- $('sync').onclick = syncPrices;
- $('cloud-sync').onclick = cloudSyncAll;
-
- // Scan
- $('sc-toggle').onclick = toggleScan;
-
- // Réglages
- const loadCfg = () => {
-  $('td-key').value = load(LS.td, '');
-  const tg = load(LS.tg, {}); $('tg-token').value = tg.token || ''; $('tg-chat').value = tg.chatId || '';
-  const q = load('smc_quality', { maxRR: 5.1, minStop: 0, maxStop: 0 });
-  $('q-maxrr').value = q.maxRR; $('q-minstop').value = q.minStop; $('q-maxstop').value = q.maxStop;
-  const rk = load('smc_risk', { risk: 1, dailyMaxPct: 2 });
-  $('gr-risk').value = rk.risk; $('gr-daily').value = rk.dailyMaxPct;
-  const dk = dkCfg(); $('dk-app').value = dk.app || ''; $('dk-token').value = dk.token || '';
-  const cl = clCfg(); $('cl-url').value = cl.url || ''; $('cl-key').value = cl.key || '';
-  $('src').value = load(LS.src, 'deriv');
-  const mt = load('smc_mt5', { url: 'http://127.0.0.1:5000', token: '' });
-  $('mt-account').value = mt.url; $('mt-token').value = mt.token || '';
-  const mtMap = load('smc_mt5_symbols', {});
-  $('mt-symbol-map').value = Object.keys(mtMap).length ? JSON.stringify(mtMap, null, 2) : '';
- };
- loadCfg();
-
- $('src').onchange = () => store(LS.src, $('src').value);
- $('td-save').onclick = () => { store(LS.td, $('td-key').value.trim()); toast('Clé Twelve Data enregistrée ✓'); };
- $('tg-save').onclick = () => { store(LS.tg, { token: $('tg-token').value.trim(), chatId: $('tg-chat').value.trim() }); toast('Telegram enregistré ✓'); };
- $('tg-test').onclick = async () => { const ok = await tgSend('✅ Test SMC Trader Pro — ' + new Date().toLocaleString('fr-FR')); toast(ok ? 'Message envoyé ✓' : 'Échec d\'envoi', ok ? 'ok' : 'err'); };
- $('push-on').onclick = async () => { const ok = await Notification.requestPermission() === 'granted'; $('push-status').textContent = 'Statut : ' + (ok ? 'activé' : 'refusé'); if (ok) registerSW(); };
- $('push-test').onclick = async () => { const ok = await notify('SMC Trader Pro', 'Notification de test'); toast(ok ? 'Notification envoyée ✓' : 'Impossible (permission?)', ok ? 'ok' : 'warn'); };
- $('q-save').onclick = () => { store('smc_quality', { maxRR: +$('q-maxrr').value, minStop: +$('q-minstop').value, maxStop: +$('q-maxstop').value }); toast('Filtres enregistrés ✓'); };
- $('gr-save').onclick = () => { store('smc_risk', { risk: +$('gr-risk').value, dailyMaxPct: +$('gr-daily').value }); toast('Gestion du risque enregistrée ✓'); };
- $('rep-d').onclick = sendDailyReport;
- $('rep-w').onclick = sendWeeklyReport;
- $('dk-save').onclick = () => { store('smc_deriv_api', { app: $('dk-app').value.trim(), token: $('dk-token').value.trim() }); toast('Config Deriv enregistrée ✓'); };
- $('dk-test').onclick = dkTest;
- $('cl-cfg').onclick = () => { store('smc_cloud', { url: $('cl-url').value.trim(), key: $('cl-key').value.trim() }); CL.sb = null; clInit(); toast('Supabase configuré ✓'); };
- $('cl-login').onclick = clLogin;
- $('cl-logout').onclick = clLogout;
- $('diag-sym').onclick = diagDerivSymbols;
- $('clear').onclick = () => { if (confirm('Effacer toutes les positions du journal ?')) { store(LS.trades, []); renderJournal(); renderStats(); } };
- $('export').onclick = () => download(JSON.stringify(trades(), null, 2), 'journal-smc-' + Date.now() + '.json', 'application/json');
-
- // Rapports périodiques
- setInterval(reportTick, 60 * 1000);
-
- // Connexion MT5 initiale
- MT.load();
- refreshMT5Status();
-
- // Init
- renderJournal();
- renderStats();
- renderScanLog();
- console.log('SMC Trader Pro initialisé — API:', MT.baseUrl);
-})();
+async function init(){
+ await registerSW();
+ initTheme();initTabs();
+ fillSelect($('symbol'),'EUR/USD');
+ $('symbol').addEventListener('change',startTicker);
+ initBacktestUI();initSettings();initMT5();$('sc-toggle').onclick=toggleScan;renderScanLog();
+ renderScanGroups();$('sc-list').addEventListener('change',renderScanGroups);
+ $('diag-sym').onclick=diagDerivSymbols;
+ const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
+ $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistré sur cet appareil ✓');};
+ $('dk-test').onclick=dkTest;
+ const cc=clCfg();$('cl-url').value=cc.url||'';$('cl-key').value=cc.key||'';
+ $('cl-cfg').onclick=async()=>{store('smc_cloud',{url:$('cl-url').value.trim(),key:$('cl-key').value.trim()});CL.sb=null;await clInit();toast('Configuration cloud enregistrée ✓');};
+ $('cl-login').onclick=clLogin;$('cl-logout').onclick=clLogout;
+ $('cloud-sync').onclick=cloudSyncAll;
+ clInit();
+ $('an-family').innerHTML=Object.keys(SYMBOLS).map(k=>`<option>${esc(k)}</option>`).join('');
+ $('an-scope').addEventListener('change',()=>{$('an-fam-wrap').hidden=$('an-scope').value!=='fam';});
+ $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
+ const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
+ $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrée ✓');};
+ const qv=load('smc_quality',{maxRR:5.1,minStop:0.1,maxStop:3});
+ $('q-maxrr').value=qv.maxRR;$('q-minstop').value=qv.minStop;$('q-maxstop').value=qv.maxStop;
+ $('q-save').onclick=()=>{store('smc_quality',{maxRR:+$('q-maxrr').value||5.1,minStop:+$('q-minstop').value||0,maxStop:+$('q-maxstop').value||3});toast('Filtres enregistrés ✓');};
+ $('analyze').addEventListener('click',runAnalysis);
+ $('new-trade').onclick=()=>{$('form').hidden=!$('form').hidden;};
+ $('f-cancel').onclick=()=>{$('form').hidden=true;};
+ $('f-save').onclick=saveForm;
+ ['f-inst','f-en','f-sl','f-cap','f-risk'].forEach(id=>$(id).addEventListener('input',updateSize));
+ $('sync').onclick=async()=>{status('Synchronisation…');await syncPrices();status(null);toast('Prix synchronisés ✓');};
+ $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
+ $('an-send').onclick=anSend;
+ $('tg-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;tgSend('🧠 *SMC* — '+a.sym+'\nSignal : *'+a.signal+'* ('+a.conf+'%)\nEntrée : '+fmt(a.lv.en)+'\nSL : '+fmt(a.lv.sl)+'\nTP : '+fmt(a.lv.tp)).then(ok=>toast(ok?'Envoyé sur Telegram ✓':'Telegram non configuré','ok'));};
+ renderJournal();renderStats();
+ if(useDeriv())await derivConnect();else await tdConnect();
+ startTicker();
+ setInterval(syncPrices,60*1000);
+ setInterval(mtTrack,60*1000);
+ setTimeout(syncPrices,5000);
+ window.OneSignalDeferred=window.OneSignalDeferred||[];
+ OneSignalDeferred.push(async OneSignal=>{await OneSignal.init({appId:"86e53477-c701-4251-9f8a-53a737e5f759",notifyButton:{enable:true,position:'bottom-right',size:'medium',theme:'default'}});});
+}
+init();
 </script>
 </body>
 </html>
