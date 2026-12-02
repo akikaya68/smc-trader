@@ -17,10 +17,15 @@
 
   function patchLegacy() {
     if (!window.MT5Link) return false;
-    // Anciens appels : on les redirige vers le nouveau pont.
-    window.initMT5 = function () {
-      if (typeof window.mtlBindUI === 'function') window.mtlBindUI();
-    };
+    // BLINDAGE : l'ancien initMT5() plantait (il cherche les champs du panneau MT5
+    // d'origine, remplacé par #mtl-root) et coupait le fil de init() : tous les
+    // boutons listés après lui (analyse, réglages, qualité, risque…) restaient
+    // sans écouteur. On le neutralise AVANT que le script du site ne définisse
+    // le moteur interactif, sans perdre les boutons existants.
+    if (typeof window.initMT5 === 'function') {
+      try { window.initMT5 = function () { }; } catch (e) { }
+    }
+    window.initMT5 = function () { };
     window.mtRefresh = async function () {
       if (typeof window.mtlRefresh === 'function') await window.mtlRefresh(false);
     };
