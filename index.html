@@ -94,6 +94,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 .disc{font-size:11px;color:var(--dim);text-align:center;margin-top:12px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="mt5-link.js"></script>
 </head>
 <body>
 <header>
@@ -344,39 +345,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 </section>
 
 <!-- ════════ MT5 (METAAPI) ════════ -->
-<section class="panel" id="p-mt5">
-  <div class="card">
-    <h2>Connexion bridge MT5 (VPS)</h2>
-    <div class="field"><label for="mt-token">Clé API du bridge</label><input id="mt-token" type="password" placeholder="ta clé secrète"></div>
-    <div class="grid2">
-      <div class="field"><label for="mt-account">URL WebSocket du bridge</label><input id="mt-account" placeholder="wss://xxxx.trycloudflare.com"></div>
-      <div class="field" hidden><label for="mt-region">Région du compte</label>
-        <select id="mt-region"><option value="new-york">New York</option><option value="london">Londres</option><option value="singapore">Singapour</option></select></div>
-    </div>
-    <button class="btn" id="mt-save">Enregistrer et connecter</button>
-    <p class="hint">Le bridge tourne sur ton VPS (bridge.ps1) et est exposé via un tunnel HTTPS. Le token est stocké uniquement sur cet appareil. Crée un token dédié et révoque-le si tu ne l'utilises plus.</p>
-  </div>
-  <div class="card"><h2>Compte</h2><div id="mt-status"><div class="empty">Non connecté</div></div>
-    <button class="btn" id="mt-refresh">🔄 Actualiser</button></div>
-  <div class="card"><h2>Positions MT5</h2><div id="mt-pos"></div></div>
-  <div class="card"><h2>Ordres en attente</h2><div id="mt-orders"></div></div>
-  <div class="card"><h2>Progression des positions</h2><div id="mt-route"></div></div>
-  <div class="card">
-    <h2>Nouvel ordre au marché</h2>
-    <div class="grid2">
-      <div class="field"><label for="mt-sym">Symbole MT5</label><input id="mt-sym" placeholder="EURUSD"></div>
-      <div class="field"><label for="mt-dir">Sens</label><select id="mt-dir"><option value="buy">🟢 Achat</option><option value="sell">🔴 Vente</option></select></div>
-    </div>
-    <div class="grid3">
-      <div class="field"><label for="mt-vol">Volume (lots)</label><input id="mt-vol" type="number" value="0.01" step="0.01" min="0.01"></div>
-      <div class="field"><label for="mt-sl">Stop Loss</label><input id="mt-sl" type="number" step="any"></div>
-      <div class="field"><label for="mt-tp">Take Profit</label><input id="mt-tp" type="number" step="any"></div>
-    </div>
-    <p class="hint">Ordre au marché : l'entrée se fait au prix actuel, pas au niveau de l'analyse. Le symbole doit correspondre exactement à celui de ton broker (souvent sans « / », parfois avec suffixe, ex. EURUSD.m).</p>
-    <button class="btn" id="mt-pre">↺ Préremplir depuis l'analyse</button>
-    <button class="btn primary" id="mt-send">🚀 Envoyer l'ordre (confirmation demandée)</button>
-  </div>
-</section>
+<section class="panel" id="p-mt5"><div id="mtl-root"></div></section>
 
 <div class="disc">⚠️ Outil d'analyse éducatif. Pas un conseil financier.</div>
 <div class="status" id="status"></div>
@@ -1758,5 +1727,6 @@ async function init(){
 }
 init();
 </script>
+<script src="mt5-link-init.js"></script>
 </body>
 </html>
