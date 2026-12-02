@@ -1,0 +1,431 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   SMC Trader Pro · MARKETPLACE SCANNER v2  (module autonome, sans dépendance UI)
+   ---------------------------------------------------------------------------
+   - Scanne TOUT le marché disponible (Deriv) : forex, métaux, indices, crypto,
+     indices synthétiques — regroupé par famille
+   - 3 portées : marché entier / familles / sélection (cartes de paires)
+   - Intervalle 15 min (ou 5/30/60), mêmes options que l'onglet Analyse
+   - Filtres anti-bruit : confiance, R/R, ATR, jour de semaine, heures ouvrées
+   - Envoi MT5 : limit ou marché, plafond de positions, doublon par symbole+sens,
+     verrou anti-doublon, résolution du nom de symbole via le pont
+   - Journal intégré depuis MT5 (positions, ordres, clôtures) + rapport journalier
+     19:01 et hebdomadaire dimanche 19:00 (Telegram + notification + archivage)
+   - API : window.SMC_MARKET (contrôlable par le HTML et par la console)
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  if (window.SMC_MARKET) return;
+
+  const LS_ON = 'smc_market_on', LS_LOG = 'smc_market_log', LS_SEL = 'smc_market_sel',
+    LS_SENT = 'smc_market_sent', LS_RISK = 'smc_market_risk', LS_J = 'smc_market_journal',
+    LS_REP = 'smc_market_reports', LS_BASELINE = 'smc_market_baseline';
+
+  const $ = (id) => document.getElementById(id);
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+  };
+  const fmtMoney = (v) => (v >= 0 ? '+' : '') + Number(v || 0).toFixed(2) + '$';
+  const num = (v, d) => (v == null || isNaN(v) ? '—' : (+v).toFixed(d == null ? 5 : d));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /* ─────────────────── Familles dérivées des métadonnées Deriv ───────────── */
+  function familyOf(s) {
+    const m = (s.market || '').toLowerCase(), sub = (s.submarket || '').toLowerCase(), n = (s.name || '');
+    if (m.includes('synthetic')) return 'Synthétiques';
+    if (m.includes('crypto')) return 'Crypto';            // cryBTCUSD = cryptos réelles
+    if (m.includes('commodit')) return /gold|silver|platinum|palladium/i.test(n) ? 'Métaux' : 'Matières premières';
+    if (m.includes('indice')) return /us\b|us |nasdaq|dow|s&p|wall street|us ?30|us ?500/i.test(sub + ' ' + n) ? 'Indices US' : 'Indices Europe';
+    if (m.includes('forex')) return 'Forex';
+    if (m.includes('energy') || m.includes('oil') || m.includes('gas')) return 'Matières premières';
+    return 'Autres';
+  }
+  const FAMILY_ORDER = ['Forex', 'Métaux', 'Crypto', 'Indices US', 'Indices Europe', 'Matières premières', 'Synthétiques', 'Autres'];
+
+  /* Marché connu = union Deriv + SFX ; le scanner travaille sur Deriv */
+  const markets = { symbols: null, cached: 0 };
+  async function loadMarket(force) {
+    if (markets.symbols && !force && Date.now() - markets.cached < 3600e3) return markets.symbols;
+    if (!D.open) {
+      const ok = await derivConnect();
+      if (!ok) throw new Error('Connexion au flux Deriv impossible');
+    }
+    const r = await derivReq({ active_symbols: 'brief' });
+    const list = (r.active_symbols || []).map((s) => ({
+      name: s.underlying_symbol_name || s.display_name || s.symbol,
+      code: s.underlying_symbol || s.symbol,
+      market: s.market || '', submarket: s.submarket || '',
+      submarket_display: s.submarket_display || '',
+      open: !!s.exchange_is_open,
+      data: s.open || '', pip: parseFloat(s.pip || 0),
+    }));
+    list.forEach((s) => { if (s.code && s.name) (window.SC_DERIV_MAP = window.SC_DERIV_MAP || {}); if (s.code) DERIV_MAP[s.name] = s.code; });
+    markets.symbols = list; markets.cached = Date.now();
+    return list;
+  }
+  function byFamily(list) {
+    const m = {};
+    for (const s of list) { const f = familyOf(s); (m[f] = m[f] || []).push(s); }
+    for (const f of Object.keys(m)) m[f].sort((a, b) => a.name.localeCompare(b.name));
+    return m;
+  }
+
+  /* ─────────────────────────── Configuration ───────────────────────────── */
+  const CFG = () => Object.assign({
+    mode: 'market', families: [], symbols: [],
+    mtf: 'h1m15', rr: 2, conf: 55, vol: 0.01, entry: 'market', auto: 'both',
+    every: 15, maxPos: 3, filterATR: false, weekdaysOnly: true, hoursOnly: false,
+    sessions: [7, 22], scopeLimit: 120,
+  }, LS.get('smc_market_cfg', {}));
+  const saveCfg = (c) => LS.set('smc_market_cfg', Object.assign(CFG(), c));
+
+  const TF_OF = { h4h1: ['H4', 'H1'], h1m15: ['H1', 'M15'], h4h1m5: ['H4', 'H1', 'M5'], h1m15m5: ['H1', 'M15', 'M5'] };
+
+  /* ─────────────────────────── État du scanner ─────────────────────────── */
+  const S = {
+    run: false, timer: null, scanId: 0, nextAt: null, last: null,
+    progress: { done: 0, total: 0, symbol: '', errors: 0 },
+    results: LS.get(LS_LOG, []),
+  };
+
+  /* Heure ouvrée : weekday + plage horaire locale du VPS */
+  function isSessionOpen(cfg) {
+    const now = new Date();
+    if (cfg.weekdaysOnly && (now.getDay() === 0 || now.getDay() === 6)) return { ok: false, why: 'week-end (marche fermé)' };
+    if (cfg.hoursOnly) {
+      const h = now.getHours() + now.getMinutes() / 60, a = +cfg.sessions[0], b = +cfg.sessions[1];
+      if (h < a || h > b) return { ok: false, why: 'hors plage horaire (' + a + 'h–' + b + 'h)' };
+    }
+    return { ok: true };
+  }
+
+  /* VOLATILITÉ : ATR% minimal pour éviter les marchés morts */
+  function atrPct(c, n = 14) {
+    if (!c || c.length < n + 2) return 0;
+    let s = 0;
+    for (let i = c.length - n; i < c.length; i++) {
+      const tr = Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close));
+      s += tr;
+    }
+    const atr = s / n, last = c[c.length - 1].close;
+    return last ? (atr / last) * 100 : 0;
+  }
+
+  /* ─────────────────────────── Taille de position MT5 ───────────────────── */
+  async function volumeFor(symbol, entry, sl, cfg) {
+    // Calcul basé sur l'info du symbole côté MT5 (tick value) ; repli sur la valeur configurée
+    try {
+      const info = await MT5Link.api('/symbol/' + encodeURIComponent(symbol));
+      const tickValue = info.tickValue || null;
+      const tickSize = info.point || 0;
+      const riskPct = (+localStorage.getItem('smc_market_risk') && +localStorage.getItem('smc_market_risk')) || 1;
+      const acct = await MT5Link.account();
+      const dist = Math.abs(entry - sl);
+      if (tickValue && tickSize && dist > 0) {
+        const lossPerLot = (dist / tickSize) * tickValue;
+        let v = (acct.balance * riskPct / 100) / lossPerLot;
+        const step = info.volumeStep || 0.01;
+        v = Math.floor(v / step) * step;
+        v = Math.max(info.minVolume || 0.01, Math.min(v, info.maxVolume || 100));
+        return +v.toFixed(2);
+      }
+    } catch (e) { /* pont indisponible */ }
+    return +cfg.vol;
+  }
+
+  /* ─────────────────────────── Envoi MT5 ─────────────────────────────────── */
+  async function sendSignal(r, cfg) {
+    if (!window.MT5Link || !MT5Link.configured()) return { ok: false, why: 'MT5 non configuré' };
+    const sym = r.symbol;
+    const side = r.signal === 'ACHAT' ? 'buy' : 'sell';
+    // doublon : même symbole + même sens dans les 4 h
+    const sent = LS.get(LS_SENT, {}), key = sym + '|' + side, now = Date.now();
+    if (sent[key] && now - sent[key] < 4 * 3600e3) return { ok: false, why: 'déjà envoyé récemment' };
+    // positions + ordres en cours côté MT5
+    let positions = [], orders = [];
+    try { positions = await MT5Link.positions(); orders = await MT5Link.orders(); } catch (e) { return { ok: false, why: 'MT5 injoignable' }; }
+    const mt5name = positions.concat(orders).map((x) => x.symbol);
+    if (positions.some((p) => p.symbol === sym) || orders.some((o) => o.symbol === sym)) return { ok: false, why: 'symbole déjà en cours' };
+    if (positions.length >= cfg.maxPos) return { ok: false, why: 'plafond de ' + cfg.maxPos + ' positions' };
+    if (cfg.auto === 'none' || cfg.auto === 'journal') return { ok: false, why: 'envoi MT5 désactivé' };
+
+    const vol = await volumeFor(sym, r.entry, r.sl, cfg);
+    let out;
+    try {
+      if (cfg.entry === 'limit') {
+        out = await MT5Link.pending({ symbol: sym, side, kind: 'limit', price: r.entry, volume: vol, sl: r.sl, tp: r.tp, comment: 'SMC Scan' });
+      } else {
+        out = await MT5Link.market({ symbol: sym, side, volume: vol, sl: r.sl, tp: r.tp, comment: 'SMC Scan' });
+      }
+    } catch (e) { return { ok: false, why: e.message || 'erreur MT5' }; }
+    if (out && out.success) {
+      sent[key] = now; LS.set(LS_SENT, sent);
+      return {
+        ok: true, ticket: out.ticket, volume: vol, price: out.price,
+        text: (cfg.entry === 'limit' ? '⏳ Ordre LIMIT placé' : '✅ Position ouverte') + ' ' + sym + ' ' + vol + ' lot',
+      };
+    }
+    return { ok: false, why: (out && (out.message || out.stringCode)) || 'refusé' };
+  }
+
+  /* ─────────────────────────── Journal MT5 intégré ───────────────────────── */
+  async function syncJournal() {
+    if (!window.MT5Link || !MT5Link.configured()) return { ok: false };
+    try {
+      const snap = await MT5Link.snapshot(Date.now() - 7 * 864e5);
+      const prev = LS.get(LS_J, {});
+      LS.set(LS_J, { account: snap.account, positions: snap.positions, orders: snap.orders, deals: (snap.deals || []).slice(-400), updatedAt: Date.now() });
+      // nouveautés : clôtures détectées depuis le dernier passage
+      const seen = prev.deals ? prev.deals.map((d) => d.ticket) : [];
+      const fresh = (snap.deals || []).filter((d) => d.entry === 1 && !seen.includes(d.ticket));
+      fresh.forEach((d) => {
+        const t = '📕 Clôture ' + d.symbol + ' · ' + (d.profit >= 0 ? '+' : '') + d.profit.toFixed(2) + ' · ' + (d.reason || '');
+        if (window.notify) try { window.notify('MT5 · position fermée', t); } catch (e) { }
+        if (typeof tgSend === 'function') tgSend('*' + t + '*');
+      });
+      const baseline = LS.get(LS_BASELINE, null);
+      if (!baseline) LS.set(LS_BASELINE, { at: Date.now(), balance: snap.account.balance });
+      return { ok: true, data: snap, fresh };
+    } catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  /* ─────────────────────────── Scan d'un symbole ─────────────────────────── */
+  async function analyseSymbol(symObj, cfg) {
+    const tfs = TF_OF[cfg.mtf] || TF_OF.h1m15;
+    const res = {}; let lastC = null;
+    for (const tf of tfs) {
+      const c = (await getCandles(symObj.name, tf, 200)).slice(0, -1);
+      const r = analyzeTF(c);
+      if (r) res[tf] = r;
+      lastC = c;
+      await new Promise((r2) => setTimeout(r2, 350));
+    }
+    if (!lastC || !lastC.length) throw new Error('données insuffisantes');
+    const syn = synthesize(res, cfg.mtf);
+    if (!syn) throw new Error('synthèse impossible');
+    const price = lastC[lastC.length - 1].close;
+    const lv = levels(res, syn, price);
+    const ap = atrPct(lastC);
+    const o = {
+      ts: Date.now(), id: S.scanId + '-' + symObj.name,
+      symbol: symObj.name, code: symObj.code, family: familyOf(symObj),
+      signal: syn.signal, conf: syn.conf,
+      entry: lv.en, sl: lv.sl, tp: lv.tp, rr: lv.rrNum, rrTxt: lv.rr, atr: ap, price,
+    };
+    o.ok = false; o.reason = '';
+    if (syn.signal === 'ATTENDRE') o.reason = 'ATTENDRE';
+    else if (syn.conf <= cfg.conf) o.reason = 'confiance ' + syn.conf + '% ≤ ' + cfg.conf + '%';
+    else if (!(lv.rrNum >= cfg.rr)) o.reason = 'R/R ' + lv.rrNum.toFixed(2) + ' < ' + cfg.rr;
+    else if (cfg.filterATR && ap < 0.05) o.reason = 'volatilité trop faible (ATR ' + ap.toFixed(3) + '%)';
+    else o.ok = true;
+    return o;
+  }
+
+  /* ─────────────────────────── Boucle de scan ────────────────────────────── */
+  function logPush(o) {
+    const log = S.results;
+    log.unshift(o);
+    S.results = log.slice(0, 300);
+    LS.set(LS_LOG, S.results);
+  }
+
+  async function scanOnce() {
+    if (S.run) return { ok: false, why: 'scan déjà en cours' };
+    const cfg = CFG();
+    const sess = isSessionOpen(cfg);
+    if (!sess.ok) { S.last = { ts: Date.now(), why: sess.why, n: 0 }; paint(); return { ok: false, why: sess.why }; }
+    if (cfg.auto !== 'journal' && cfg.auto !== 'none' && (!window.MT5Link || !MT5Link.configured() || !MT5Link.status().online)) {
+      S.last = { ts: Date.now(), why: 'MT5 non connecté : scan en mode alertes', n: 0 }; paint();
+    }
+    S.run = true; S.scanId = Date.now();
+    const t0 = Date.now();
+    let closed = false;
+    try {
+      const all = await loadMarket(false);
+      const fam = byFamily(all);
+      let list = [];
+      if (cfg.mode === 'market') list = all.slice();
+      else if (cfg.mode === 'families') (cfg.families.length ? cfg.families : Object.keys(fam)).forEach((f) => list.push(...(fam[f] || [])));
+      else list = (cfg.symbols || []).map((n) => all.find((s) => s.name === n)).filter(Boolean);
+      list = list.filter((s) => s.open);
+      // échantillonnage équitable par famille (mode marché) : jamais 5 familles prises par ordre alphabétique
+      if (cfg.mode === 'market') {
+        const byF = byFamily(list), picked = [];
+        const groups = FAMILY_ORDER.map((f) => ({ f, s: (byF[f] || []).slice() })).filter((g) => g.s.length);
+        let round = 0;
+        while (picked.length < Math.min(+cfg.scopeLimit || 150, list.length)) {
+          let added = false;
+          for (const g of groups) { if (g.s.length && picked.length < (+cfg.scopeLimit || 150)) { picked.push(g.s.shift()); added = true; } }
+          if (!added) break;
+        }
+        list = picked;
+      }
+      S.progress = { done: 0, total: list.length, symbol: '', errors: 0, startedAt: t0 };
+      paint();
+      const hits = [];
+      for (const symObj of list) {
+        S.progress.symbol = symObj.name;
+        try {
+          const o = await analyseSymbol(symObj, cfg);
+          o.sent = null;
+          logPush(o);
+          if (o.ok) {
+            hits.push(o);
+            if (cfg.auto !== 'journal' && cfg.auto !== 'none') {
+              const s = await sendSignal(o, cfg);
+              if (s.ok) { o.sent = { ok: true, ticket: s.ticket, volume: s.volume, text: s.text }; o.reason = 'envoyé MT5'; }
+              else o.sent = { ok: false, why: s.why };
+              logPush({ ...o, ts: Date.now(), id: o.id + '-sent' });
+            }
+            if (window.notify && o.sent && o.sent.ok) try { window.notify('SMC Scan', o.symbol + ' ' + o.signal + ' ' + o.conf + '% R/R ' + o.rr.toFixed(2)); } catch (e) { }
+            if (typeof tgSend === 'function' && o.sent && o.sent.ok) {
+              tgSend('📡 *Scan marché*\n' + o.symbol + ' — *' + o.signal + '* (' + o.conf + '%)\nEntrée ' + num(o.entry) + ' · SL ' + num(o.sl) + ' · TP ' + num(o.tp) + '\nR/R ' + o.rr.toFixed(2) + '\n' + o.sent.text);
+            }
+          }
+        } catch (e) { S.progress.errors++; }
+        S.progress.done++;
+        if (S.progress.done % 3 === 0) paint();
+      }
+      closed = true;
+      S.last = { ts: Date.now(), n: list.length, hits: hits.length, ms: Date.now() - t0, errors: S.progress.errors };
+      await syncJournal();
+      return { ok: true, scanned: list.length, hits: hits.length };
+    } catch (e) {
+      S.last = { ts: Date.now(), error: e.message };
+      return { ok: false, why: e.message };
+    } finally {
+      S.run = false; if (!closed) paint(); else paint();
+    }
+  }
+
+  /* ─────────────────────────── Planification 15 min ──────────────────────── */
+  function start() {
+    stop();
+    const cfg = CFG();
+    const ms = clamp(+cfg.every || 15, 5, 120) * 60e3;
+    LS_ON != null && LS.set(LS_ON, true);
+    try { localStorage.setItem(LS_ON, '1'); } catch (e) { }
+    S.nextAt = Date.now() + 1000;
+    S.timer = setInterval(() => {
+      if (Date.now() >= S.nextAt) { S.nextAt = Date.now() + ms; scanOnce(); }
+      paint();
+    }, 15000);
+    scanOnce().then(() => { S.nextAt = Date.now() + ms; });
+    if (window.reportTick) setTimeout(() => { try { window.reportTick(); } catch (e) { } }, 3000);
+    return { ok: true, every: ms / 60e3 };
+  }
+  function stop() { if (S.timer) clearInterval(S.timer); S.timer = null; S.nextAt = null; try { localStorage.removeItem(LS_ON); } catch (e) { } paint(); }
+  const running = () => !!S.timer;
+
+  /* ─────────────────────────── Rapports 19:01 / dimanche 19:00 ──────────── */
+  function tradeList() {
+    const j = LS.get(LS_J, {});
+    return j;
+  }
+  function buildReport(kind) {
+    const j = tradeList(), acct = j.account || {}, deals = j.deals || [];
+    const now = Date.now(), since = kind === 'hebdo' ? now - 7 * 864e5 : now - 864e5;
+    const closed = deals.filter((d) => d.entry === 1 && d.time * 1000 >= since);
+    const pnl = closed.reduce((s, d) => s + (d.profit || 0) + (d.swap || 0) + (d.commission || 0), 0);
+    const win = closed.filter((d) => (d.profit || 0) > 0).length;
+    const bySym = {};
+    closed.forEach((d) => { const k = d.symbol || '?'; bySym[k] = (bySym[k] || 0) + (d.profit || 0); });
+    const top = Object.entries(bySym).sort((a, b) => b[1] - a[1]);
+    const lines = [
+      '📊 ' + (kind === 'hebdo' ? 'RAPPORT HEBDOMADAIRE' : 'RAPPORT JOURNALIER') + ' — ' + new Date(now).toLocaleDateString('fr-FR'),
+      '',
+      'Compte : ' + (acct.login || '—') + ' · ' + (acct.server || ''),
+      'Solde : ' + (acct.balance != null ? acct.balance.toFixed(2) + ' ' + (acct.currency || '') : '—'),
+      'Equity : ' + (acct.equity != null ? acct.equity.toFixed(2) : '—'),
+      '',
+      'Trades clos : ' + closed.length + ' · Gagnants : ' + win + ' · Perdants : ' + (closed.filter((d) => (d.profit || 0) < 0).length),
+      'Winrate : ' + (closed.length ? ((win / closed.length) * 100).toFixed(0) : '0') + ' %',
+      'P&L net : ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + (acct.currency || ''),
+      'Positions ouvertes : ' + (j.positions || []).length + ' · Ordres en attente : ' + (j.orders || []).length,
+      '',
+      'Par instrument :',
+      ...(top.length ? top.slice(0, 10).map(([k, v]) => '• ' + k + ' : ' + (v >= 0 ? '+' : '') + v.toFixed(2)) : ['• aucun trade clos sur la période']),
+      '',
+      'Signaux du scan : ' + S.results.filter((r) => r.ok && r.ts >= since).length + ' validés, ' + S.results.filter((r) => r.sent && r.sent.ok && r.ts >= since).length + ' envoyés MT5.',
+    ];
+    return { kind, text: lines.join('\n'), data: { pnl, closed: closed.length, win }, at: now };
+  }
+  function deliverReport(kind) {
+    const rep = buildReport(kind);
+    const store = LS.get(LS_REP, {});
+    store[kind + ':' + new Date(rep.at).toISOString().slice(0, 10)] = rep;
+    LS.set(LS_REP, store);
+    if (window.notify) try { window.notify(kind === 'hebdo' ? 'Rapport hebdomadaire' : 'Rapport journalier', rep.text.split('\n').slice(0, 4).join(' · ')); } catch (e) { }
+    if (typeof tgSend === 'function' && typeof splitMsg === 'function') splitMsg(rep.text).forEach((m) => tgSend(m));
+    else if (typeof tgSend === 'function') tgSend(rep.text);
+    const el = $('mk-report'); if (el) el.textContent = rep.text;
+    return rep;
+  }
+  function reportScheduler() {
+    // journalier : 19:01 ; hebdomadaire : dimanche 19:00 ; rattrapage 12 h ; horloge locale du VPS
+    const now = new Date();
+    const dayKey = now.toISOString().slice(0, 10);
+    const flag = () => LS.get(LS_REP + '_flags', {});
+    const f = flag();
+    const isDaily = now.getHours() > 19 || (now.getHours() === 19 && now.getMinutes() >= 1);
+    if (isDaily && f.d !== dayKey) { f.d = dayKey; LS.set(LS_REP + '_flags', f); deliverReport('jour'); }
+    const sunday = now.getDay() === 0;
+    const isWeekly = sunday && (now.getHours() > 19 || (now.getHours() === 19 && now.getMinutes() >= 0));
+    if (isWeekly && f.w !== dayKey) { f.w = dayKey; LS.set(LS_REP + '_flags', f); deliverReport('hebdo'); }
+  }
+
+  /* ─────────────────────────── Peinture (sans DOM requis) ───────────────── */
+  function paint() {
+    const st = $('mk-state'); if (!st) return;
+    const cfg = CFG();
+    if (S.run) {
+      const p = S.progress;
+      st.textContent = 'Scan en cours : ' + p.done + '/' + p.total + (p.symbol ? ' · ' + p.symbol : '') + (p.errors ? ' · ' + p.errors + ' erreurs' : '');
+    } else if (running()) {
+      const left = S.nextAt ? Math.max(0, Math.round((S.nextAt - Date.now()) / 60000)) : '—';
+      st.textContent = 'Actif · prochain scan dans ' + left + ' min' + (S.last && S.last.n ? ' · dernier : ' + S.last.n + ' analysés, ' + (S.last.hits || 0) + ' signaux' : '') + (S.last && S.last.why ? ' · ' + S.last.why : '');
+    } else {
+      st.textContent = 'Inactif';
+    }
+    const L = $('mk-log');
+    if (L) {
+      const rows = S.results.slice(0, 40);
+      L.innerHTML = rows.length ? rows.map((r) => {
+        const tag = r.signal === 'ACHAT' ? 'bull' : r.signal === 'VENTE' ? 'bear' : '';
+        const sent = r.sent ? (r.sent.ok ? ' · <b class="up">MT5 ✓</b>' : ' · <span class="down">' + (r.sent.why || 'refus') + '</span>') : (r.ok ? ' · <b>validé</b>' : '');
+        return '<div class="row"><span><span class="tag ' + tag + '">' + (r.signal || '—') + '</span>' + r.symbol + ' · ' + r.conf + '%' + sent + '</span>' +
+          '<span class="mono">' + num(r.entry) + ' → ' + num(r.tp) + ' · ' + (r.rr || 0).toFixed(2) + '</span></div>';
+      }).join('') : '<div class="empty">Aucun signal</div>';
+    }
+    const famSel = $('mk-families');
+    if (famSel && !famSel.dataset.done && markets.symbols) {
+      const groups = byFamily(markets.symbols);
+      famSel.innerHTML = FAMILY_ORDER.filter((f) => groups[f]).map((f) =>
+        '<label class="chip"><input type="checkbox" class="mk-fam" value="' + f + '"> ' + f + ' (' + groups[f].length + ')</label>').join('');
+      famSel.dataset.done = '1';
+    }
+    const cnt = $('mk-market-count');
+    if (cnt && markets.symbols) {
+      const g = byFamily(markets.symbols);
+      cnt.textContent = 'Marché : ' + markets.symbols.length + ' instruments · ' + Object.keys(g).map((f) => f + ' ' + g[f].length).join(' · ');
+    }
+  }
+
+  /* ─────────────────────────── API publique ───────────────────────────── */
+  window.SMC_MARKET = {
+    version: '2.0', cfg: CFG, saveCfg, loadMarket, byFamily, familyOf,
+    start, stop, running, scanOnce, state: S, paint,
+    isSessionOpen, atrPct,
+    reportNow: (kind) => deliverReport(kind || 'jour'), buildReport,
+    syncJournal, journal: () => LS.get(LS_J, {}), results: () => S.results,
+    volumeFor,
+  };
+
+  /* Relance après rechargement si le scan était actif */
+  document.addEventListener('DOMContentLoaded', () => {
+    let wasOn = false; try { wasOn = localStorage.getItem(LS_ON) === '1'; } catch (e) { }
+    setInterval(reportScheduler, 30000);
+    if (wasOn) setTimeout(() => { try { start(); } catch (e) { } }, 4000);
+    paint();
+  });
+})();
