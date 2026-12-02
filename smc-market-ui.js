@@ -15,6 +15,50 @@
     else fn();
   }
 
+  /* Filet de sécurité : si le script principal s'est arrêté en cours d'init()
+     (une erreur dans un handler coupe les lignes suivantes), plusieurs boutons
+     n'ont aucun écouteur. On les rebranche ici vers les fonctions globales du site. */
+  function rebindOrphans() {
+    const bind = (id, fn) => {
+      const el = document.getElementById(id);
+      if (!el || typeof fn !== 'function') return false;
+      // un bouton "orphelin" n'a ni onclick ni listener détectable : on (re)lie sans risque
+      el.onclick = (ev) => { try { fn(ev); } catch (e) { console.error(id, e); if (window.toast) window.toast(id + ' : ' + e.message, 'err'); } };
+      return true;
+    };
+    // Analyse / réglages / journal
+    bind('analyze', () => window.runAnalysis && window.runAnalysis());
+    bind('q-save', () => {
+      const v = {
+        maxRR: +document.getElementById('q-maxrr').value || 5.1,
+        minStop: +document.getElementById('q-minstop').value || 0,
+        maxStop: +document.getElementById('q-maxstop').value || 3,
+      };
+      localStorage.setItem('smc_quality', JSON.stringify(v));
+      if (window.toast) window.toast('Filtres enregistrés ✓');
+    });
+    bind('gr-save', () => {
+      const v = {
+        risk: +document.getElementById('gr-risk').value || 1,
+        dailyMaxPct: +document.getElementById('gr-daily').value || 2,
+      };
+      localStorage.setItem('smc_risk', JSON.stringify(v));
+      if (window.toast) window.toast('Gestion du risque enregistrée ✓');
+    });
+    bind('sync', () => window.syncPrices && window.syncPrices());
+    bind('new-trade', () => { const f = document.getElementById('form'); if (f) f.hidden = !f.hidden; });
+    bind('f-cancel', () => { const f = document.getElementById('form'); if (f) f.hidden = true; });
+    bind('f-save', () => window.saveForm && window.saveForm());
+    bind('save-an', () => {
+      if (!window.lastAnalysis) return window.toast && window.toast('Aucune analyse', 'warn');
+      const h = JSON.parse(localStorage.getItem('smc_history') || '[]');
+      h.unshift(window.lastAnalysis);
+      localStorage.setItem('smc_history', JSON.stringify(h.slice(0, 100)));
+      window.toast && window.toast('Analyse sauvegardée ✓');
+    });
+    bind('an-send', () => window.anSend && window.anSend());
+  }
+
   function build() {
     // désactiver l'ancien scanner (il partage les identifiants sc-*) : le marché est géré par SMC_MARKET
     const legacy = document.getElementById('sc-toggle');
@@ -212,6 +256,7 @@
 
   ready(function () {
     build();
+    rebindOrphans();
     // resynchronisation douce toutes les 60 s quand l'onglet Scan est ouvert
     setInterval(async () => {
       if (!window.SMC_MARKET) return;
