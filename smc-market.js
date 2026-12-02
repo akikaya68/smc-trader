@@ -380,7 +380,7 @@
     const cfg = CFG();
     if (S.run) {
       const p = S.progress;
-      st.textContent = 'Scan en cours : ' + p.done + '/' + p.total + (p.symbol ? ' · ' + p.symbol : '') + (p.errors ? ' · ' + p.errors + ' erreurs' : '');
+      st.textContent = (running() ? 'Scan en cours : ' : 'Arrêt en cours, dernière passe : ') + p.done + '/' + p.total + (p.symbol ? ' · ' + p.symbol : '') + (p.errors ? ' · ' + p.errors + ' erreurs' : '');
     } else if (running()) {
       const left = S.nextAt ? Math.max(0, Math.round((S.nextAt - Date.now()) / 60000)) : '—';
       st.textContent = 'Actif · prochain scan dans ' + left + ' min' + (S.last && S.last.n ? ' · dernier : ' + S.last.n + ' analysés, ' + (S.last.hits || 0) + ' signaux' : '') + (S.last && S.last.why ? ' · ' + S.last.why : '');
