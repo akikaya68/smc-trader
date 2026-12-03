@@ -1,0 +1,190 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   SMC Trader Pro · MOTEUR DE NIVEAUX SMC CONFORME (v2)
+   ---------------------------------------------------------------------------
+   Remplace levels() du site, qui plaçait le SL « bas de l'OB − 20 % de l'OB »
+   sur le prix courant. Nouvelle logique (conforme au cours SMC) :
+
+   ENTRÉE  : retour sur la trace institutionnelle — Order Block OU FVG
+             non comblé, en retest (ordre limit). On ne poursuit pas le prix.
+   SL      : invalidation de la structure
+               achat  : min(bas OB, bas de la mèche du sweep) − 0,5 × ATR
+               vente  : max(haut OB, haut de la mèche du sweep) + 0,5 × ATR
+   TP      : prochaine zone de liquidité = prochain swing opposé ;
+             à défaut, FVG opposé non comblé ; à défaut, entrée + 2 × risque.
+             On retient la cible la plus proche qui reste ≥ 2R (filtre de sécurité).
+
+   Marge de respiration : le SL est toujours posé par rapport aux EXTREMUMS
+   (wicks), pas aux corps, et poussé d'un buffer ATR pour éviter les mèches.
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  if (window.__SMC_LEVELS_V2__) return;
+  window.__SMC_LEVELS_V2__ = true;
+
+  const ATR_PERIOD = 14;
+  const ATR_BUFFER = 0.5;   // « petit buffer, ex: 0.5 x ATR »
+  const MIN_RR = 2;         // filtre de sécurité : 1:2 minimum
+
+  function toHigh(b) { return b.h != null ? b.h : b.high; }
+  function toLow(b) { return b.l != null ? b.l : b.low; }
+  function toClose(b) { return b.c != null ? b.c : b.close; }
+  function toOpen(b) { return b.o != null ? b.o : b.open; }
+
+  function atr(c, n = ATR_PERIOD) {
+    if (!c || c.length < n + 1) return 0;
+    let s = 0;
+    for (let i = c.length - n; i < c.length; i++) {
+      const tr = Math.max(
+        toHigh(c[i]) - toLow(c[i]),
+        Math.abs(toHigh(c[i]) - toClose(c[i - 1])),
+        Math.abs(toLow(c[i]) - toClose(c[i - 1]))
+      );
+      s += tr;
+    }
+    return s / n;
+  }
+
+  /* Détecte le balayage le plus récent et renvoie son extrême (pour le SL).
+     Le site expose déjà sweeps() mais ne l'utilisait pas dans levels(). */
+  function recentSweep(c, st) {
+    if (!c || !st || !st.swings) return null;
+    const last = toClose(c[c.length - 1]);
+    const rec = c.slice(-30);
+    // high balayé puis rejet (config vendeuse) : la mèche du sweep est au-dessus
+    for (const h of st.swings.filter((s) => s.type === 'high').slice(-5)) {
+      const wick = rec.reduce((m, x) => Math.max(m, toHigh(x) - h.price), 0);
+      if (wick > 0 && last < h.price) {
+        const peak = Math.max(...rec.map(toHigh));
+        return { type: 'bear', extreme: peak, ref: h.price };
+      }
+    }
+    // low balayé puis rejet (config acheteuse) : la mèche du sweep est en dessous
+    for (const l of st.swings.filter((s) => s.type === 'low').slice(-5)) {
+      const wick = rec.reduce((m, x) => Math.max(m, l.price - toLow(x)), 0);
+      if (wick > 0 && last > l.price) {
+        const trough = Math.min(...rec.map(toLow));
+        return { type: 'bull', extreme: trough, ref: l.price };
+      }
+    }
+    return null;
+  }
+
+  /* FVG non comblé du côté favorable (cible TP secondaire) */
+  function openFvg(c, side) {
+    if (!c) return null;
+    const last = toClose(c[c.length - 1]);
+    for (let i = c.length - 3; i >= Math.max(2, c.length - 40); i--) {
+      const a = c[i - 2], b = c[i];
+      // FVG haussier : l'offre dans b.low > a.high ; reste « ouvert » si non comblé
+      if (side === 'buy' && toLow(b) > toHigh(a) && last < toLow(b)) {
+        return { type: 'bull', top: toLow(b), bottom: toHigh(a) };
+      }
+      if (side === 'sell' && toHigh(b) < toLow(a) && last > toLow(b)) {
+        return { type: 'bear', top: toLow(a), bottom: toHigh(b) };
+      }
+    }
+    return null;
+  }
+
+  /* Construit entrée / SL / TP selon la structure.
+     res   : { H4: analyzeTF(...), H1: ... }
+     syn   : synthèse de direction
+     price : dernier cours
+     opts  : { minRR, atrBuffer, entryMode: 'limit'|'market' } */
+  function buildLevels(res, syn, price, opts) {
+    opts = opts || {};
+    const minRR = +opts.minRR || MIN_RR;
+    const buf = opts.atrBuffer != null ? +opts.atrBuffer : ATR_BUFFER;
+    const tfs = Object.keys(res || {});
+    if (!tfs.length) return null;
+    const entryTf = res[tfs[tfs.length - 1]];          // TF d'entrée (le plus fin)
+    const st = entryTf.st || null;
+    const A = atr(entryTf._c || [], ATR_PERIOD) || 0;
+    const candles = entryTf._c || [];
+    const out = { sourceEntry: null, sourceSL: null, sourceTP: null, atr: A, rrNum: 0, rr: '—' };
+
+    if (syn.signal === 'ACHAT') {
+      // ── ENTRÉE : Order Block haussier sous le prix, sinon FVG haussier sous le prix
+      const ob = (entryTf.obs || []).filter((o) => o.type === 'bull' && o.top < price)
+        .sort((a, b) => b.top - a.top)[0];
+      const fvg = openFvg(candles, 'buy');
+      if (ob) { out.en = ob.top; out.sourceEntry = 'OB'; }
+      else if (fvg) { out.en = fvg.top; out.sourceEntry = 'FVG'; }
+      else { out.en = price; out.sourceEntry = 'prix'; }
+
+      // ── SL : invalidation = bas de l'OB / FVG, ou bas de la mèche du sweep
+      let structural = ob ? ob.bottom : (fvg ? fvg.bottom : price);
+      const sw = recentSweep(candles, st);
+      if (sw && sw.type === 'bull') structural = Math.min(structural, sw.extreme);
+      out.sourceSL = (sw && sw.type === 'bull') ? 'sweep+OB' : (ob ? 'OB' : 'FVG');
+      const buffer = A * buf;
+      out.sl = structural - buffer;
+      const risk = out.en - out.sl;
+
+      // ── TP : prochaine liquidité (swing haut), sinon FVG opposé, sinon 2R
+      let target = null;
+      if (st && st.lastHigh > out.en) target = st.lastHigh;
+      out.sourceTP = target ? 'swing' : null;
+      if (!target) {
+        const f2 = openFvg(candles, 'sell');
+        if (f2 && f2.bottom > out.en) { target = f2.bottom; out.sourceTP = 'FVG'; }
+      }
+      const rr2 = out.en + risk * minRR;
+      out.tp = target ? Math.max(target, rr2) : rr2;
+      if (!out.sourceTP) out.sourceTP = '2R';
+      out.risk = risk;
+    } else if (syn.signal === 'VENTE') {
+      const ob = (entryTf.obs || []).filter((o) => o.type === 'bear' && o.bottom > price)
+        .sort((a, b) => a.bottom - b.bottom)[0];
+      const fvg = openFvg(candles, 'sell');
+      if (ob) { out.en = ob.bottom; out.sourceEntry = 'OB'; }
+      else if (fvg) { out.en = fvg.bottom; out.sourceEntry = 'FVG'; }
+      else { out.en = price; out.sourceEntry = 'prix'; }
+
+      let structural = ob ? ob.top : (fvg ? fvg.top : price);
+      const sw = recentSweep(candles, st);
+      if (sw && sw.type === 'bear') structural = Math.max(structural, sw.extreme);
+      out.sourceSL = (sw && sw.type === 'bear') ? 'sweep+OB' : (ob ? 'OB' : 'FVG');
+      const buffer = A * buf;
+      out.sl = structural + buffer;
+      const risk = out.sl - out.en;
+
+      let target = null;
+      if (st && st.lastLow != null && st.lastLow < out.en) target = st.lastLow;
+      out.sourceTP = target ? 'swing' : null;
+      if (!target) {
+        const f2 = openFvg(candles, 'buy');
+        if (f2 && f2.top < out.en) { target = f2.top; out.sourceTP = 'FVG'; }
+      }
+      const rr2 = out.en - risk * minRR;
+      out.tp = target ? Math.min(target, rr2) : rr2;
+      if (!out.sourceTP) out.sourceTP = '2R';
+      out.risk = risk;
+    } else {
+      out.en = price; out.sl = price * 0.99; out.tp = price * 1.01; out.risk = price * 0.01;
+      out.sourceEntry = out.sourceSL = out.sourceTP = 'neutre';
+    }
+
+    const r = Math.abs(out.en - out.sl);
+    out.rrNum = r > 0 ? Math.abs(out.tp - out.en) / r : 0;
+    out.rr = r > 0 ? '1:' + out.rrNum.toFixed(2) : '—';
+    return out;
+  }
+
+  /* Remplace levels() du site : mêmes arguments, nouvelle logique.
+     On enrichit les analyses avec les bougies (nécessaires pour l'ATR). */
+  const origAnalyzeTF = window.analyzeTF;
+  if (typeof origAnalyzeTF === 'function') {
+    window.analyzeTF = function (c) {
+      const r = origAnalyzeTF.apply(this, arguments);
+      if (r) r._c = c;              // bougies pour ATR / FVG / sweep
+      return r;
+    };
+  }
+  window.SMC_LEVELS = { buildLevels, atr, recentSweep, openFvg, ATR_BUFFER, MIN_RR };
+  window.levels = function (res, syn, price) {
+    const lv = buildLevels(res, syn, price, {});
+    return lv || { en: price, sl: price * 0.99, tp: price * 1.01, rr: '—', rrNum: 0 };
+  };
+  console.info('[SMC] moteur de niveaux v2 : retest OB/FVG, SL structure + 0.5 ATR, TP liquidité ≥2R');
+})();
