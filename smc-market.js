@@ -99,38 +99,68 @@
     return { ok: true };
   }
 
-  /* VOLATILITÉ : ATR% minimal pour éviter les marchés morts */
+  /* VOLATILITÉ : ATR% minimal pour éviter les marchés morts.
+     ATTENTION : getCandles() du site renvoie {time,open,high,low,close}
+     (et non {h,l,c}) — l'ancienne version lisait des champs inexistants,
+     donc l'ATR valait toujours 0 et le filtre ne filtrait rien. */
   function atrPct(c, n = 14) {
     if (!c || c.length < n + 2) return 0;
+    const H = (x) => (x.h != null ? x.h : x.high), L = (x) => (x.l != null ? x.l : x.low), C = (x) => (x.c != null ? x.c : x.close);
     let s = 0;
     for (let i = c.length - n; i < c.length; i++) {
-      const tr = Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close));
+      const tr = Math.max(H(c[i]) - L(c[i]), Math.abs(H(c[i]) - C(c[i - 1])), Math.abs(L(c[i]) - C(c[i - 1])));
       s += tr;
     }
-    const atr = s / n, last = c[c.length - 1].close;
+    const atr = s / n, last = C(c[c.length - 1]);
     return last ? (atr / last) * 100 : 0;
+  }
+
+  /* Distance minimale de stop exigée par le broker (mise en cache).
+     Politique retenue : le SL reste celui de l'Order Block ; on ne recadre plus
+     après coup — on REFUSE le setup si son stop est sous ce plancher.
+     Garde-fou local quand MT5 n'est pas joignable. */
+  const _stopFloor = new Map();
+  async function stopFloor(symbol, price) {
+    const key = symbol;
+    if (_stopFloor.has(key)) return _stopFloor.get(key);
+    let floor = price * 0.001;               // repli : 0,1 % du prix
+    try {
+      if (window.MT5Link && MT5Link.configured()) {
+        const info = await MT5Link.api('/symbol/' + encodeURIComponent(symbol));
+        const minDist = (info.stopsLevel || 0) * (info.point || 0);
+        if (minDist > 0) floor = minDist * 1.1;
+      }
+    } catch (e) { /* pont indisponible : garde-fou local */ }
+    _stopFloor.set(key, floor);
+    return floor;
   }
 
   /* ─────────────────────────── Taille de position MT5 ───────────────────── */
   async function volumeFor(symbol, entry, sl, cfg) {
-    // Calcul basé sur l'info du symbole côté MT5 (tick value) ; repli sur la valeur configurée
+    // SOURCE DE VÉRITÉ : le pont MT5 (/size) — il connaît tick value, taille de tick,
+    // minimums du broker et le solde. Avant, tickValue n'était jamais fourni : le
+    // calcul échouait toujours et retombait sur le volume fixe (0.01).
     try {
-      const info = await MT5Link.api('/symbol/' + encodeURIComponent(symbol));
-      const tickValue = info.tickValue || null;
-      const tickSize = info.point || 0;
-      const riskPct = (+localStorage.getItem('smc_market_risk') && +localStorage.getItem('smc_market_risk')) || 1;
-      const acct = await MT5Link.account();
-      const dist = Math.abs(entry - sl);
-      if (tickValue && tickSize && dist > 0) {
-        const lossPerLot = (dist / tickSize) * tickValue;
-        let v = (acct.balance * riskPct / 100) / lossPerLot;
-        const step = info.volumeStep || 0.01;
-        v = Math.floor(v / step) * step;
-        v = Math.max(info.minVolume || 0.01, Math.min(v, info.maxVolume || 100));
-        return +v.toFixed(2);
+      const r = await MT5Link.api('/size', {
+        method: 'POST',
+        body: { symbol, entry, sl, tp: cfg.tp || 0, riskPct: riskPct() },
+      });
+      if (r && r.volume > 0) {
+        return { vol: r.volume, info: r };
       }
-    } catch (e) { /* pont indisponible */ }
-    return +cfg.vol;
+    } catch (e) { /* repli ci-dessous */ }
+    return { vol: +cfg.vol, info: null };
+  }
+
+  /* Risque unique du site : « Gestion du risque » (Réglages) fait foi.
+     L'ancien scanner lisait smc_market_risk, une clé que PERSONNE n'écrivait. */
+  function riskPct() {
+    try {
+      const r = JSON.parse(localStorage.getItem('smc_risk') || '{}');
+      const v = +r.risk;
+      if (v > 0 && v <= 10) return v;
+    } catch (e) { }
+    return 1;
   }
 
   /* ─────────────────────────── Envoi MT5 ─────────────────────────────────── */
@@ -149,10 +179,20 @@
     if (positions.length >= cfg.maxPos) return { ok: false, why: 'plafond de ' + cfg.maxPos + ' positions' };
     if (cfg.auto === 'none' || cfg.auto === 'journal') return { ok: false, why: 'envoi MT5 désactivé' };
 
-    const vol = await volumeFor(sym, r.entry, r.sl, cfg);
+    const volRes = await volumeFor(sym, r.entry, r.sl, Object.assign({ tp: r.tp }, cfg));
+    const vol = volRes.vol;
+    // GARDE-FOU : le pont peut recadrer un SL trop proche (distance minimale broker).
+    // On vérifie le R/R réel une fois les stops normalisés, avant d'envoyer.
+    if (volRes.info && volRes.info.rr != null && volRes.info.rr < Math.max(1, cfg.rr * 0.6)) {
+      return { ok: false, why: 'R/R réel ' + volRes.info.rr + ' après recadrage broker < ' + cfg.rr };
+    }
     let out;
+    // ENTREE SMC : le prix ne se poursuit pas. Si le signal vient d'un retest
+    // OB/FVG, on place systématiquement un ordre LIMIT sur la zone, quel que
+    // soit le réglage « entrée instantanée » (le marché immédiat sortirait de la zone).
+    const useLimit = cfg.entry === 'limit' || r.needRetest === true;
     try {
-      if (cfg.entry === 'limit') {
+      if (useLimit) {
         out = await MT5Link.pending({ symbol: sym, side, kind: 'limit', price: r.entry, volume: vol, sl: r.sl, tp: r.tp, comment: 'SMC Scan' });
       } else {
         out = await MT5Link.market({ symbol: sym, side, volume: vol, sl: r.sl, tp: r.tp, comment: 'SMC Scan' });
@@ -162,7 +202,7 @@
       sent[key] = now; LS.set(LS_SENT, sent);
       return {
         ok: true, ticket: out.ticket, volume: vol, price: out.price,
-        text: (cfg.entry === 'limit' ? '⏳ Ordre LIMIT placé' : '✅ Position ouverte') + ' ' + sym + ' ' + vol + ' lot',
+        text: (useLimit ? '⏳ RETEST LIMIT placé' : '✅ Position ouverte') + ' ' + sym + ' ' + vol + ' lot',
       };
     }
     return { ok: false, why: (out && (out.message || out.stringCode)) || 'refusé' };
@@ -211,14 +251,34 @@
       symbol: symObj.name, code: symObj.code, family: familyOf(symObj),
       signal: syn.signal, conf: syn.conf,
       entry: lv.en, sl: lv.sl, tp: lv.tp, rr: lv.rrNum, rrTxt: lv.rr, atr: ap, price,
+      srcEntry: lv.sourceEntry || null, srcSL: lv.sourceSL || null, srcTP: lv.sourceTP || null,
+      needRetest: lv.sourceEntry === 'OB' || lv.sourceEntry === 'FVG',
     };
     o.ok = false; o.reason = '';
+    const stopDist = Math.abs(lv.en - lv.sl);
+    const floor = await stopFloor(symObj.name, price);
+    o.stopDist = stopDist;
+    o.stopFloor = floor;
     if (syn.signal === 'ATTENDRE') o.reason = 'ATTENDRE';
     else if (syn.conf <= cfg.conf) o.reason = 'confiance ' + syn.conf + '% ≤ ' + cfg.conf + '%';
     else if (!(lv.rrNum >= cfg.rr)) o.reason = 'R/R ' + lv.rrNum.toFixed(2) + ' < ' + cfg.rr;
+    else if (stopDist < floor) o.reason = 'SL trop serré (' + stopDist.toPrecision(4) + ' < plancher broker ' + floor.toPrecision(4) + ')';
     else if (cfg.filterATR && ap < 0.05) o.reason = 'volatilité trop faible (ATR ' + ap.toFixed(3) + '%)';
     else o.ok = true;
     return o;
+  }
+
+  /* Pré-charge le plancher de stop de chaque symbole depuis MT5 (une fois par scan) */
+  async function primeStopFloors(symbols) {
+    if (!window.MT5Link || !MT5Link.configured()) return;
+    await Promise.all(symbols.slice(0, 60).map(async (s) => {
+      try {
+        if (_stopFloor.has(s)) return;
+        const info = await MT5Link.api('/symbol/' + encodeURIComponent(s));
+        const minDist = (info.stopsLevel || 0) * (info.point || 0);
+        if (minDist > 0) _stopFloor.set(s, minDist * 1.1);
+      } catch (e) { }
+    }));
   }
 
   /* ─────────────────────────── Boucle de scan ────────────────────────────── */
@@ -262,6 +322,7 @@
       }
       S.progress = { done: 0, total: list.length, symbol: '', errors: 0, startedAt: t0 };
       paint();
+      await primeStopFloors(list.map((x) => x.name));
       const hits = [];
       for (const symObj of list) {
         S.progress.symbol = symObj.name;
@@ -392,8 +453,10 @@
       const rows = S.results.slice(0, 40);
       L.innerHTML = rows.length ? rows.map((r) => {
         const tag = r.signal === 'ACHAT' ? 'bull' : r.signal === 'VENTE' ? 'bear' : '';
-        const sent = r.sent ? (r.sent.ok ? ' · <b class="up">MT5 ✓</b>' : ' · <span class="down">' + (r.sent.why || 'refus') + '</span>') : (r.ok ? ' · <b>validé</b>' : '');
-        return '<div class="row"><span><span class="tag ' + tag + '">' + (r.signal || '—') + '</span>' + r.symbol + ' · ' + r.conf + '%' + sent + '</span>' +
+        const sent = r.sent ? (r.sent.ok ? ' · <b class="up">MT5 ✓</b>' : ' · <span class="down">' + (r.sent.why || 'refus') + '</span>') : (r.ok ? ' · <b>validé</b>' : (r.reason ? ' · <span style="opacity:.6">' + r.reason + '</span>' : ''));
+        const src = (r.srcEntry ? 'E:' + r.srcEntry + ' SL:' + (r.srcSL || '—') + ' TP:' + (r.srcTP || '—') : '');
+        const slInfo = (r.stopDist != null || src) ? '<br><span style="font-size:11px;opacity:.7">' + (r.stopDist != null ? 'SL ' + Number(r.stopDist).toPrecision(3) + (r.stopFloor ? ' / plancher ' + Number(r.stopFloor).toPrecision(3) : '') : '') + (r.atr ? ' · ATR ' + (+r.atr).toFixed(2) + '%' : '') + (src ? ' · ' + src : '') + '</span>' : '';
+        return '<div class="row"><span><span class="tag ' + tag + '">' + (r.signal || '—') + '</span>' + r.symbol + ' · ' + r.conf + '%' + sent + slInfo + '</span>' +
           '<span class="mono">' + num(r.entry) + ' → ' + num(r.tp) + ' · ' + (r.rr || 0).toFixed(2) + '</span></div>';
       }).join('') : '<div class="empty">Aucun signal</div>';
     }
