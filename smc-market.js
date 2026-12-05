@@ -346,6 +346,21 @@
               if (s.ok) { o.sent = { ok: true, ticket: s.ticket, volume: s.volume, text: s.text }; o.reason = 'envoyé MT5'; }
               else o.sent = { ok: false, why: s.why };
               logPush({ ...o, ts: Date.now(), id: o.id + '-sent' });
+              // JOURNAL HONNÊTE : « position ouverte » UNIQUEMENT si MT5 a accepté
+              if (window.SMC_JOURNAL) {
+                try {
+                  window.SMC_JOURNAL.record(o, {
+                    source: 'scan',
+                    sendResult: {
+                      ok: !!s.ok, why: s.why, volume: s.volume, ticket: s.ticket,
+                      price: s.price, pending: (cfg.entry === 'limit' || o.needRetest === true),
+                    },
+                  });
+                } catch (e) { }
+              }
+            } else if (window.SMC_JOURNAL) {
+              // alertes seules : le signal est tracé, mais PAS comme position
+              try { window.SMC_JOURNAL.record(o, { source: 'scan', sendResult: null }); } catch (e) { }
             }
             if (window.notify && o.sent && o.sent.ok) try { window.notify('SMC Scan', o.symbol + ' ' + o.signal + ' ' + o.conf + '% R/R ' + o.rr.toFixed(2)); } catch (e) { }
             if (typeof tgSend === 'function' && o.sent && o.sent.ok) {
