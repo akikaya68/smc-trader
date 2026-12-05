@@ -164,7 +164,16 @@
       if (!risk) continue;
       const rrComp = Math.abs(lv.tp - entry) / risk;
       if (rrComp < minRR) continue;
-      if (typeof qualityCheck === 'function' && qualityCheck(entry, lv.sl, lv.tp, rrComp, minRR)) continue;
+      // DÉCISION PARTAGÉE : on rejoue le moteur unique avec les niveaux réellement
+      // utilisés (entrée de zone selon le mode), pour que le backtest accepte
+      // exactement les setups que l'Analyse et le Scan accepteraient.
+      if (window.SMC_DECIDE) {
+        const d = window.SMC_DECIDE.decide(res, syn, c.close, window.SMC_DECIDE.settings({
+          mtf: mode === 'single' ? 'h1m15' : mode, minRR, minConf,
+        }));
+        if (!d.ok) continue;
+        if (Math.abs(d.levels.sl - lv.sl) / Math.max(1e-9, lv.sl) > 0.02) continue;
+      } else if (typeof qualityCheck === 'function' && qualityCheck(entry, lv.sl, lv.tp, rrComp, minRR)) continue;
       pending = { direction: syn.signal === 'ACHAT' ? 'buy' : 'sell', entry, sl: lv.sl, tp: lv.tp,
                   slRisk: lv.sl, rrComp, riskMoney: opts.bal * opts.riskPct / 100, i, conf: syn.conf };
     }
