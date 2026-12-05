@@ -1622,7 +1622,7 @@ function mtPrefill(){
  $('mt-tp').value=a.lv.tp.toFixed(decimals(a.lv.tp));
  toast('Champs préremplis : vérifie le prix avant d\'envoyer');
 }
-function initMT5(){
+function initMT5(){ return;
  const c=MT.cfg();
  $('mt-token').value=c.key||'';$('mt-account').value=c.bridge||'';
  $('mt-save').onclick=async()=>{
