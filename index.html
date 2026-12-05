@@ -645,7 +645,7 @@ function levels(res,syn,price){
 }
 
 /* ═══════════════ ANALYSE ═══════════════ */
-let lastAnalysis=null;
+window.lastAnalysis=null;
 async function runAnalysis(){
  if($('an-scope').value!=='one')return runBatchAnalysis(batchList());
  const btn=$('analyze');btn.disabled=true;btn.textContent='Analyse en cours…';status('Chargement des données…');
@@ -670,7 +670,7 @@ async function runAnalysis(){
   if(!ok)toast(why+' : signal annulé','warn',4500);
   const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
   renderReport(res,fin,lv,price,sym);
-  lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
+  window.lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
   if(fin.signal!=='ATTENDRE')sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr},'analyse');
   toast('Analyse complète ✓');
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
