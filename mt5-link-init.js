@@ -15,6 +15,20 @@
     else fn();
   }
 
+  // Diagnostic : identifie la fonction qui lève l'exception de démarrage
+  function installErrorBeacon() {
+    window.addEventListener('unhandledrejection', (e) => {
+      const r = e.reason;
+      window.__SMC_LAST_ERROR__ = {
+        msg: (r && r.message) || String(r),
+        stack: (r && r.stack) || '',
+        at: new Date().toISOString(),
+      };
+      console.error('[SMC] exception non gérée :', window.__SMC_LAST_ERROR__.msg, (r && r.stack || '').split('\n')[1] || '');
+    });
+  }
+  installErrorBeacon();
+
   function patchLegacy() {
     if (!window.MT5Link) return false;
     // BLINDAGE : l'ancien initMT5() plantait (il cherche les champs du panneau MT5
@@ -42,6 +56,12 @@
     void legacyTrack;
     return true;
   }
+
+  // ⚠️ CRUCIAL : patchLegacy() doit s'exécuter IMMÉDIATEMENT au chargement de ce
+  // script (qui est placé après le script principal mais AVANT DOMContentLoaded),
+  // sinon initMT5() s'exécute avant notre neutralisation et lève une exception.
+  patchLegacy();
+  window.__SMC_INITMT5_PATCHED__ = true;
 
   ready(function () {
     patchLegacy();
