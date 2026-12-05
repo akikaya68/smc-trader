@@ -259,7 +259,16 @@
     const floor = await stopFloor(symObj.name, price);
     o.stopDist = stopDist;
     o.stopFloor = floor;
-    if (syn.signal === 'ATTENDRE') o.reason = 'ATTENDRE';
+    // DÉCISION PARTAGÉE (smc-decide.js) : mêmes règles qu'Analyse et Backtest.
+    // Si le moteur n'est pas chargé, on retombe sur l'ancienne logique locale.
+    if (window.SMC_DECIDE) {
+      const d = window.SMC_DECIDE.decide(res, syn, price, window.SMC_DECIDE.settings({
+        mtf: cfg.mtf, minRR: cfg.rr, minConf: cfg.conf, stopFloor: floor,
+      }));
+      o.ok = d.ok;
+      o.reason = d.ok ? '' : d.reason;
+      if (cfg.filterATR && ap < 0.05 && o.ok) { o.ok = false; o.reason = 'volatilité trop faible (ATR ' + ap.toFixed(3) + '%)'; }
+    } else if (syn.signal === 'ATTENDRE') o.reason = 'ATTENDRE';
     else if (syn.conf <= cfg.conf) o.reason = 'confiance ' + syn.conf + '% ≤ ' + cfg.conf + '%';
     else if (!(lv.rrNum >= cfg.rr)) o.reason = 'R/R ' + lv.rrNum.toFixed(2) + ' < ' + cfg.rr;
     else if (stopDist < floor) o.reason = 'SL trop serré (' + stopDist.toPrecision(4) + ' < plancher broker ' + floor.toPrecision(4) + ')';
