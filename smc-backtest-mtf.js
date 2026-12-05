@@ -1,0 +1,295 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   SMC Trader Pro · BACKTEST MULTI-TIMEFRAME (aligne sur l'onglet Analyse)
+   ---------------------------------------------------------------------------
+   PROBLÈME CORRIGÉ : l'ancien backtest du site analysait UNE SEULE unité de
+   temps (`bt-tf`) puis appelait synthesize({[tf]:r}) — il ignorait donc
+   complètement les combinaisons H4+H1, H1+M15, H4+H1+M5 de l'onglet Analyse.
+
+   CE MODULE :
+   - ajoute un sélecteur « Multi-timeframe » reprenant EXACTEMENT les modes de
+     l'onglet Analyse (h4h1, h1m15, h1m15m5, h4h1m5) ;
+   - charge chaque timeframe séparément puis rejoue les bougies dans l'ordre
+     chronologique en ré-analysant **toutes les unités de temps** à chaque pas ;
+   - utilise les mêmes fonctions que l'analyse : analyzeTF, synthesize, levels,
+     qualityCheck — donc mêmes règles de décision ;
+   - applique les 3 modes d'entrée validés par le backtest (edge / mid / ote)
+     et compare leurs résultats dans le tableau.
+
+   Remplace window.runBacktest uniquement si le sélecteur multi-TF est présent.
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  if (window.__SMC_BT_MTF__) return;
+  window.__SMC_BT_MTF__ = true;
+
+  const $ = (id) => document.getElementById(id);
+  const TF_MIN = { M5: 300, M15: 900, H1: 3600, H4: 14400, D1: 86400 };
+  const TF_OF = {
+    h4h1: ['H4', 'H1'],
+    h1m15: ['H1', 'M15'],
+    h1m15m5: ['H1', 'M15', 'M5'],
+    h4h1m5: ['H4', 'H1', 'M5'],
+  };
+  const ENTRY_MODES = ['edge', 'mid', 'ote'];
+
+  /* Injecte le sélecteur multi-TF juste après le sélecteur d'unité de temps */
+  function injectSelector() {
+    if ($('bt-mtf')) return true;
+    const anchor = $('bt-tf');
+    if (!anchor) return false;
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    wrap.style.gridColumn = '1 / -1';
+    wrap.innerHTML = `
+      <label for="bt-mtf">Multi-timeframe (identique à Analyse)</label>
+      <select id="bt-mtf">
+        <option value="h4h1">H4 + H1 — tendance de fond</option>
+        <option value="h1m15" selected>H1 + M15 — intraday</option>
+        <option value="h1m15m5">H1 + M15 + M5 — scalping</option>
+        <option value="h4h1m5">H4 + H1 + M5 — scalping</option>
+        <option value="single">Une seule unité de temps (ancien mode)</option>
+      </select>
+      <p class="hint">Le backtest rejoue les bougies en ré-analysant toutes les unités de temps à chaque pas, exactement comme l'onglet Analyse.</p>`;
+    anchor.closest('.grid3') ? anchor.closest('.grid3').after(wrap) : anchor.parentNode.after(wrap);
+    return true;
+  }
+
+  /* Séries par timeframe + index chronologique commun */
+  function alignSeries(seriesByTf, baseTf) {
+    const base = seriesByTf[baseTf] || [];
+    const out = { base, series: {} };
+    for (const tf of Object.keys(seriesByTf)) {
+      const arr = seriesByTf[tf] || [];
+      const idx = new Map(arr.map((b, i) => [b.time, i]));
+      out.series[tf] = { arr, idx };
+    }
+    return out;
+  }
+
+  function windowAt(aligned, tf, tBase, bars) {
+    const s = aligned.series[tf];
+    if (!s) return [];
+    // dernière bougie de ce TF dont le temps est <= tBase, puis on remonte `bars`
+    let best = -1;
+    for (let i = 0; i < s.arr.length; i++) {
+      if (s.arr[i].time <= tBase) best = i;
+      else break;
+    }
+    if (best < 0) return [];
+    return s.arr.slice(Math.max(0, best - bars + 1), best + 1);
+  }
+
+  async function loadSeries(symbol, tfs, count) {
+    const out = {};
+    for (const tf of tfs) {
+      // le TF de base (le plus fin) porte le décompte ; les TF supérieurs ont besoin de moins de bougies
+      const need = tf === tfs[tfs.length - 1] ? count : Math.max(60, Math.round(count * (TF_MIN[tfs[tfs.length - 1]] / TF_MIN[tf]) * 3));
+      out[tf] = await getCandles(symbol, tf, Math.min(5000, need));
+      await sleep(250);
+    }
+    return out;
+  }
+
+  function simulateMTF(seriesByTf, mode, entryMode, opts) {
+    const tfs = Object.keys(seriesByTf);
+    const baseTf = tfs[tfs.length - 1];
+    const aligned = alignSeries(seriesByTf, baseTf);
+    const base = aligned.base;
+    const minConf = opts.minConf, minRR = opts.minRR;
+    const trades = [];
+    let pending = null, open = null, bal = opts.bal, eq = [bal];
+    const START = 60;
+
+    for (let i = START; i < base.length; i++) {
+      const c = base[i];
+      // 1) exécution du limit au retest
+      if (pending) {
+        const buy = pending.direction === 'buy';
+        if (i - pending.i > 24) pending = null;
+        else if (buy ? c.low <= pending.entry : c.high >= pending.entry) {
+          open = { ...pending, entryPrice: pending.entry, entryTime: c.time };
+          pending = null;
+        } else if (buy ? c.low <= pending.sl : c.high >= pending.sl) pending = null;
+      }
+      // 2) sortie
+      if (open) {
+        const buy = open.direction === 'buy';
+        const slHit = buy ? c.low <= open.sl : c.high >= open.sl;
+        const tpHit = buy ? c.high >= open.tp : c.low <= open.tp;
+        if (slHit || tpHit) {
+          const res = slHit ? 'sl' : 'tp';          // pessimiste
+          const price = slHit ? open.sl : open.tp;
+          const r = (Math.abs(price - open.entryPrice) / Math.abs(open.entryPrice - open.slRisk)) *
+            (res === 'tp' ? 1 : -1);
+          trades.push({ direction: open.direction, result: res, rr: open.rrComp, R: r,
+                        entry: open.entryPrice, exit: price, time: c.time });
+          bal += r * open.riskMoney;
+          eq.push(bal);
+          open = null;
+        }
+        continue;
+      }
+      if (pending) continue;
+      // 3) analyse multi-TF à l'instant i
+      const res = {};
+      let ok = true;
+      for (const tf of tfs) {
+        const w = windowAt(aligned, tf, c.time, 200);
+        if (w.length < 30) { ok = false; break; }
+        const r = analyzeTF(w);
+        if (r) res[tf] = r;
+      }
+      if (!ok || Object.keys(res).length < tfs.length) continue;
+      const syn = synthesize(res, mode);
+      if (!syn || syn.signal === 'ATTENDRE' || syn.conf < minConf) continue;
+      const lv = levels(res, syn, c.close);
+      if (!lv || !(lv.rrNum > 0)) continue;
+      if (lv.rrNum < minRR) continue;
+
+      // zone de retest selon le mode d'entrée
+      const last = res[baseTf];
+      const zone = (last.obs || []).filter((o) => (syn.signal === 'ACHAT' ? o.type === 'bull' : o.type === 'bear'))
+        .sort((a, b) => Math.abs(a.top - c.close) - Math.abs(b.top - c.close))[0];
+      if (!zone) continue;
+      const lo = Math.min(zone.top, zone.bottom), hi = Math.max(zone.top, zone.bottom);
+      let entry;
+      if (syn.signal === 'ACHAT') {
+        entry = entryMode === 'edge' ? hi : entryMode === 'mid' ? (lo + hi) / 2 : lo + (hi - lo) * 0.62;
+        if (entry >= c.close) continue;
+      } else {
+        entry = entryMode === 'edge' ? lo : entryMode === 'mid' ? (lo + hi) / 2 : lo + (hi - lo) * 0.38;
+        if (entry <= c.close) continue;
+      }
+      const risk = Math.abs(entry - lv.sl);
+      if (!risk) continue;
+      const rrComp = Math.abs(lv.tp - entry) / risk;
+      if (rrComp < minRR) continue;
+      if (typeof qualityCheck === 'function' && qualityCheck(entry, lv.sl, lv.tp, rrComp, minRR)) continue;
+      pending = { direction: syn.signal === 'ACHAT' ? 'buy' : 'sell', entry, sl: lv.sl, tp: lv.tp,
+                  slRisk: lv.sl, rrComp, riskMoney: opts.bal * opts.riskPct / 100, i, conf: syn.conf };
+    }
+    if (open) {
+      const lastPx = base[base.length - 1].close;
+      const buy = open.direction === 'buy';
+      const r = ((buy ? lastPx - open.entryPrice : open.entryPrice - lastPx) / Math.abs(open.entryPrice - open.sl));
+      trades.push({ direction: open.direction, result: 'expired', rr: open.rrComp, R: r,
+                    entry: open.entryPrice, exit: lastPx, time: base[base.length - 1].time });
+    }
+    return { trades, equity: eq, final: bal, bal0: opts.bal };
+  }
+
+  async function runBacktestMTF() {
+    const btn = $('bt-run');
+    btn.disabled = true; btn.textContent = '⏳ En cours…';
+    try {
+      if (!await derivConnect()) throw new Error('Connexion Deriv impossible');
+      const mode = $('mtfMode') || $('bt-mtf').value;
+      const modeSel = $('bt-mode').value;
+      const list = modeSel === 'single' ? [$('bt-symbol').value]
+        : modeSel === 'family' ? (SYMBOLS[$('bt-family').value] || [])
+        : [...document.querySelectorAll('.bt-cb:checked')].map((c) => c.value);
+      if (!list.length) throw new Error('Aucun instrument sélectionné');
+      const singleTf = $('bt-tf').value;
+      const tfs = mode === 'single' ? [singleTf] : TF_OF[mode];
+      const n = Math.min(5000, +$('bt-n').value || 2000);
+      const minC = +$('bt-minconf').value || 55, bal = +$('bt-bal').value || 1000;
+      const risk = +$('bt-risk').value || 1, minRR = +$('bt-rr').value || 2;
+
+      const rows = [], errors = [];
+      const byEntry = { edge: { n: 0, R: 0 }, mid: { n: 0, R: 0 }, ote: { n: 0, R: 0 } };
+      for (let i = 0; i < list.length; i++) {
+        status('Backtest multi-TF ' + (i + 1) + '/' + list.length + ' · ' + list[i]);
+        btn.textContent = '⏳ ' + (i + 1) + '/' + list.length;
+        try {
+          const series = await loadSeries(list[i], tfs, n);
+          const perMode = {};
+          for (const em of ENTRY_MODES) {
+            const r = simulateMTF(series, mode === 'single' ? 'h1m15' : mode, em,
+              { minConf: minC, minRR, bal, riskPct: risk });
+            const wins = r.trades.filter((t) => t.R > 0);
+            const gp = wins.reduce((s, t) => s + t.R, 0);
+            const gl = -r.trades.filter((t) => t.R <= 0).reduce((s, t) => s + t.R, 0);
+            perMode[em] = {
+              n: r.trades.length,
+              wr: r.trades.length ? (wins.length / r.trades.length) * 100 : 0,
+              R: r.trades.reduce((s, t) => s + t.R, 0),
+              pf: gl > 0 ? gp / gl : (gp > 0 ? Infinity : 0),
+              final: r.final,
+            };
+            byEntry[em].n += perMode[em].n;
+            byEntry[em].R += perMode[em].R;
+          }
+          rows.push({ symbol: list[i], perMode, tfs });
+        } catch (e) { errors.push({ symbol: list[i], error: e.message }); }
+        if (i < list.length - 1) await sleep(300);
+      }
+      renderMTF(rows, { tfs, mode, minC, minRR, bal, risk, errors, expected: list.length, byEntry });
+      toast('Backtest multi-TF terminé ✓ (' + rows.length + ' instrument' + (rows.length > 1 ? 's' : '') + ')');
+    } catch (e) { toast('Erreur : ' + e.message, 'err', 5000); }
+    finally { status(null); btn.disabled = false; btn.textContent = '▶️ Lancer le backtest'; }
+  }
+
+  function renderMTF(rows, meta) {
+    const box = $('bt-res');
+    if (!box) return;
+    let best = 'edge', bestR = -Infinity;
+    for (const em of ENTRY_MODES) if (meta.byEntry[em].R > bestR) { bestR = meta.byEntry[em].R; best = em; }
+    const rowHtml = rows.map((r) => {
+      const cells = ENTRY_MODES.map((em) => {
+        const m = r.perMode[em];
+        const cls = m.R > 0 ? 'up' : 'down';
+        return '<td class="mono ' + cls + '">' + m.n + ' · ' + m.wr.toFixed(0) + '% · ' + (m.R >= 0 ? '+' : '') + m.R.toFixed(1) + 'R</td>';
+      }).join('');
+      return '<tr><td>' + r.symbol + '</td>' + cells + '</tr>';
+    }).join('');
+    const tot = ENTRY_MODES.map((em) => {
+      const v = meta.byEntry[em];
+      return '<td class="mono ' + (v.R > 0 ? 'up' : 'down') + '"><b>' + v.n + ' · ' + (v.R >= 0 ? '+' : '') + v.R.toFixed(1) + 'R</b></td>';
+    }).join('');
+    box.innerHTML = `
+      <div class="card"><h2>Backtest multi-timeframe · ${meta.tfs.join(' + ')}</h2>
+        <div class="hint">Mêmes règles que l'onglet Analyse (analyzeTF → synthesize → levels → qualityCheck).
+        Chaque cellule : trades · winrate · R cumulés.</div>
+        <table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:12px">
+          <thead><tr><th style="text-align:left">Instrument</th>
+            <th>bord (edge)</th><th>milieu 50%</th><th>OTE 62%</th></tr></thead>
+          <tbody>${rowHtml || '<tr><td colspan="4" class="empty">aucun résultat</td></tr>'}</tbody>
+          <tfoot><tr style="border-top:2px solid var(--line)"><td><b>TOTAL</b></td>${tot}</tr></tfoot>
+        </table>
+        <p class="hint">Meilleur mode d'entrée sur cet échantillon : <b>${best}</b> (${bestR >= 0 ? '+' : ''}${bestR.toFixed(1)}R).</p>
+        ${meta.errors.length ? '<p class="hint down">' + meta.errors.length + ' erreur(s) : ' + meta.errors.map((e) => e.symbol).join(', ') + '</p>' : ''}
+      </div>`;
+  }
+
+  /* Remplacement du lanceur */
+  function patch() {
+    if (!injectSelector()) return false;
+    const sel = $('bt-mtf');
+    if (sel && !sel.dataset.wired) {
+      sel.dataset.wired = '1';
+      sel.onchange = () => {
+        const single = sel.value === 'single';
+        const tf = $('bt-tf');
+        if (tf) tf.closest('.field').style.opacity = single ? '1' : '.5';
+      };
+    }
+    window.runBacktest = runBacktestMTF;
+    const btn = $('bt-run');
+    if (btn && !btn.dataset.mtf) {
+      btn.dataset.mtf = '1';
+      btn.onclick = runBacktestMTF;
+      btn.addEventListener('click', (e) => { e.stopImmediatePropagation(); }, true);
+    }
+    return true;
+  }
+
+  function boot() {
+    if (!patch()) {
+      let tries = 0;
+      const t = setInterval(() => { if (patch() || ++tries > 40) clearInterval(t); }, 250);
+    }
+    console.info('[SMC] backtest multi-timeframe actif — modes H4+H1 / H1+M15 / H1+M15+M5 / H4+H1+M5');
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
