@@ -98,91 +98,93 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 </head>
 <body>
 <header>
-  <div><h1>SMC Trader Pro</h1><div class="sub">Smart Money Concepts В· Forex В· MГ©taux В· Indices В· Crypto В· Synthetics</div></div>
+  <div><h1>SMC Trader Pro</h1><div class="sub">Smart Money Concepts Р’В· Forex Р’В· MР“В©taux Р’В· Indices Р’В· Crypto Р’В· Synthetics</div></div>
   <div style="display:flex;gap:8px;align-items:center">
-    <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">PrГЄt</span></div>
-    <button class="iconbtn" id="theme" aria-label="Changer le thГЁme">рџЊ™</button>
+    <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">PrР“Р„t</span></div>
+    <button class="iconbtn" id="theme" aria-label="Changer le thР“РЃme">СЂСџРЉв„ў</button>
   </div>
 </header>
 
 <nav>
-  <button class="on" data-p="analyze">рџ”Ќ Analyse</button>
-  <button data-p="backtest">рџЋЇ Backtest</button>
-  <button data-p="journal">рџ““ Journal</button>
-  <button data-p="stats">рџ“Љ Stats</button>
-  <button data-p="scan">рџ“Ў Scan</button>
-  <button data-p="mt5">рџ”— MT5</button>
-  <button data-p="settings">вљ™пёЏ RГ©glages</button>
+  <button class="on" data-p="analyze">СЂСџвЂќРЊ Analyse</button>
+  <button data-p="backtest">СЂСџР‹Р‡ Backtest</button>
+  <button data-p="journal">СЂСџвЂњвЂњ Journal</button>
+  <button data-p="stats">СЂСџвЂњР‰ Stats</button>
+  <button data-p="scan">СЂСџвЂњРЋ Scan</button>
+  <button data-p="mt5">СЂСџвЂќвЂ” MT5</button>
+  <button data-p="settings">РІС™в„ўРїС‘РЏ RР“В©glages</button>
 </nav>
 
-<!-- в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ ANALYSE в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ -->
+<!-- РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ ANALYSE РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ -->
 <section class="panel on" id="p-analyze">
   <div class="card">
     <div class="grid2">
       <div class="field"><label for="symbol">Instrument</label><select id="symbol"></select></div>
       <div class="field"><label for="mtf">Multi-timeframe</label>
         <select id="mtf">
-          <option value="h4h1">H4 + H1 вЂ” Tendance de fond</option>
-          <option value="h1m15" selected>H1 + M15 вЂ” Intraday</option>
-          <option value="h1m15m5">H1 + M15 + M5 вЂ” Scalping</option>
-          <option value="h4h1m5">H4 + H1 + M5 вЂ” Scalping</option>
+          <option value="h4h1">H4 + H1 РІР‚вЂќ Tendance de fond</option>
+          <option value="h1m15" selected>H1 + M15 РІР‚вЂќ Intraday</option>
+          <option value="h1m15m5">H1 + M15 + M5 РІР‚вЂќ Scalping</option>
+          <option value="h4h1m5">H4 + H1 + M5 РІР‚вЂќ Scalping</option>
         </select></div>
     </div>
   </div>
   <div class="card">
-    <div class="field"><label for="an-rr">R/R minimum acceptГ©</label>
+    <div class="field"><label for="an-rr">R/R minimum acceptР“В©</label>
       <input id="an-rr" type="number" value="2" min="0.5" max="20" step="0.1"></div>
-    <p class="hint">Tape le ratio que tu exiges : 2 = 1:2, 2.5 = 1:2,5, 3 = 1:3. Si le setup est infГ©rieur, le signal devient ATTENDRE.</p>
+      <div class="field"><label for="an-conf">Confiance minimum (%)</label>
+        <input id="an-conf" type="number" value="0" min="0" max="95" step="5"></div>
+    <p class="hint">Tape le ratio que tu exiges : 2 = 1:2, 2.5 = 1:2,5, 3 = 1:3. Si le setup est infР“В©rieur, le signal devient ATTENDRE.</p>
   </div>
   <div class="card">
   <div class="grid2">
-    <div class="field"><label for="an-scope">PortГ©e de l'analyse</label>
-      <select id="an-scope"><option value="one" selected>Un instrument</option><option value="fam">Une famille complГЁte</option><option value="wl">Watchlist du scan</option></select></div>
+    <div class="field"><label for="an-scope">PortР“В©e de l'analyse</label>
+      <select id="an-scope"><option value="one" selected>Un instrument</option><option value="fam">Une famille complР“РЃte</option><option value="wl">Watchlist du scan</option></select></div>
     <div class="field" id="an-fam-wrap" hidden><label for="an-family">Famille</label><select id="an-family"></select></div>
   </div>
   <div id="an-batch"></div>
 </div>
-<div class="ticker"><span class="hint">Prix actuel</span><span class="v mono" id="price">вЂ”</span><span class="mono" id="pchg"></span></div>
+<div class="ticker"><span class="hint">Prix actuel</span><span class="v mono" id="price">РІР‚вЂќ</span><span class="mono" id="pchg"></span></div>
   <button class="btn primary" id="analyze">Lancer l'analyse SMC</button>
 
   <div id="report" hidden>
     <div class="signal wait" id="sig">
       <div class="small">Signal final</div>
-      <div class="big" id="sig-val">вЂ”</div>
-      <div class="small" id="sig-setup">вЂ”</div>
-      <div class="small" id="sig-conf">вЂ”</div>
+      <div class="big" id="sig-val">РІР‚вЂќ</div>
+      <div class="small" id="sig-setup">РІР‚вЂќ</div>
+      <div class="small" id="sig-conf">РІР‚вЂќ</div>
       <div class="bar"><i id="sig-bar" style="width:0%"></i></div>
     </div>
     <div class="tfs" id="tfs"></div>
-    <div class="card"><h2>Niveaux clГ©s</h2>
+    <div class="card"><h2>Niveaux clР“В©s</h2>
       <div class="levels">
-        <div class="lvl"><small>EntrГ©e</small><b id="l-en">вЂ”</b></div>
-        <div class="lvl"><small>Stop Loss</small><b id="l-sl">вЂ”</b></div>
-        <div class="lvl"><small>Take Profit</small><b id="l-tp">вЂ”</b></div>
+        <div class="lvl"><small>EntrР“В©e</small><b id="l-en">РІР‚вЂќ</b></div>
+        <div class="lvl"><small>Stop Loss</small><b id="l-sl">РІР‚вЂќ</b></div>
+        <div class="lvl"><small>Take Profit</small><b id="l-tp">РІР‚вЂќ</b></div>
       </div>
-      <div class="hint" style="text-align:center">Ratio R/R : <b id="l-rr">вЂ”</b></div>
+      <div class="hint" style="text-align:center">Ratio R/R : <b id="l-rr">РІР‚вЂќ</b></div>
     </div>
     <div class="card"><h2>Structure SMC</h2><div id="structure"></div></div>
     <div class="card"><h2>Order Blocks</h2><div id="obs"></div></div>
     <div class="card"><h2>Fair Value Gaps</h2><div id="fvgs"></div></div>
     <div class="card"><h2>Premium / Discount</h2><div id="pd"></div></div>
-    <div class="card"><h2>ScГ©narios</h2><div id="scen"></div></div>
-    <button class="btn" id="save-an">рџ’ѕ Sauvegarder</button>
-    <button class="btn" id="tg-an">рџ“¤ Envoyer sur Telegram</button>
-    <button class="btn" id="an-send">рџљЂ Envoyer sur MT5</button>
+    <div class="card"><h2>ScР“В©narios</h2><div id="scen"></div></div>
+    <button class="btn" id="save-an">СЂСџвЂ™С• Sauvegarder</button>
+    <button class="btn" id="tg-an">СЂСџвЂњВ¤ Envoyer sur Telegram</button>
+    <button class="btn" id="an-send">СЂСџС™Р‚ Envoyer sur MT5</button>
   </div>
 </section>
 
-<!-- в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ BACKTEST в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ -->
+<!-- РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ BACKTEST РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ -->
 <section class="panel" id="p-backtest">
   <div class="card">
-    <h2>ParamГЁtres</h2>
+    <h2>ParamР“РЃtres</h2>
     <div class="grid2">
       <div class="field"><label for="bt-mode">Mode</label>
         <select id="bt-mode">
-          <option value="single">рџЋЇ Individuel вЂ” 1 instrument</option>
-          <option value="family">рџ“Ѓ Famille вЂ” une catГ©gorie</option>
-          <option value="group">в‘пёЏ Groupe вЂ” sГ©lection libre</option>
+          <option value="single">СЂСџР‹Р‡ Individuel РІР‚вЂќ 1 instrument</option>
+          <option value="family">СЂСџвЂњРѓ Famille РІР‚вЂќ une catР“В©gorie</option>
+          <option value="group">РІВвЂРїС‘РЏ Groupe РІР‚вЂќ sР“В©lection libre</option>
         </select></div>
       <div class="field" id="bt-sym-wrap"><label for="bt-symbol">Instrument</label><select id="bt-symbol"></select></div>
       <div class="field" id="bt-fam-wrap" hidden><label for="bt-family">Famille</label><select id="bt-family"></select></div>
@@ -190,7 +192,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="field" id="bt-grp-wrap" hidden>
       <label>Instruments (<span id="bt-count">0</span>)</label>
       <div class="groups" id="bt-groups"></div>
-      <div style="margin-top:6px"><button class="btn" id="bt-all">Tout cocher</button><button class="btn" id="bt-none">Tout dГ©cocher</button></div>
+      <div style="margin-top:6px"><button class="btn" id="bt-all">Tout cocher</button><button class="btn" id="bt-none">Tout dР“В©cocher</button></div>
     </div>
     <div class="grid3">
       <div class="field"><label for="bt-tf">Timeframe</label>
@@ -198,59 +200,59 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="field"><label for="bt-n">Bougies</label>
         <select id="bt-n"><option>500</option><option>1000</option><option selected>2000</option><option>5000</option></select></div>
       <div class="field"><label for="bt-minconf">Confiance min. %</label><input id="bt-minconf" type="number" value="55" min="30" max="95" step="5"></div>
-      <div class="field"><label for="bt-bal">Balance (в‚¬)</label><input id="bt-bal" type="number" value="1000"></div>
+      <div class="field"><label for="bt-bal">Balance (РІвЂљВ¬)</label><input id="bt-bal" type="number" value="1000"></div>
       <div class="field"><label for="bt-risk">Risque / trade (%)</label><input id="bt-risk" type="number" value="1" step="0.1"></div>
       <div class="field"><label for="bt-rr">R/R minimum (1:x)</label><input id="bt-rr" type="number" value="2" min="1" step="0.5"></div>
     </div>
-    <button class="btn primary" id="bt-run">в–¶пёЏ Lancer le backtest</button>
-    <p class="hint">Source : Deriv (public). Warm-up de 50 bougies, un seul trade ouvert Г  la fois, entrГ©e Г  l'open de la bougie suivante. Si SL et TP sont touchГ©s dans la mГЄme bougie, le SL est comptГ© en premier (hypothГЁse prudente). ClГґture forcГ©e Г  la derniГЁre bougie. En mode Famille ou Groupe, chaque instrument part avec sa propre balance, et la courbe combinГ©e additionne les P&L.</p>
+    <button class="btn primary" id="bt-run">РІвЂ“В¶РїС‘РЏ Lancer le backtest</button>
+    <p class="hint">Source : Deriv (public). Warm-up de 50 bougies, un seul trade ouvert Р“В  la fois, entrР“В©e Р“В  l'open de la bougie suivante. Si SL et TP sont touchР“В©s dans la mР“Р„me bougie, le SL est comptР“В© en premier (hypothР“РЃse prudente). ClР“Т‘ture forcР“В©e Р“В  la derniР“РЃre bougie. En mode Famille ou Groupe, chaque instrument part avec sa propre balance, et la courbe combinР“В©e additionne les P&L.</p>
   </div>
   <div id="bt-results" hidden></div>
 </section>
 
-<!-- в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ JOURNAL в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ -->
+<!-- РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ JOURNAL РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ -->
 <section class="panel" id="p-journal">
-  <div style="margin-bottom:10px"><button class="btn" id="new-trade">вћ• Nouvelle position</button><button class="btn" id="cloud-sync">вЃпёЏ Cloud</button>
-  <button class="btn" id="sync">рџ”„ Sync prix</button></div>
+  <div style="margin-bottom:10px"><button class="btn" id="new-trade">РІС›вЂў Nouvelle position</button><button class="btn" id="cloud-sync">РІВРѓРїС‘РЏ Cloud</button>
+  <button class="btn" id="sync">СЂСџвЂќвЂћ Sync prix</button></div>
   <div class="card" id="form" hidden>
     <h2>Nouvelle position</h2>
     <div class="grid2">
       <div class="field"><label for="f-inst">Instrument</label><input id="f-inst" placeholder="EUR/USD"></div>
-      <div class="field"><label for="f-dir">Direction</label><select id="f-dir"><option value="buy">рџџў Achat</option><option value="sell">рџ”ґ Vente</option></select></div>
+      <div class="field"><label for="f-dir">Direction</label><select id="f-dir"><option value="buy">СЂСџСџСћ Achat</option><option value="sell">СЂСџвЂќТ‘ Vente</option></select></div>
     </div>
     <div class="grid3">
-      <div class="field"><label for="f-en">EntrГ©e</label><input id="f-en" type="number" step="any"></div>
+      <div class="field"><label for="f-en">EntrР“В©e</label><input id="f-en" type="number" step="any"></div>
       <div class="field"><label for="f-sl">Stop Loss</label><input id="f-sl" type="number" step="any"></div>
       <div class="field"><label for="f-tp">Take Profit</label><input id="f-tp" type="number" step="any"></div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="f-cap">Capital (в‚¬)</label><input id="f-cap" type="number" value="100"></div>
+      <div class="field"><label for="f-cap">Capital (РІвЂљВ¬)</label><input id="f-cap" type="number" value="100"></div>
       <div class="field"><label for="f-risk">Risque (%)</label><input id="f-risk" type="number" value="1" step="0.1"></div>
     </div>
-    <div class="hint mono" id="f-size">Renseigne entrГ©e et SL pour calculer la taille.</div>
-    <div style="margin-top:8px"><button class="btn ok" id="f-save">рџ’ѕ Enregistrer</button><button class="btn" id="f-cancel">Annuler</button></div>
+    <div class="hint mono" id="f-size">Renseigne entrР“В©e et SL pour calculer la taille.</div>
+    <div style="margin-top:8px"><button class="btn ok" id="f-save">СЂСџвЂ™С• Enregistrer</button><button class="btn" id="f-cancel">Annuler</button></div>
   </div>
   <div class="card"><h2>Positions ouvertes <span id="n-open"></span></h2><div id="open-list"></div></div>
-  <div class="card"><h2>Positions fermГ©es <span id="n-closed"></span></h2><div id="closed-list"></div></div>
+  <div class="card"><h2>Positions fermР“В©es <span id="n-closed"></span></h2><div id="closed-list"></div></div>
 </section>
 
-<!-- в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ STATS в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ -->
+<!-- РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ STATS РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ -->
 <section class="panel" id="p-stats">
   <div class="card"><h2>Global</h2><div class="stats" id="st-all"></div></div>
   <div class="card"><h2>Courbe de performance</h2><div class="chart"><canvas id="perf"></canvas></div></div>
   <div class="card"><h2>Cette semaine</h2><div class="stats" id="st-week"></div></div>
-  <div class="card"><h2>Statistiques dГ©taillГ©es</h2><div id="st-detail"></div></div>
+  <div class="card"><h2>Statistiques dР“В©taillР“В©es</h2><div id="st-detail"></div></div>
 </section>
 
-<!-- в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ RГ‰GLAGES в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ -->
+<!-- РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ RР“вЂ°GLAGES РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ -->
 <section class="panel" id="p-settings">
-  <div class="card"><h2>Source de donnГ©es</h2>
+  <div class="card"><h2>Source de donnР“В©es</h2>
     <div class="field"><label for="src">Fournisseur (analyse en direct)</label>
-      <select id="src"><option value="deriv">Deriv WebSocket (public, sans clГ©)</option><option value="twelvedata">Twelve Data (clГ© requise)</option></select></div>
+      <select id="src"><option value="deriv">Deriv WebSocket (public, sans clР“В©)</option><option value="twelvedata">Twelve Data (clР“В© requise)</option></select></div>
     <p class="hint">Le backtest utilise toujours Deriv.</p>
   </div>
   <div class="card"><h2>Twelve Data</h2>
-    <div class="field"><label for="td-key">ClГ© API</label><input id="td-key" type="password" placeholder="Colle ta clГ©"></div>
+    <div class="field"><label for="td-key">ClР“В© API</label><input id="td-key" type="password" placeholder="Colle ta clР“В©"></div>
     <button class="btn" id="td-save">Enregistrer</button>
   </div>
   <div class="card"><h2>Telegram</h2>
@@ -259,111 +261,111 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <button class="btn" id="tg-save">Enregistrer</button><button class="btn" id="tg-test">Tester</button>
   </div>
   <div class="card"><h2>Notifications</h2>
-    <button class="btn" id="push-on">рџ”” Activer</button><button class="btn" id="push-test">рџ§Є Tester</button>
+    <button class="btn" id="push-on">СЂСџвЂќвЂќ Activer</button><button class="btn" id="push-test">СЂСџВ§Р„ Tester</button>
     <div class="hint" id="push-status" style="margin-top:6px">Statut : en attente</div>
   </div>
-  <div class="card"><h2>Filtres de qualitГ© des setups</h2>
+  <div class="card"><h2>Filtres de qualitР“В© des setups</h2>
     <div class="grid3">
       <div class="field"><label for="q-maxrr">R/R maximum</label><input id="q-maxrr" type="number" value="5.1" step="0.1" min="1"></div>
       <div class="field"><label for="q-minstop">Stop minimum (% du prix)</label><input id="q-minstop" type="number" step="0.01" min="0"></div>
       <div class="field"><label for="q-maxstop">Stop maximum (% du prix)</label><input id="q-maxstop" type="number" step="0.1" min="0"></div>
     </div>
     <button class="btn" id="q-save">Enregistrer</button>
-    <p class="hint">Le contrГґle ne s'active que si le R/R dГ©passe le maximum (5,1 par dГ©faut) : un stop trop serrГ© y donne un faux R/R, le setup est donc Г©cartГ©. Au-dessous de ce seuil, seul le stop maximum est contrГґlГ©. Les % se calculent sur le prix d'entrГ©e. Le R/R minimum se rГЁgle dans chaque onglet.</p>
+    <p class="hint">Le contrР“Т‘le ne s'active que si le R/R dР“В©passe le maximum (5,1 par dР“В©faut) : un stop trop serrР“В© y donne un faux R/R, le setup est donc Р“В©cartР“В©. Au-dessous de ce seuil, seul le stop maximum est contrР“Т‘lР“В©. Les % se calculent sur le prix d'entrР“В©e. Le R/R minimum se rР“РЃgle dans chaque onglet.</p>
   </div>
   <div class="card"><h2>Gestion du risque</h2>
     <div class="grid2">
       <div class="field"><label for="gr-risk">Risque par trade (% du solde)</label><input id="gr-risk" type="number" value="1" step="0.1" min="0.1" max="5"></div>
-      <div class="field"><label for="gr-daily">Perte journaliГЁre maximale (% du solde)</label><input id="gr-daily" type="number" value="2" step="0.5" min="0.5" max="20"></div>
+      <div class="field"><label for="gr-daily">Perte journaliР“РЃre maximale (% du solde)</label><input id="gr-daily" type="number" value="2" step="0.5" min="0.5" max="20"></div>
     </div>
     <button class="btn" id="gr-save">Enregistrer</button>
-    <p class="hint">Le volume de chaque ordre automatique est calculГ© pour que le stop coГ»te ce pourcentage du solde MT5. Les envois sont bloquГ©s si la perte du jour atteint la limite.</p>
+    <p class="hint">Le volume de chaque ordre automatique est calculР“В© pour que le stop coР“В»te ce pourcentage du solde MT5. Les envois sont bloquР“В©s si la perte du jour atteint la limite.</p>
   </div>
   <div class="card"><h2>Rapports Telegram</h2>
-    <p class="hint">Envoi automatique : quotidien Г  19h01, hebdomadaire le dimanche Г  6h01. Les rapports sont calculГ©s Г  partir du journal.</p>
-    <button class="btn" id="rep-d">рџ“¤ Rapport journalier maintenant</button>
-    <button class="btn" id="rep-w">рџ“¤ Rapport hebdomadaire maintenant</button>
+    <p class="hint">Envoi automatique : quotidien Р“В  19h01, hebdomadaire le dimanche Р“В  6h01. Les rapports sont calculР“В©s Р“В  partir du journal.</p>
+    <button class="btn" id="rep-d">СЂСџвЂњВ¤ Rapport journalier maintenant</button>
+    <button class="btn" id="rep-w">СЂСџвЂњВ¤ Rapport hebdomadaire maintenant</button>
   </div>
   <div class="card"><h2>API Deriv (compte de trading)</h2>
     <div class="field"><label for="dk-app">App ID Deriv</label><input id="dk-app" placeholder="ex. 1089 (test public)"></div>
     <div class="field"><label for="dk-token">Token API Deriv</label><input id="dk-token" type="password" placeholder="token avec droit trade"></div>
     <button class="btn" id="dk-save">Enregistrer sur cet appareil</button>
     <button class="btn" id="dk-test">Tester la connexion</button>
-    <div class="hint" id="dk-status">Non testГ©</div>
-    <p class="hint">Le test vГ©rifie le token sans passer d'ordre : il affiche le compte, DГ‰MO ou RГ‰EL, et le solde. Le token est stockГ© uniquement dans ce navigateur : ne l'utilise pas sur un appareil partagГ©. Ne le partage jamais.</p>
+    <div class="hint" id="dk-status">Non testР“В©</div>
+    <p class="hint">Le test vР“В©rifie le token sans passer d'ordre : il affiche le compte, DР“вЂ°MO ou RР“вЂ°EL, et le solde. Le token est stockР“В© uniquement dans ce navigateur : ne l'utilise pas sur un appareil partagР“В©. Ne le partage jamais.</p>
   </div>
   <div class="card"><h2>Cloud (sauvegarde en ligne)</h2>
     <div class="field"><label for="cl-url">URL du projet Supabase</label><input id="cl-url" placeholder="https://xxxx.supabase.co"></div>
-    <div class="field"><label for="cl-key">ClГ© publique (anon key)</label><input id="cl-key" placeholder="eyJ..."></div>
+    <div class="field"><label for="cl-key">ClР“В© publique (anon key)</label><input id="cl-key" placeholder="eyJ..."></div>
     <button class="btn" id="cl-cfg">Enregistrer la configuration</button>
     <div class="field" style="margin-top:8px"><label for="cl-email">Adresse e-mail</label><input id="cl-email" type="email" placeholder="ton@email.com"></div>
     <button class="btn" id="cl-login">Recevoir le lien de connexion</button>
-    <button class="btn" id="cl-logout">DГ©connexion</button>
-    <div class="hint" id="cl-status">Non configurГ©</div>
+    <button class="btn" id="cl-logout">DР“В©connexion</button>
+    <div class="hint" id="cl-status">Non configurР“В©</div>
   </div>
   <div class="card"><h2>Diagnostic symboles Deriv</h2>
-    <button class="btn" id="diag-sym">рџ”Ћ Lister les symboles disponibles chez Deriv</button>
+    <button class="btn" id="diag-sym">СЂСџвЂќР‹ Lister les symboles disponibles chez Deriv</button>
     <textarea id="diag-out" readonly style="width:100%;height:160px;margin-top:8px;font:12px ui-monospace,monospace;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
     <p class="hint">Copie ce texte et envoie-le-moi : je corrigerai les noms exacts.</p>
   </div>
-  <div class="card"><h2>DonnГ©es</h2>
-    <button class="btn bad" id="clear" style="width:100%">рџ—‘пёЏ Effacer les positions</button>
-    <button class="btn" id="export" style="width:100%">рџ“Ґ Exporter le journal (JSON)</button>
+  <div class="card"><h2>DonnР“В©es</h2>
+    <button class="btn bad" id="clear" style="width:100%">СЂСџвЂ”вЂРїС‘РЏ Effacer les positions</button>
+    <button class="btn" id="export" style="width:100%">СЂСџвЂњТђ Exporter le journal (JSON)</button>
   </div>
 </section>
 
-<!-- в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ SCANNER в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ -->
+<!-- РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ SCANNER РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ -->
 <section class="panel" id="p-scan">
   <div class="card">
     <h2>Scanner automatique</h2>
-    <div class="field"><label for="sc-list">Watchlist (sГ©parГ©e par des virgules)</label>
+    <div class="field"><label for="sc-list">Watchlist (sР“В©parР“В©e par des virgules)</label>
       <input id="sc-list" value="GBP/JPY,USD/CAD,USD/CHF,EUR/USD,XAU/USD,FTSE">
       <div class="groups" id="sc-groups"></div></div>
     <div class="grid3">
-      <div class="field"><label for="sc-every">FrГ©quence</label>
+      <div class="field"><label for="sc-every">FrР“В©quence</label>
         <select id="sc-every"><option value="15">15 min</option><option value="30">30 min</option></select></div>
       <div class="field"><label for="sc-mtf">Multi-timeframe</label>
         <select id="sc-mtf"><option value="h4h1">H4 + H1</option><option value="h1m15" selected>H1 + M15</option><option value="h4h1m5">H4 + H1 + M5 (scalping)</option></select></div>
       <div class="field"><label for="sc-rr">R/R minimum</label>
         <input id="sc-rr" type="number" value="2" min="0.5" max="20" step="0.1"></div>
     </div>
-    <div class="field"><label for="sc-conf">Confiance minimum (strictement supГ©rieure Г , %)</label>
+    <div class="field"><label for="sc-conf">Confiance minimum (strictement supР“В©rieure Р“В , %)</label>
       <input id="sc-conf" type="number" value="55" min="30" max="95" step="1"></div>
     <div class="grid2">
       <div class="field"><label for="sc-vol">Volume par trade (lots)</label>
         <input id="sc-vol" type="number" value="0.01" min="0.01" step="0.01"></div>
       <div class="field"><label for="sc-auto">Envoi automatique sur MT5</label>
-        <select id="sc-auto"><option value="off" selected>DГ©sactivГ© (alertes seulement)</option><option value="on">ActivГ© (compte dГ©mo)</option></select></div>
+        <select id="sc-auto"><option value="off" selected>DР“В©sactivР“В© (alertes seulement)</option><option value="on">ActivР“В© (compte dР“В©mo)</option></select></div>
     </div>
-    <div class="field"><label for="sc-mode">Type d'entrГ©e</label>
-      <select id="sc-mode"><option value="limit" selected>Limit sur l'Order Block (recommandГ©)</option><option value="market">Au marchГ©</option></select></div>
-    <button class="btn primary" id="sc-toggle">в–¶пёЏ DГ©marrer le scan</button>
+    <div class="field"><label for="sc-mode">Type d'entrР“В©e</label>
+      <select id="sc-mode"><option value="limit" selected>Limit sur l'Order Block (recommandР“В©)</option><option value="market">Au marchР“В©</option></select></div>
+    <button class="btn primary" id="sc-toggle">РІвЂ“В¶РїС‘РЏ DР“В©marrer le scan</button>
     <p class="hint" id="sc-state">Inactif</p>
-    <p class="hint">Le scanner analyse la watchlist Г  intervalle rГ©gulier et te prГ©vient (notification et Telegram) quand un setup atteint le R/R minimum. Il n'envoie <strong>aucun ordre</strong>. Il ne fonctionne que si l'onglet reste ouvert et l'appareil Г©veillГ©.</p>
+    <p class="hint">Le scanner analyse la watchlist Р“В  intervalle rР“В©gulier et te prР“В©vient (notification et Telegram) quand un setup atteint le R/R minimum. Il n'envoie <strong>aucun ordre</strong>. Il ne fonctionne que si l'onglet reste ouvert et l'appareil Р“В©veillР“В©.</p>
   </div>
   <div class="card"><h2>Derniers signaux</h2><div id="sc-log"><div class="empty">Aucun signal</div></div></div>
 </section>
 
-<!-- в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ MT5 (METAAPI) в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ -->
+<!-- РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ MT5 (METAAPI) РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ -->
 <section class="panel" id="p-mt5"><div id="mtl-root"></div></section>
 
-<div class="disc">вљ пёЏ Outil d'analyse Г©ducatif. Pas un conseil financier.</div>
+<div class="disc">РІС™В РїС‘РЏ Outil d'analyse Р“В©ducatif. Pas un conseil financier.</div>
 <div class="status" id="status"></div>
 <div class="toast" id="toast"></div>
 
 <script>
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ CONFIG в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ CONFIG РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const LS={td:'smc_td_key',tg:'smc_telegram',trades:'smc_trades',dark:'smc_dark',src:'smc_src',hist:'smc_history'};
 const TD_API='https://api.twelvedata.com';
 const DERIV_WS='wss://api.derivws.com/trading/v1/options/ws/public';
 const SYMBOLS={
- 'Forex вЂ” Majeures':['EUR/USD','GBP/USD','USD/JPY','USD/CHF','AUD/USD','USD/CAD','NZD/USD'],
- 'Forex вЂ” CroisГ©es':['EUR/GBP','EUR/JPY','GBP/JPY','EUR/CHF','EUR/AUD','GBP/CHF'],
- 'MГ©taux':['XAU/USD','XAG/USD','XPT/USD','XPD/USD'],
+ 'Forex РІР‚вЂќ Majeures':['EUR/USD','GBP/USD','USD/JPY','USD/CHF','AUD/USD','USD/CAD','NZD/USD'],
+ 'Forex РІР‚вЂќ CroisР“В©es':['EUR/GBP','EUR/JPY','GBP/JPY','EUR/CHF','EUR/AUD','GBP/CHF'],
+ 'MР“В©taux':['XAU/USD','XAG/USD','XPT/USD','XPD/USD'],
  'Indices US':['SPX','NDX','DJI'],
  'Indices Europe':['DAX','CAC','FTSE','STOXX50E','AEX','GDAXI','HSI','N225','AS51','SSMI'],
  'Crypto':['BTC/USD','ETH/USD','LTC/USD','XRP/USD','SOL/USD'],
- 'SynthГ©tiques':['Volatility 10 Index','Volatility 25 Index','Volatility 50 Index','Volatility 75 Index','Volatility 100 Index','Volatility 10 (1s) Index','Volatility 25 (1s) Index','Volatility 50 (1s) Index','Volatility 75 (1s) Index','Volatility 100 (1s) Index','Volatility 150 (1s) Index','Volatility 250 (1s) Index','Boom 300 Index','Boom 500 Index','Boom 600 Index','Boom 900 Index','Boom 1000 Index','Crash 300 Index','Crash 500 Index','Crash 600 Index','Crash 900 Index','Crash 1000 Index','Step Index','Step 200 Index','Step 300 Index','Step 400 Index','Step 500 Index','Jump 10 Index','Jump 25 Index','Jump 50 Index','Jump 75 Index','Jump 100 Index','DEX 600 DOWN Index','DEX 600 UP Index','DEX 900 DOWN Index','DEX 900 UP Index','DEX 1500 DOWN Index','DEX 1500 UP Index','Drift Switch Index 10','Drift Switch Index 20','Drift Switch Index 30','Range Break 100 Index','Range Break 200 Index','Crash Boom Flip 150 Index','Crash Boom Flip 300 Index','Crash Boom Flip 500 Index','Crash Boom Flip 1000 Index']
+ 'SynthР“В©tiques':['Volatility 10 Index','Volatility 25 Index','Volatility 50 Index','Volatility 75 Index','Volatility 100 Index','Volatility 10 (1s) Index','Volatility 25 (1s) Index','Volatility 50 (1s) Index','Volatility 75 (1s) Index','Volatility 100 (1s) Index','Volatility 150 (1s) Index','Volatility 250 (1s) Index','Boom 300 Index','Boom 500 Index','Boom 600 Index','Boom 900 Index','Boom 1000 Index','Crash 300 Index','Crash 500 Index','Crash 600 Index','Crash 900 Index','Crash 1000 Index','Step Index','Step 200 Index','Step 300 Index','Step 400 Index','Step 500 Index','Jump 10 Index','Jump 25 Index','Jump 50 Index','Jump 75 Index','Jump 100 Index','DEX 600 DOWN Index','DEX 600 UP Index','DEX 900 DOWN Index','DEX 900 UP Index','DEX 1500 DOWN Index','DEX 1500 UP Index','Drift Switch Index 10','Drift Switch Index 20','Drift Switch Index 30','Range Break 100 Index','Range Break 200 Index','Crash Boom Flip 150 Index','Crash Boom Flip 300 Index','Crash Boom Flip 500 Index','Crash Boom Flip 1000 Index']
 };
 const DERIV_MAP={
  'EUR/USD':'frxEURUSD','GBP/USD':'frxGBPUSD','USD/JPY':'frxUSDJPY','USD/CHF':'frxUSDCHF','AUD/USD':'frxAUDUSD','USD/CAD':'frxUSDCAD','NZD/USD':'frxNZDUSD','EUR/GBP':'frxEURGBP','EUR/JPY':'frxEURJPY','GBP/JPY':'frxGBPJPY','EUR/CHF':'frxEURCHF','EUR/AUD':'frxEURAUD','GBP/CHF':'frxGBPCHF','XAU/USD':'frxXAUUSD','XAG/USD':'frxXAGUSD','XPT/USD':'frxXPTUSD','XPD/USD':'frxXPDUSD','BTC/USD':'cryBTCUSD','ETH/USD':'cryETHUSD','LTC/USD':'cryLTCUSD','XRP/USD':'cryXRPUSD','SOL/USD':'crySOLUSD','SPX':'OTC_SPC','NDX':'OTC_NDX','DJI':'OTC_DJI','FTSE':'OTC_FTSE','STOXX50E':'OTC_SX5E','DAX':'OTC_GDAXI','CAC':'OTC_FCHI','AEX':'OTC_AEX','GDAXI':'OTC_GDAXI','HSI':'OTC_HSI','N225':'OTC_N225','AS51':'OTC_AS51','SSMI':'OTC_SSMI',
@@ -374,14 +376,14 @@ const TF_TD={H4:'4h',H1:'1h',M15:'15min',M5:'5min',D1:'1day'};
 const TF_SEC={M5:300,M15:900,H1:3600,H4:14400,D1:86400};
 const MAX_RR=5;
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ UTILS в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ UTILS РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const sum=a=>a.reduce((s,x)=>s+x,0);
 function decimals(p){const a=Math.abs(p||1);return a>=100?2:a>=10?3:a>=1?4:5;}
-function fmt(p){return (p==null||isNaN(p))?'вЂ”':Number(p).toFixed(decimals(p));}
-function fmtMoney(v){return (v>=0?'+':'')+Number(v).toFixed(2)+'в‚¬';}
+function fmt(p){return (p==null||isNaN(p))?'РІР‚вЂќ':Number(p).toFixed(decimals(p));}
+function fmtMoney(v){return (v>=0?'+':'')+Number(v).toFixed(2)+'РІвЂљВ¬';}
 function store(k,v){try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v));}catch(e){}}
 function load(k,d){try{const v=localStorage.getItem(k);return v==null?d:(typeof d==='string'?v:JSON.parse(v));}catch(e){return d;}}
 let toastT;
@@ -394,7 +396,7 @@ function pipSize(sym){
  return .0001;
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ SERVICE WORKER в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ SERVICE WORKER РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 async function registerSW(){
  if(!('serviceWorker'in navigator))return;
  const code=`self.addEventListener('install',()=>self.skipWaiting());
@@ -408,31 +410,31 @@ async function notify(title,body){
  try{const reg=await navigator.serviceWorker.ready;await reg.showNotification(title,{body,vibrate:[200,100,200],tag:'smc-'+Date.now()});return true;}catch(e){return false;}
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ TELEGRAM в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ TELEGRAM РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const tgCfg=()=>load(LS.tg,{});
 async function tgSend(text){
  const c=tgCfg();if(!c.token||!c.chatId)return false;
  try{const r=await fetch('https://api.telegram.org/bot'+c.token+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:c.chatId,text,parse_mode:'Markdown'})});return (await r.json()).ok;}catch(e){return false;}
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ DERIV WS в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ DERIV WS РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const D={ws:null,open:false,connecting:false,seq:0,pending:new Map(),ticks:new Map(),timer:null};
 function derivConnect(){
  if(D.open)return Promise.resolve(true);
  if(D.connecting)return new Promise(r=>{const i=setInterval(()=>{if(!D.connecting){clearInterval(i);r(D.open);}},200);});
- D.connecting=true;conn('warn','Connexion DerivвЂ¦');
+ D.connecting=true;conn('warn','Connexion DerivРІР‚В¦');
  return new Promise(resolve=>{
   let ws;
   try{ws=new WebSocket(DERIV_WS);}catch(e){D.connecting=false;conn('err','Erreur Deriv');return resolve(false);}
   D.ws=ws;
-  ws.onopen=()=>{D.open=true;D.connecting=false;conn('ok','Deriv В· prГЄt');resolve(true);loadDerivSymbols();};
+  ws.onopen=()=>{D.open=true;D.connecting=false;conn('ok','Deriv Р’В· prР“Р„t');resolve(true);loadDerivSymbols();};
   ws.onmessage=ev=>{
    let m;try{m=JSON.parse(ev.data);}catch(e){return;}
    if(m.req_id&&D.pending.has(m.req_id)){const p=D.pending.get(m.req_id);D.pending.delete(m.req_id);m.error?p.rej(new Error(m.error.message)):p.res(m);}
    if(m.msg_type==='tick'&&m.tick&&D.ticks.has(m.tick.symbol))D.ticks.get(m.tick.symbol)(parseFloat(m.tick.quote));
   };
   ws.onerror=()=>{D.connecting=false;conn('err','Erreur Deriv');resolve(false);};
-  ws.onclose=()=>{D.open=false;D.connecting=false;conn('err','Deriv dГ©connectГ©');clearTimeout(D.timer);D.timer=setTimeout(()=>derivConnect(),5000);};
+  ws.onclose=()=>{D.open=false;D.connecting=false;conn('err','Deriv dР“В©connectР“В©');clearTimeout(D.timer);D.timer=setTimeout(()=>derivConnect(),5000);};
  });
 }
 async function derivReq(payload,timeout=25000){
@@ -454,7 +456,7 @@ async function derivCandles(symbol,tf,count){
   for(const c of r.candles)seen.set(c.epoch,{time:c.epoch,open:+c.open,high:+c.high,low:+c.low,close:+c.close});
   if(seen.size===before)break;
   end=String(Math.min(...r.candles.map(c=>c.epoch))-gran);
-  status('Chargement '+symbol+' '+tf+' : '+seen.size+' bougiesвЂ¦');
+  status('Chargement '+symbol+' '+tf+' : '+seen.size+' bougiesРІР‚В¦');
   await sleep(300);
  }
  if(seen.size<2)throw new Error('Pas de bougies pour '+symbol);
@@ -474,22 +476,22 @@ async function loadDerivSymbols(){
    if(name&&code){DERIV_MAP[name]=code;available[code]=name;n++;}
   }
   window.DERIV_AVAILABLE=available;
-  // contrГґle de cohГ©rence : les symboles du site pointent-ils vers un code rГ©ellement proposГ© ?
+  // contrР“Т‘le de cohР“В©rence : les symboles du site pointent-ils vers un code rР“В©ellement proposР“В© ?
   const bad=[];
   for(const cat of Object.keys(SYMBOLS)){
    for(const sym of SYMBOLS[cat]){
     const code=DERIV_MAP[sym];
-    if(!code||!available[code])bad.push(sym+(code?' ('+code+')':' (non mappГ©)'));
+    if(!code||!available[code])bad.push(sym+(code?' ('+code+')':' (non mappР“В©)'));
    }
   }
   window.DERIV_BROKEN=bad;
   if(bad.length)console.warn('[Deriv] symboles NON disponibles :',bad.join(', '));
-  else console.log('[Deriv] tous les symboles du site sont valides ('+n+' codes chargГ©s)');
+  else console.log('[Deriv] tous les symboles du site sont valides ('+n+' codes chargР“В©s)');
  }catch(e){console.warn('active_symbols : '+e.message);}
 }
 async function diagDerivSymbols(){
  const out=$('diag-out');
- out.value='Interrogation de DerivвЂ¦';
+ out.value='Interrogation de DerivРІР‚В¦';
  try{
   if(!await derivConnect())throw new Error('connexion Deriv impossible');
   const r=await derivReq({active_symbols:'brief'});
@@ -498,43 +500,43 @@ async function diagDerivSymbols(){
   out.value=list.length+' symboles :\n'+list.join('\n');
  }catch(e){out.value='Erreur : '+e.message;}
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ API DERIV : configuration et test (lecture seule) в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ API DERIV : configuration et test (lecture seule) РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function dkCfg(){return load('smc_deriv_api',{app:'',token:''});}
 function dkTest(){
  const c=dkCfg(), st=$('dk-status');
  if(!c.token)return toast('Renseigne et enregistre le token','warn');
- st.textContent='Test en coursвЂ¦';
+ st.textContent='Test en coursРІР‚В¦';
  let ws;
  try{ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id='+encodeURIComponent(c.app||'1089'));}
  catch(e){st.textContent='URL de connexion invalide';return;}
- const timer=setTimeout(()=>{st.textContent='DГ©lai dГ©passГ© : pas de rГ©ponse de Deriv';try{ws.close();}catch(e){}},10000);
+ const timer=setTimeout(()=>{st.textContent='DР“В©lai dР“В©passР“В© : pas de rР“В©ponse de Deriv';try{ws.close();}catch(e){}},10000);
  ws.onopen=()=>ws.send(JSON.stringify({authorize:c.token}));
- ws.onerror=()=>{clearTimeout(timer);st.textContent='Connexion impossible (rГ©seau ou point d\'accГЁs)';};
+ ws.onerror=()=>{clearTimeout(timer);st.textContent='Connexion impossible (rР“В©seau ou point d\'accР“РЃs)';};
  ws.onmessage=ev=>{
   clearTimeout(timer);
-  let r;try{r=JSON.parse(ev.data);}catch(e){st.textContent='RГ©ponse illisible';return;}
+  let r;try{r=JSON.parse(ev.data);}catch(e){st.textContent='RР“В©ponse illisible';return;}
   try{ws.close();}catch(e){}
   if(r.error){st.textContent='Erreur Deriv : '+r.error.message;return;}
   const a=r.authorize||{};
-  st.innerHTML='ConnectГ© : '+esc(a.loginid)+' В· '+(a.is_virtual?'<b class="up">DГ‰MO</b>':'<b class="down">RГ‰EL</b>')+
-   ' В· solde '+esc(String(a.balance))+' '+esc(a.currency||'');
-  if(!a.is_virtual)toast('Attention : ce token est liГ© Г  un compte RГ‰EL','warn',6000);
+  st.innerHTML='ConnectР“В© : '+esc(a.loginid)+' Р’В· '+(a.is_virtual?'<b class="up">DР“вЂ°MO</b>':'<b class="down">RР“вЂ°EL</b>')+
+   ' Р’В· solde '+esc(String(a.balance))+' '+esc(a.currency||'');
+  if(!a.is_virtual)toast('Attention : ce token est liР“В© Р“В  un compte RР“вЂ°EL','warn',6000);
  };
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ TWELVE DATA в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ TWELVE DATA РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const tdKey=()=>(load(LS.td,'')||'').trim();
 async function tdConnect(){
- const k=tdKey();if(!k){conn('err','ClГ© manquante');return false;}
+ const k=tdKey();if(!k){conn('err','ClР“В© manquante');return false;}
  try{const d=await (await fetch(TD_API+'/api_usage?apikey='+encodeURIComponent(k))).json();
-  if(d.status==='error'){conn('err','ClГ© invalide');return false;}
-  conn('ok','Twelve Data В· '+(d.current_usage||0)+'/'+(d.plan_limit||800));return true;
- }catch(e){conn('err','Erreur rГ©seau');return false;}
+  if(d.status==='error'){conn('err','ClР“В© invalide');return false;}
+  conn('ok','Twelve Data Р’В· '+(d.current_usage||0)+'/'+(d.plan_limit||800));return true;
+ }catch(e){conn('err','Erreur rР“В©seau');return false;}
 }
 async function tdCandles(symbol,tf,count){
- const k=tdKey();if(!k)throw new Error('ClГ© Twelve Data manquante');
+ const k=tdKey();if(!k)throw new Error('ClР“В© Twelve Data manquante');
  const d=await (await fetch(TD_API+'/time_series?symbol='+encodeURIComponent(symbol)+'&interval='+TF_TD[tf]+'&outputsize='+count+'&apikey='+encodeURIComponent(k))).json();
  if(d.code===429)throw new Error('Limite API atteinte');
- if(d.status==='error'||!d.values)throw new Error(d.message||'Pas de donnГ©es');
+ if(d.status==='error'||!d.values)throw new Error(d.message||'Pas de donnР“В©es');
  return d.values.reverse().map(v=>({time:Math.floor(new Date(v.datetime).getTime()/1000),open:+v.open,high:+v.high,low:+v.low,close:+v.close}));
 }
 async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD_API+'/price?symbol='+encodeURIComponent(symbol)+'&apikey='+encodeURIComponent(k))).json();return d.price?+d.price:null;}catch(e){return null;}}
@@ -543,7 +545,7 @@ const useDeriv=()=>load(LS.src,'deriv')==='deriv';
 const getCandles=(s,tf,n)=>useDeriv()?derivCandles(s,tf,n):tdCandles(s,tf,n);
 const getPrice=s=>useDeriv()?derivPrice(s):tdPrice(s);
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ MOTEUR SMC в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ MOTEUR SMC РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function swings(c,lb=3){
  const out=[];
  for(let i=lb;i<c.length-lb;i++){
@@ -641,38 +643,39 @@ function levels(res,syn,price){
   if(ob){en=ob.bottom;sl=ob.top+(ob.top-ob.bottom)*.2;}else{en=price*1.002;sl=price*1.01;}
   tp=entry.st.lastLow?Math.min(entry.st.lastLow.price,en-(sl-en)*2):en-(sl-en)*2;
  }else{en=price;sl=price*.99;tp=price*1.01;}
- const rr=Math.abs(en-sl)>0?'1:'+(Math.abs(tp-en)/Math.abs(en-sl)).toFixed(2):'вЂ”';
+ const rr=Math.abs(en-sl)>0?'1:'+(Math.abs(tp-en)/Math.abs(en-sl)).toFixed(2):'РІР‚вЂќ';
  return{en,sl,tp,rr,rrNum:Math.abs(en-sl)>0?Math.abs(tp-en)/Math.abs(en-sl):0};
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ ANALYSE в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ ANALYSE РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 let lastAnalysis=null;
 async function runAnalysis(){
  if($('an-scope').value!=='one')return runBatchAnalysis(batchList());
- const btn=$('analyze');btn.disabled=true;btn.textContent='Analyse en coursвЂ¦';status('Chargement des donnГ©esвЂ¦');
+ const btn=$('analyze');btn.disabled=true;btn.textContent='Analyse en coursРІР‚В¦';status('Chargement des donnР“В©esРІР‚В¦');
  try{
   if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
-  else if(!await tdConnect())throw new Error('ClГ© Twelve Data invalide');
+  else if(!await tdConnect())throw new Error('ClР“В© Twelve Data invalide');
   const sym=$('symbol').value,mode=$('mtf').value;
   const tfs=mode==='h4h1m5'?['H4','H1','M5']:mode==='h4h1'?['H4','H1']:mode==='h1m15'?['H1','M15']:['H1','M15','M5'];
   const res={};let lastC=null;
   for(const tf of tfs){
-   status('Chargement '+sym+' '+tf+'вЂ¦');
+   status('Chargement '+sym+' '+tf+'РІР‚В¦');
    const c=(await getCandles(sym,tf,200)).slice(0,-1);const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;
    await sleep(400);
   }
-  const syn=synthesize(res,mode);if(!syn)throw new Error('DonnГ©es insuffisantes');
+  const syn=synthesize(res,mode);if(!syn)throw new Error('DonnР“В©es insuffisantes');
   const price=lastC[lastC.length-1].close;
   const lv=levels(res,syn,price);
   const minRR=+$('an-rr').value||2;
-  const why=syn.signal==='ATTENDRE'?null:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR);
+  const _dec=window.SMC_DECIDE?window.SMC_DECIDE.decide(res,syn,price,window.SMC_DECIDE.settings({mtf:mode,minRR:minRR,minConf:(+$('an-conf').value||0)})):null;
+  const why=_dec?( _dec.ok?null:_dec.reason ): (syn.signal==='ATTENDRE'?null:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR));
   const ok=!why;
-  if(!ok)toast(why+' : signal annulГ©','warn',4500);
+  if(!ok)toast(why+' : signal annulР“В©','warn',4500);
   const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
   renderReport(res,fin,lv,price,sym);
   lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
   if(fin.signal!=='ATTENDRE')sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr},'analyse');
-  toast('Analyse complГЁte вњ“');
+  toast('Analyse complР“РЃte РІСљвЂњ');
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
  finally{status(null);btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
 }
@@ -686,34 +689,34 @@ function renderReport(res,syn,lv,price,sym){
  $('sig-conf').textContent='Confiance : '+syn.conf+'%';
  $('sig-bar').style.width=syn.conf+'%';
  $('tfs').innerHTML=tfs.map(tf=>{const r=res[tf];const cls=r.dir==='bullish'?'bull':r.dir==='bearish'?'bear':'';
-  const lbl=r.dir==='bullish'?'рџ“€ Bull':r.dir==='bearish'?'рџ“‰ Bear':'в†”пёЏ Range';
-  const ev=r.st.events.at(-1);return `<div class="tf ${cls}"><b>${tf}</b>${lbl}<br><span>${r.strength}% В· ${ev?esc(ev.type)+(ev.dir==='bull'?' в†‘':' в†“'):'вЂ”'}</span></div>`;}).join('');
+  const lbl=r.dir==='bullish'?'СЂСџвЂњв‚¬ Bull':r.dir==='bearish'?'СЂСџвЂњвЂ° Bear':'РІвЂ вЂќРїС‘РЏ Range';
+  const ev=r.st.events.at(-1);return `<div class="tf ${cls}"><b>${tf}</b>${lbl}<br><span>${r.strength}% Р’В· ${ev?esc(ev.type)+(ev.dir==='bull'?' РІвЂ вЂ':' РІвЂ вЂњ'):'РІР‚вЂќ'}</span></div>`;}).join('');
  $('l-en').textContent=fmt(lv.en);$('l-sl').textContent=fmt(lv.sl);$('l-tp').textContent=fmt(lv.tp);$('l-rr').textContent=lv.rr;
  const ev=e.st.events.at(-1);
- $('structure').innerHTML=`<div class="row"><span>Timeframe d'entrГ©e</span><b>${entryTF}</b></div>
- <div class="row"><span>Dernier Г©vГ©nement</span>${ev?`<span class="tag ${ev.dir}">${ev.type} ${ev.dir==='bull'?'haussier':'baissier'} @ ${fmt(ev.price)}</span>`:'<b>Aucun</b>'}</div>
- <div class="row"><span>Dernier high</span><b class="mono">${e.st.lastHigh?fmt(e.st.lastHigh.price):'вЂ”'}</b></div>
- <div class="row"><span>Dernier low</span><b class="mono">${e.st.lastLow?fmt(e.st.lastLow.price):'вЂ”'}</b></div>`;
- $('obs').innerHTML=e.obs.length?e.obs.map(o=>`<div class="row"><span class="tag ${o.type}">${o.type==='bull'?'OB Bullish':'OB Bearish'}</span><span class="mono">${fmt(o.bottom)} в†’ ${fmt(o.top)}</span></div>`).join(''):'<div class="empty">Aucun Order Block</div>';
- $('fvgs').innerHTML=e.fvgs.length?e.fvgs.map(f=>`<div class="row"><span class="tag ${f.type}">FVG ${f.type==='bull'?'Bullish':'Bearish'}</span><span class="mono">${fmt(f.bottom)} в†’ ${fmt(f.top)}</span></div>`).join(''):'<div class="empty">Aucun FVG actif</div>';
+ $('structure').innerHTML=`<div class="row"><span>Timeframe d'entrР“В©e</span><b>${entryTF}</b></div>
+ <div class="row"><span>Dernier Р“В©vР“В©nement</span>${ev?`<span class="tag ${ev.dir}">${ev.type} ${ev.dir==='bull'?'haussier':'baissier'} @ ${fmt(ev.price)}</span>`:'<b>Aucun</b>'}</div>
+ <div class="row"><span>Dernier high</span><b class="mono">${e.st.lastHigh?fmt(e.st.lastHigh.price):'РІР‚вЂќ'}</b></div>
+ <div class="row"><span>Dernier low</span><b class="mono">${e.st.lastLow?fmt(e.st.lastLow.price):'РІР‚вЂќ'}</b></div>`;
+ $('obs').innerHTML=e.obs.length?e.obs.map(o=>`<div class="row"><span class="tag ${o.type}">${o.type==='bull'?'OB Bullish':'OB Bearish'}</span><span class="mono">${fmt(o.bottom)} РІвЂ вЂ™ ${fmt(o.top)}</span></div>`).join(''):'<div class="empty">Aucun Order Block</div>';
+ $('fvgs').innerHTML=e.fvgs.length?e.fvgs.map(f=>`<div class="row"><span class="tag ${f.type}">FVG ${f.type==='bull'?'Bullish':'Bearish'}</span><span class="mono">${fmt(f.bottom)} РІвЂ вЂ™ ${fmt(f.top)}</span></div>`).join(''):'<div class="empty">Aucun FVG actif</div>';
  const pd=e.pd;
- $('pd').innerHTML=`<div class="row"><span>Range</span><b class="mono">${fmt(pd.low)} в†’ ${fmt(pd.high)}</b></div>
- <div class="row"><span>Г‰quilibre</span><b class="mono">${fmt(pd.eq)}</b></div>
+ $('pd').innerHTML=`<div class="row"><span>Range</span><b class="mono">${fmt(pd.low)} РІвЂ вЂ™ ${fmt(pd.high)}</b></div>
+ <div class="row"><span>Р“вЂ°quilibre</span><b class="mono">${fmt(pd.eq)}</b></div>
  <div class="row"><span>Zone</span><span class="tag ${pd.zone==='discount'?'bull':'bear'}">${pd.zone==='discount'?'Discount':'Premium'} (${pd.pos}%)</span></div>`;
  const sc=[];
  if(syn.signal==='ACHAT'){
-  sc.push({c:'bull',t:'рџџў ScГ©nario principal вЂ” Achat',p:syn.conf+'%',x:`Attendre retour sur OB ${fmt(lv.en)}. SL ${fmt(lv.sl)} В· TP ${fmt(lv.tp)}.`});
-  sc.push({c:'bear',t:'рџ”ґ Invalidation',p:(100-syn.conf)+'%',x:`ClГґture sous ${fmt(lv.sl)} : biais haussier invalidГ©.`});
+  sc.push({c:'bull',t:'СЂСџСџСћ ScР“В©nario principal РІР‚вЂќ Achat',p:syn.conf+'%',x:`Attendre retour sur OB ${fmt(lv.en)}. SL ${fmt(lv.sl)} Р’В· TP ${fmt(lv.tp)}.`});
+  sc.push({c:'bear',t:'СЂСџвЂќТ‘ Invalidation',p:(100-syn.conf)+'%',x:`ClР“Т‘ture sous ${fmt(lv.sl)} : biais haussier invalidР“В©.`});
  }else if(syn.signal==='VENTE'){
-  sc.push({c:'bear',t:'рџ”ґ ScГ©nario principal вЂ” Vente',p:syn.conf+'%',x:`Attendre retour sur OB bearish ${fmt(lv.en)}. SL ${fmt(lv.sl)} В· TP ${fmt(lv.tp)}.`});
-  sc.push({c:'bull',t:'рџџў Invalidation',p:(100-syn.conf)+'%',x:`ClГґture au-dessus de ${fmt(lv.sl)} : biais baissier invalidГ©.`});
- }else sc.push({c:'',t:'вљЄ Attente',p:'indГ©terminГ©e',x:'Structure peu claire. Attendre un BOS ou un sweep de liquiditГ©.'});
- $('scen').innerHTML=sc.map(s=>`<div class="scen ${s.c}"><b>${esc(s.t)}</b> <span class="hint">В· ${esc(s.p)}</span><div>${esc(s.x)}</div></div>`).join('');
+  sc.push({c:'bear',t:'СЂСџвЂќТ‘ ScР“В©nario principal РІР‚вЂќ Vente',p:syn.conf+'%',x:`Attendre retour sur OB bearish ${fmt(lv.en)}. SL ${fmt(lv.sl)} Р’В· TP ${fmt(lv.tp)}.`});
+  sc.push({c:'bull',t:'СЂСџСџСћ Invalidation',p:(100-syn.conf)+'%',x:`ClР“Т‘ture au-dessus de ${fmt(lv.sl)} : biais baissier invalidР“В©.`});
+ }else sc.push({c:'',t:'РІС™Р„ Attente',p:'indР“В©terminР“В©e',x:'Structure peu claire. Attendre un BOS ou un sweep de liquiditР“В©.'});
+ $('scen').innerHTML=sc.map(s=>`<div class="scen ${s.c}"><b>${esc(s.t)}</b> <span class="hint">Р’В· ${esc(s.p)}</span><div>${esc(s.x)}</div></div>`).join('');
  $('report').scrollIntoView({behavior:'smooth',block:'start'});
  $('price').textContent=fmt(price);
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ BACKTEST в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ BACKTEST РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function finalize(en,ex){
  const dir=en.direction==='buy'?1:-1;let pnl;
  if(ex.type==='tp')pnl=en.risk*en.rr;
@@ -773,24 +776,24 @@ function statsOf(trades,bal0,final,eqArr){
   best:W.length?Math.max(...W.map(t=>t.pnl)):0,worst:L.length?Math.min(...L.map(t=>t.pnl)):0,mcw,mcl};
 }
 async function runBacktest(){
- const btn=$('bt-run');btn.disabled=true;btn.textContent='вЏі En coursвЂ¦';
+ const btn=$('bt-run');btn.disabled=true;btn.textContent='РІРЏС– En coursРІР‚В¦';
  try{
   if(!await derivConnect())throw new Error('Connexion Deriv impossible');
   const mode=$('bt-mode').value;
   const list=mode==='single'?[$('bt-symbol').value]:mode==='family'?(SYMBOLS[$('bt-family').value]||[]):[...document.querySelectorAll('.bt-cb:checked')].map(c=>c.value);
-  if(!list.length)throw new Error('Aucun instrument sГ©lectionnГ©');
+  if(!list.length)throw new Error('Aucun instrument sР“В©lectionnР“В©');
   const tf=$('bt-tf').value,n=Math.min(5000,+$('bt-n').value||2000),minC=+$('bt-minconf').value||55,bal=+$('bt-bal').value||1000,rk=+$('bt-risk').value||1,minRR=+$('bt-rr').value||2;
   const results=[],errors=[];
   for(let i=0;i<list.length;i++){
-   status('Backtest '+(i+1)+'/'+list.length+' В· '+list[i]);btn.textContent='вЏі '+(i+1)+'/'+list.length;
+   status('Backtest '+(i+1)+'/'+list.length+' Р’В· '+list[i]);btn.textContent='РІРЏС– '+(i+1)+'/'+list.length;
    try{results.push(await backtestOne(list[i],tf,n,minC,bal,rk,minRR));}catch(e){errors.push({symbol:list[i],error:e.message});}
    if(i<list.length-1)await sleep(400);
   }
-  if(!results.length)throw new Error('Aucun backtest rГ©ussi');
+  if(!results.length)throw new Error('Aucun backtest rР“В©ussi');
   renderBacktest(results,{mode,tf,n,minC,rk,minRR,bal,errors,expected:list.length});
-  toast('Backtest terminГ© вњ“ ('+results.length+' instrument'+(results.length>1?'s':'')+')');
+  toast('Backtest terminР“В© РІСљвЂњ ('+results.length+' instrument'+(results.length>1?'s':'')+')');
  }catch(e){toast('Erreur : '+e.message,'err',5000);}
- finally{status(null);btn.disabled=false;btn.textContent='в–¶пёЏ Lancer le backtest';}
+ finally{status(null);btn.disabled=false;btn.textContent='РІвЂ“В¶РїС‘РЏ Lancer le backtest';}
 }
 function renderBacktest(results,o){
  const box=$('bt-results');box.hidden=false;
@@ -800,58 +803,58 @@ function renderBacktest(results,o){
  let cum=0;const combined=[0];all.forEach(t=>{cum+=t.pnl;combined.push(cum);});
  const cst=statsOf(all,totalBal0,totalBal0+cum,combined.map(v=>totalBal0+v));
  const cls=v=>v>=0?'up':'down';
- const fv=v=>isFinite(v)?v.toFixed(2):'в€ћ';
+ const fv=v=>isFinite(v)?v.toFixed(2):'РІв‚¬С›';
  const single=results.length===1;
- const title=o.mode==='single'?results[0].symbol:(o.mode==='family'?'Famille В· '+$('bt-family').value:'Groupe');
- let h=`<div class="card"><h2>${esc(title)} В· ${o.tf} В· ${o.n} bougies В· conf. min ${o.minC}% В· risque ${o.rk}% В· R/R в‰Ґ 1:${o.minRR}${o.errors.length?' В· '+o.errors.length+' erreur(s)':''}</h2>`;
+ const title=o.mode==='single'?results[0].symbol:(o.mode==='family'?'Famille Р’В· '+$('bt-family').value:'Groupe');
+ let h=`<div class="card"><h2>${esc(title)} Р’В· ${o.tf} Р’В· ${o.n} bougies Р’В· conf. min ${o.minC}% Р’В· risque ${o.rk}% Р’В· R/R РІвЂ°Тђ 1:${o.minRR}${o.errors.length?' Р’В· '+o.errors.length+' erreur(s)':''}</h2>`;
  h+=`<div class="stats">
   ${stat('Profit net',fmtMoney(cst.net),cls(cst.net))}
   ${stat('Trades',cst.n)}
   ${stat('Winrate TP/SL',cst.winrate.toFixed(1)+'%',cst.winrate>=50?'up':'down')}
-  ${stat('ExpirГ©s (non rГ©solus)',cst.expired+' В· '+fmtMoney(cst.expPnl),cls(cst.expPnl))}
+  ${stat('ExpirР“В©s (non rР“В©solus)',cst.expired+' Р’В· '+fmtMoney(cst.expPnl),cls(cst.expPnl))}
   ${stat('R/R moyen','1:'+cst.avgRR.toFixed(2))}
   ${stat('Profit factor',fv(cst.pf),cst.pf>=1?'up':'down')}
-  ${stat('EspГ©rance',fmtMoney(cst.expectancy),cls(cst.expectancy))}
-  ${stat('Drawdown max',"-"+cst.dd.toFixed(2)+'в‚¬ ('+cst.ddp.toFixed(1)+'%)','down')}
+  ${stat('EspР“В©rance',fmtMoney(cst.expectancy),cls(cst.expectancy))}
+  ${stat('Drawdown max',"-"+cst.dd.toFixed(2)+'РІвЂљВ¬ ('+cst.ddp.toFixed(1)+'%)','down')}
   ${stat('Sharpe',fv(cst.sharpe),cst.sharpe>=1?'up':'down')}
   ${stat('Recovery',fv(cst.recovery),cst.recovery>=1?'up':'down')}
-  ${stat('Solde final',(totalBal0+cum).toFixed(2)+'в‚¬',cls(cum))}
-  ${stat('Longs',cst.longs+' В· '+cst.longWR.toFixed(0)+'%')}
-  ${stat('Shorts',cst.shorts+' В· '+cst.shortWR.toFixed(0)+'%')}
+  ${stat('Solde final',(totalBal0+cum).toFixed(2)+'РІвЂљВ¬',cls(cum))}
+  ${stat('Longs',cst.longs+' Р’В· '+cst.longWR.toFixed(0)+'%')}
+  ${stat('Shorts',cst.shorts+' Р’В· '+cst.shortWR.toFixed(0)+'%')}
   ${stat('Max pertes suite',cst.mcl)}
  </div></div>`;
- h+=`<div class="card"><h2>${single?'Courbe dвЂ™Г©quitГ©':'Courbe dвЂ™Г©quitГ© combinГ©e (P&L cumulГ©)'}</h2><div class="chart"><canvas id="bt-chart"></canvas></div></div>`;
+ h+=`<div class="card"><h2>${single?'Courbe dРІР‚в„ўР“В©quitР“В©':'Courbe dРІР‚в„ўР“В©quitР“В© combinР“В©e (P&L cumulР“В©)'}</h2><div class="chart"><canvas id="bt-chart"></canvas></div></div>`;
  if(!single){
-  h+=`<div class="card"><h2>DГ©tail par instrument</h2><div class="scroll"><table class="tbl"><tr><th>Instrument</th><th>Trades</th><th>Win %</th><th>PF</th><th>Net</th><th>DD</th><th>Solde</th></tr>`;
-  for(const r of per)h+=`<tr><td>${esc(r.symbol)}</td><td>${r.st.n}</td><td>${r.st.winrate.toFixed(0)}%</td><td>${fv(r.st.pf)}</td><td class="${cls(r.st.net)}">${fmtMoney(r.st.net)}</td><td class="down">-${r.st.dd.toFixed(0)}в‚¬</td><td>${r.final.toFixed(0)}в‚¬</td></tr>`;
+  h+=`<div class="card"><h2>DР“В©tail par instrument</h2><div class="scroll"><table class="tbl"><tr><th>Instrument</th><th>Trades</th><th>Win %</th><th>PF</th><th>Net</th><th>DD</th><th>Solde</th></tr>`;
+  for(const r of per)h+=`<tr><td>${esc(r.symbol)}</td><td>${r.st.n}</td><td>${r.st.winrate.toFixed(0)}%</td><td>${fv(r.st.pf)}</td><td class="${cls(r.st.net)}">${fmtMoney(r.st.net)}</td><td class="down">-${r.st.dd.toFixed(0)}РІвЂљВ¬</td><td>${r.final.toFixed(0)}РІвЂљВ¬</td></tr>`;
   h+='</table></div></div>';
  }
  h+=`<div class="card"><h2>Trades (${all.length})</h2>`;
  if(!all.length)h+='<div class="empty">Aucun trade. Baisse la confiance min. ou augmente les bougies.</div>';
  else{
-  h+=`<div class="scroll"><table class="tbl"><tr><th>#</th><th>Instrument</th><th>Sens</th><th>EntrГ©e</th><th>SL</th><th>TP</th><th>Sortie</th><th>Issue</th><th>R:R</th><th>Conf</th><th>P&amp;L</th></tr>`;
-  all.forEach((t,i)=>{h+=`<tr><td>${i+1}</td><td>${esc(t.symbol)}</td><td>${t.direction==='buy'?'рџџў Buy':'рџ”ґ Sell'}</td><td>${fmt(t.entry)}</td><td>${fmt(t.sl)}</td><td>${fmt(t.tp)}</td><td>${fmt(t.exit)}</td><td class="${t.pnl>=0?'up':'down'}">${t.result==='tp'?'TP':t.result==='sl'?'SL':'ExpirГ©'}</td><td>1:${t.rr.toFixed(2)}</td><td>${t.conf}%</td><td class="${t.pnl>=0?'up':'down'}">${fmtMoney(t.pnl)}</td></tr>`;});
+  h+=`<div class="scroll"><table class="tbl"><tr><th>#</th><th>Instrument</th><th>Sens</th><th>EntrР“В©e</th><th>SL</th><th>TP</th><th>Sortie</th><th>Issue</th><th>R:R</th><th>Conf</th><th>P&amp;L</th></tr>`;
+  all.forEach((t,i)=>{h+=`<tr><td>${i+1}</td><td>${esc(t.symbol)}</td><td>${t.direction==='buy'?'СЂСџСџСћ Buy':'СЂСџвЂќТ‘ Sell'}</td><td>${fmt(t.entry)}</td><td>${fmt(t.sl)}</td><td>${fmt(t.tp)}</td><td>${fmt(t.exit)}</td><td class="${t.pnl>=0?'up':'down'}">${t.result==='tp'?'TP':t.result==='sl'?'SL':'ExpirР“В©'}</td><td>1:${t.rr.toFixed(2)}</td><td>${t.conf}%</td><td class="${t.pnl>=0?'up':'down'}">${fmtMoney(t.pnl)}</td></tr>`;});
   h+='</table></div>';
  }
  h+='</div>';
- h+=`<div style="margin-bottom:10px"><button class="btn" id="bt-txt">рџ“„ Rapport .txt</button><button class="btn" id="bt-json">рџ“Ґ DonnГ©es .json</button><button class="btn" id="bt-imp">рџ“Ґ Importer au journal</button><button class="btn" id="bt-clr">рџ—‘пёЏ Effacer</button></div>`;
+ h+=`<div style="margin-bottom:10px"><button class="btn" id="bt-txt">СЂСџвЂњвЂћ Rapport .txt</button><button class="btn" id="bt-json">СЂСџвЂњТђ DonnР“В©es .json</button><button class="btn" id="bt-imp">СЂСџвЂњТђ Importer au journal</button><button class="btn" id="bt-clr">СЂСџвЂ”вЂРїС‘РЏ Effacer</button></div>`;
  box.innerHTML=h;
  setTimeout(()=>drawLine($('bt-chart'),single?results[0].equity:combined,single?results[0].bal0:totalBal0),30);
  $('bt-clr').onclick=()=>{box.hidden=true;box.innerHTML='';};
  $('bt-json').onclick=()=>download(JSON.stringify({mode:o.mode,date:new Date().toISOString(),results:per.map(r=>({symbol:r.symbol,stats:r.st,trades:r.trades})),errors:o.errors},null,2),'backtest-'+Date.now()+'.json','application/json');
  $('bt-txt').onclick=()=>{
-  const L='в”Ђ'.repeat(56);let s='SMC TRADER PRO вЂ” BACKTEST\n'+L+'\n';
-  s+=`Mode ${o.mode} В· TF ${o.tf} В· ${o.n} bougies В· conf ${o.minC}% В· risque ${o.rk}% В· R/R ${o.minRR} Г  ${load('smc_quality',{maxRR:5.1}).maxRR} В· balance ${o.bal}в‚¬\nDate ${new Date().toLocaleString('fr-FR')}\n\n`;
-  s+=`Profit net      ${fmtMoney(cst.net)}\nTrades         ${cst.n}\nWinrate        ${cst.winrate.toFixed(1)}%\nProfit factor  ${fv(cst.pf)}\nDrawdown max   -${cst.dd.toFixed(2)}в‚¬\nSharpe         ${fv(cst.sharpe)}\n\n${L}\n`;
+  const L='РІвЂќР‚'.repeat(56);let s='SMC TRADER PRO РІР‚вЂќ BACKTEST\n'+L+'\n';
+  s+=`Mode ${o.mode} Р’В· TF ${o.tf} Р’В· ${o.n} bougies Р’В· conf ${o.minC}% Р’В· risque ${o.rk}% Р’В· R/R ${o.minRR} Р“В  ${load('smc_quality',{maxRR:5.1}).maxRR} Р’В· balance ${o.bal}РІвЂљВ¬\nDate ${new Date().toLocaleString('fr-FR')}\n\n`;
+  s+=`Profit net      ${fmtMoney(cst.net)}\nTrades         ${cst.n}\nWinrate        ${cst.winrate.toFixed(1)}%\nProfit factor  ${fv(cst.pf)}\nDrawdown max   -${cst.dd.toFixed(2)}РІвЂљВ¬\nSharpe         ${fv(cst.sharpe)}\n\n${L}\n`;
   for(const r of per)s+=`${r.symbol.padEnd(22)} trades ${String(r.st.n).padStart(3)}  win ${r.st.winrate.toFixed(0).padStart(3)}%  net ${fmtMoney(r.st.net)}\n`;
   download(s,'backtest-'+Date.now()+'.txt','text/plain');
  };
  $('bt-imp').onclick=()=>{
-  if(!all.length)return toast('Aucun trade Г  importer','warn');
+  if(!all.length)return toast('Aucun trade Р“В  importer','warn');
   if(!confirm('Importer '+all.length+' trades dans le journal ?'))return;
   const j=load(LS.trades,[]);
   for(const t of all.filter(x=>x.result!=='expired'))j.unshift({id:Date.now()+Math.random(),instrument:t.symbol,direction:t.direction,entry:t.entry,sl:t.sl,tp:t.tp,size:'0.01',status:'closed',closedAt:t.exitTime*1000,exitPrice:t.exit,result:t.result==='tp'?'tp':t.result==='sl'?'sl':'be',pnl:{pips:0,dollars:t.pnl},backtest:true});
-  store(LS.trades,j);renderJournal();renderStats();toast(all.length+' trades importГ©s вњ“');
+  store(LS.trades,j);renderJournal();renderStats();toast(all.length+' trades importР“В©s РІСљвЂњ');
  };
 }
 const stat=(l,v,c='')=>`<div class="stat"><small>${l}</small><b class="${c}">${v}</b></div>`;
@@ -862,7 +865,7 @@ function drawLine(canvas,vals,base){
  const g=canvas.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
  const W=r.width,H=r.height,dark=document.body.classList.contains('dark');
  g.clearRect(0,0,W,H);
- if(vals.length<2){g.fillStyle=dark?'#6b7280':'#9ca3af';g.font='13px sans-serif';g.textAlign='center';g.fillText('Pas assez de donnГ©es',W/2,H/2);return;}
+ if(vals.length<2){g.fillStyle=dark?'#6b7280':'#9ca3af';g.font='13px sans-serif';g.textAlign='center';g.fillText('Pas assez de donnР“В©es',W/2,H/2);return;}
  const m={t:16,r:12,b:22,l:52},pw=W-m.l-m.r,ph=H-m.t-m.b;
  const mn=Math.min(...vals,base),mx=Math.max(...vals,base),rg=Math.max(1e-9,mx-mn);
  const X=i=>m.l+i/(vals.length-1)*pw,Y=v=>m.t+ph-(v-mn)/rg*ph;
@@ -876,7 +879,7 @@ function drawLine(canvas,vals,base){
 }
 function download(content,name,type){const u=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ JOURNAL в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ JOURNAL РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const trades=()=>load(LS.trades,[]);
 const saveTrades=t=>{store(LS.trades,t);cloudTradesSoon();};
 function pnlOf(t,price){
@@ -889,8 +892,8 @@ function closeTrade(id,result,price){
  Object.assign(j[i],{status:'closed',closedAt:Date.now(),exitPrice:price,result,pnl:p});
  saveTrades(j);
  const lbl={tp:'TAKE PROFIT',be:'BREAK EVEN',sl:'STOP LOSS'}[result];
- notify('Position fermГ©e',j[i].instrument+' вЂ” '+lbl+' вЂ” '+fmtMoney(p.dollars));
- tgSend('*Position fermГ©e*\n\n'+j[i].instrument+'\nRГ©sultat : *'+lbl+'*\nPrix : '+fmt(price)+'\nP&L : '+fmtMoney(p.dollars));
+ notify('Position fermР“В©e',j[i].instrument+' РІР‚вЂќ '+lbl+' РІР‚вЂќ '+fmtMoney(p.dollars));
+ tgSend('*Position fermР“В©e*\n\n'+j[i].instrument+'\nRР“В©sultat : *'+lbl+'*\nPrix : '+fmt(price)+'\nP&L : '+fmtMoney(p.dollars));
  renderJournal();renderStats();
 }
 async function syncPrices(){
@@ -902,7 +905,7 @@ async function syncPrices(){
   const d=t.direction==='buy'?1:-1;
   if(d>0?price>=t.tp:price<=t.tp){closeTrade(t.id,'tp',price);continue;}
   if(d>0?price<=t.sl:price>=t.sl){closeTrade(t.id,(t.beStage||0)>=2?'be':'sl',price);continue;}
-  // break-even progressif : 30 % du chemin vers le TP -> stop Г  50 % du risque ; 60 % -> stop Г  l'entrГ©e
+  // break-even progressif : 30 % du chemin vers le TP -> stop Р“В  50 % du risque ; 60 % -> stop Р“В  l'entrР“В©e
   const risk=Math.abs(t.entry-(t.originalSl||t.sl));
   const up=Math.abs(t.tp-t.entry), prog=up>0?((price-t.entry)*d)/up:0;
   const stage=t.beStage||0;
@@ -912,9 +915,9 @@ async function syncPrices(){
   if(target!==null&&risk>0){
    const k=trades(),x=k.findIndex(y=>y.id===t.id);
    if(x>=0){k[x].originalSl=k[x].originalSl||k[x].sl;k[x].sl=target;k[x].beStage=ns;k[x].beMoved=ns>=2;saveTrades(k);}
-   const lbl=ns===2?'BE Г  l\'entrГ©e':'stop Г  -50 % du risque';
-   notify('Stop dГ©placГ©',t.instrument+' вЂ” '+lbl+' в†’ '+fmt(target));
-   tgSend('рџЋЇ *Stop dГ©placГ©*\n'+t.instrument+' В· '+lbl+' в†’ '+fmt(target));
+   const lbl=ns===2?'BE Р“В  l\'entrР“В©e':'stop Р“В  -50 % du risque';
+   notify('Stop dР“В©placР“В©',t.instrument+' РІР‚вЂќ '+lbl+' РІвЂ вЂ™ '+fmt(target));
+   tgSend('СЂСџР‹Р‡ *Stop dР“В©placР“В©*\n'+t.instrument+' Р’В· '+lbl+' РІвЂ вЂ™ '+fmt(target));
   }
  }
  renderJournal();renderStats();
@@ -926,19 +929,19 @@ function renderJournal(){
  $('open-list').innerHTML=open.length?open.map(t=>{
   const cur=t.currentPrice||t.entry,p=pnlOf(t,cur);
   return `<div class="trade"><div class="t1"><span>${esc(t.instrument)}</span><span class="tag ${t.direction==='buy'?'bull':'bear'}">${t.direction==='buy'?'ACHAT':'VENTE'}</span></div>
-  <div class="pr"><div>EntrГ©e<b class="mono">${fmt(t.entry)}</b></div><div>SL${t.beMoved?' (BE)':''}<b class="mono">${fmt(t.sl)}</b></div><div>TP<b class="mono">${fmt(t.tp)}</b></div></div>
+  <div class="pr"><div>EntrР“В©e<b class="mono">${fmt(t.entry)}</b></div><div>SL${t.beMoved?' (BE)':''}<b class="mono">${fmt(t.sl)}</b></div><div>TP<b class="mono">${fmt(t.tp)}</b></div></div>
   <div class="row" style="border:0;padding:6px 0 0"><span>Prix ${fmt(cur)}</span><b class="${p.dollars>=0?'up':'down'}">${p.pips>0?'+':''}${p.pips} pips</b></div>
   ${routeBar(t.entry,t.sl,t.tp,cur,t.direction)}<div class="acts"><button class="btn" onclick="closeManual('${t.id}','tp')">TP</button><button class="btn" onclick="closeManual('${t.id}','be')">BE</button><button class="btn bad" onclick="closeManual('${t.id}','sl')">SL</button></div></div>`;
  }).join(''):'<div class="empty">Aucune position ouverte</div>';
  $('closed-list').innerHTML=closed.length?closed.map(t=>{
-  const p=t.pnl||{dollars:0};const lbl=t.result==='tp'?'вњ… TP':t.result==='be'?'вљ–пёЏ BE':t.result==='cancel'?'в›” AnnulГ©':'вќЊ SL';
+  const p=t.pnl||{dollars:0};const lbl=t.result==='tp'?'РІСљвЂ¦ TP':t.result==='be'?'РІС™вЂ“РїС‘РЏ BE':t.result==='cancel'?'РІвЂєвЂќ AnnulР“В©':'РІСњРЉ SL';
   return `<div class="trade ${t.result}"><div class="t1"><span>${esc(t.instrument)}</span><span>${lbl}</span></div>
-  <div class="pr"><div>EntrГ©e<b class="mono">${fmt(t.entry)}</b></div><div>Sortie<b class="mono">${fmt(t.exitPrice)}</b></div><div>P&amp;L<b class="${p.dollars>=0?'up':'down'}">${fmtMoney(p.dollars)}</b></div></div>
+  <div class="pr"><div>EntrР“В©e<b class="mono">${fmt(t.entry)}</b></div><div>Sortie<b class="mono">${fmt(t.exitPrice)}</b></div><div>P&amp;L<b class="${p.dollars>=0?'up':'down'}">${fmtMoney(p.dollars)}</b></div></div>
   <div class="hint">${new Date(t.closedAt).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div></div>`;
- }).join(''):'<div class="empty">Aucune position fermГ©e</div>';
+ }).join(''):'<div class="empty">Aucune position fermР“В©e</div>';
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ STATS в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ STATS РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function tradeStats(list){
  const c=list.filter(t=>t.status==='closed');
  const w=c.filter(t=>t.result==='tp').length,l=c.filter(t=>t.result==='sl').length,b=c.filter(t=>t.result==='be').length;
@@ -946,7 +949,7 @@ function tradeStats(list){
  return{n:c.length,w,l,b,wr:(w+l)?Math.round(w/(w+l)*100):0,usd,pips};
 }
 function statCards(el,s){
- el.innerHTML=stat('Trades',s.n)+stat('Gagnants',s.w,'up')+stat('Perdants',s.l,'down')+stat('BE',s.b)+stat('Winrate',s.wr+'%',s.wr>=55?'up':s.wr>=45?'':'down')+stat('Total в‚¬',fmtMoney(s.usd),s.usd>=0?'up':'down')+stat('Pips',(s.pips>0?'+':'')+s.pips.toFixed(1),s.pips>=0?'up':'down')+stat('P&L moyen',(s.n?(s.usd/s.n).toFixed(2):'0')+'в‚¬');
+ el.innerHTML=stat('Trades',s.n)+stat('Gagnants',s.w,'up')+stat('Perdants',s.l,'down')+stat('BE',s.b)+stat('Winrate',s.wr+'%',s.wr>=55?'up':s.wr>=45?'':'down')+stat('Total РІвЂљВ¬',fmtMoney(s.usd),s.usd>=0?'up':'down')+stat('Pips',(s.pips>0?'+':'')+s.pips.toFixed(1),s.pips>=0?'up':'down')+stat('P&L moyen',(s.n?(s.usd/s.n).toFixed(2):'0')+'РІвЂљВ¬');
 }
 function renderStats(){
  const all=trades();statCards($('st-all'),tradeStats(all));
@@ -957,32 +960,32 @@ function renderStats(){
  renderDetailed(trades());
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ FORMULAIRE POSITION в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ FORMULAIRE POSITION РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function updateSize(){
  const cap=+$('f-cap').value||100,rk=+$('f-risk').value||1,en=+$('f-en').value,sl=+$('f-sl').value,inst=$('f-inst').value.trim()||'EUR/USD';
- if(!en||!sl||en===sl){$('f-size').textContent='Renseigne entrГ©e et SL pour calculer la taille.';return;}
+ if(!en||!sl||en===sl){$('f-size').textContent='Renseigne entrР“В©e et SL pour calculer la taille.';return;}
  const risk=cap*rk/100,pips=Math.abs(en-sl)/pipSize(inst),size=risk/(Math.abs(en-sl)*contractSize(inst));
- $('f-size').textContent=`Risque ${risk.toFixed(2)}в‚¬ В· ${pips.toFixed(1)} pips В· taille ${size.toFixed(4)} lots`;
+ $('f-size').textContent=`Risque ${risk.toFixed(2)}РІвЂљВ¬ Р’В· ${pips.toFixed(1)} pips Р’В· taille ${size.toFixed(4)} lots`;
 }
 function saveForm(){
  const inst=$('f-inst').value.trim(),dir=$('f-dir').value,en=+$('f-en').value,sl=+$('f-sl').value,tp=+$('f-tp').value;
  const cap=+$('f-cap').value||100,rk=+$('f-risk').value||1;
  if(!inst||!en||!sl||!tp)return toast('Remplis tous les champs','warn');
- if(dir==='buy'&&!(sl<en&&en<tp))return toast('Achat : SL < EntrГ©e < TP','err');
- if(dir==='sell'&&!(tp<en&&en<sl))return toast('Vente : TP < EntrГ©e < SL','err');
+ if(dir==='buy'&&!(sl<en&&en<tp))return toast('Achat : SL < EntrР“В©e < TP','err');
+ if(dir==='sell'&&!(tp<en&&en<sl))return toast('Vente : TP < EntrР“В©e < SL','err');
  const risk=cap*rk/100,size=(risk/(Math.abs(en-sl)*contractSize(inst))).toFixed(4);
  const j=trades();j.unshift({id:Date.now()+Math.random(),instrument:inst,direction:dir,entry:en,sl,tp,size,capital:cap,risk:rk,status:'open',beMoved:false,openedAt:Date.now()});
  saveTrades(j);$('form').hidden=true;['f-inst','f-en','f-sl','f-tp'].forEach(i=>$(i).value='');
- renderJournal();toast('Position enregistrГ©e вњ“');
+ renderJournal();toast('Position enregistrР“В©e РІСљвЂњ');
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ TAILLE, RISQUE ET PERTE JOURNALIГ€RE в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
-// Taille de contrat : nombre d'unitГ©s pour 1 lot (Г  vГ©rifier chez ton broker pour les indices/synthГ©tiques)
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ TAILLE, RISQUE ET PERTE JOURNALIР“в‚¬RE РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
+// Taille de contrat : nombre d'unitР“В©s pour 1 lot (Р“В  vР“В©rifier chez ton broker pour les indices/synthР“В©tiques)
 function contractSize(sym){
  if(/XAU/.test(sym))return 100;
  if(/XAG/.test(sym))return 5000;
  if(/^[A-Z]{6}$/.test(sym))return 100000;   // paires forex
- return 1;                                   // indices, synthГ©tiques, crypto : Г  vГ©rifier
+ return 1;                                   // indices, synthР“В©tiques, crypto : Р“В  vР“В©rifier
 }
 async function calcVolume(sym,en,sl){
  const acc=await MT.call('/account-information');
@@ -990,9 +993,9 @@ async function calcVolume(sym,en,sl){
  const dist=Math.abs(en-sl);
  if(!dist)throw new Error('distance du stop nulle');
  let vol=acc.balance*rk.risk/100/(dist*contractSize(sym));
- vol=Math.floor(vol*100)/100;                // arrondi vers le bas : jamais plus de risque que prГ©vu
+ vol=Math.floor(vol*100)/100;                // arrondi vers le bas : jamais plus de risque que prР“В©vu
  if(vol<0.01)throw new Error('volume < 0,01 : risque insuffisant pour ce stop');
- if(vol>5)vol=5;                             // plafond de sГ©curitГ©
+ if(vol>5)vol=5;                             // plafond de sР“В©curitР“В©
  return {vol,acc};
 }
 function todayPnl(){
@@ -1000,18 +1003,18 @@ function todayPnl(){
  return trades().filter(t=>t.status==='closed'&&(t.closedAt||0)>=d0.getTime())
    .reduce((s,t)=>s+(t.pnl?.dollars||0),0);
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ SIGNAUX VALIDES в†’ JOURNAL (scan et analyse) в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ SIGNAUX VALIDES РІвЂ вЂ™ JOURNAL (scan et analyse) РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 async function sigToJournal(s,source){
  const sent=load('smc_jsent',{}),now=Date.now();
  const key=s.sym+'|'+s.signal;
- if(sent[key]&&now-sent[key]<DUP_MS)return;           // mГЄme setup rГ©cent : rien d'ajoutГ©
+ if(sent[key]&&now-sent[key]<DUP_MS)return;           // mР“Р„me setup rР“В©cent : rien d'ajoutР“В©
  sent[key]=now;store('smc_jsent',sent);
  cloudSignal(s,source).catch(()=>{});
- if($('sc-auto').value==='on'){                       // envoi MT5 activГ© : l'ordre entre au journal s'il passe
+ if($('sc-auto').value==='on'){                       // envoi MT5 activР“В© : l'ordre entre au journal s'il passe
   await autoSend({sym:s.sym,signal:s.signal,en:s.en,sl:s.sl,tp:s.tp,conf:s.conf,rr:s.rr});
   return;
  }
- // sans envoi MT5 : position "papier" suivie dans le journal, taille basГ©e sur un capital de rГ©fГ©rence
+ // sans envoi MT5 : position "papier" suivie dans le journal, taille basР“В©e sur un capital de rР“В©fР“В©rence
  const direction=s.signal==='ACHAT'?'buy':'sell';
  const cap=+load('smc_paper_cap',1000), rk=load('smc_risk',{risk:1}).risk;
  const size=Math.max(0.01,Math.floor(cap*rk/100/(Math.abs(s.en-s.sl)*contractSize(s.sym))*100)/100);
@@ -1020,10 +1023,10 @@ async function sigToJournal(s,source){
   size:String(size),capital:cap,risk:rk,status:'open',beMoved:false,openedAt:Date.now(),
   source,conf:s.conf,pnl:{pips:0,dollars:0}});
  saveTrades(j);renderJournal();
- toast('Position ajoutГ©e au journal ('+source+') вњ“');
+ toast('Position ajoutР“В©e au journal ('+source+') РІСљвЂњ');
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ RAPPORTS TELEGRAM : quotidien 19h01, hebdomadaire dimanche 6h01 в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ RAPPORTS TELEGRAM : quotidien 19h01, hebdomadaire dimanche 6h01 РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function inPeriod(list,from,to){return list.filter(t=>t.status==='closed'&&(t.closedAt||0)>=from&&(t.closedAt||0)<to);}
 function calcStats(c){
  const dol=t=>t.pnl?.dollars||0;
@@ -1044,29 +1047,29 @@ function progPct(t){
  return up>0?Math.round(mv/up*100):null;
 }
 function lineTrade(t){
- const res={tp:'вњ… TP',sl:'вќЊ SL',be:'вљ–пёЏ BE',cancel:'в›” annulГ©'}[t.result]||t.result;
- return 'вЂў '+t.instrument+' '+(t.direction==='buy'?'achat':'vente')+' В· '+res+' В· '+fmtMoney(t.pnl?.dollars||0)+
-  ' В· '+fmt(t.entry)+' в†’ '+fmt(t.exitPrice||t.entry)+(t.source?' В· '+t.source:'');
+ const res={tp:'РІСљвЂ¦ TP',sl:'РІСњРЉ SL',be:'РІС™вЂ“РїС‘РЏ BE',cancel:'РІвЂєвЂќ annulР“В©'}[t.result]||t.result;
+ return 'РІР‚Сћ '+t.instrument+' '+(t.direction==='buy'?'achat':'vente')+' Р’В· '+res+' Р’В· '+fmtMoney(t.pnl?.dollars||0)+
+  ' Р’В· '+fmt(t.entry)+' РІвЂ вЂ™ '+fmt(t.exitPrice||t.entry)+(t.source?' Р’В· '+t.source:'');
 }
 function groupTxt(list,keyFn,label){
- const m={};for(const t of list){const k=keyFn(t)||'вЂ”';(m[k]=m[k]||[]).push(t);}
+ const m={};for(const t of list){const k=keyFn(t)||'РІР‚вЂќ';(m[k]=m[k]||[]).push(t);}
  const rows=Object.entries(m).sort((a,b)=>sum(b[1].map(x=>x.pnl?.dollars||0))-sum(a[1].map(x=>x.pnl?.dollars||0)));
  if(!rows.length)return '';
  return '\n\n'+label+'\n'+rows.map(([k,arr])=>{const s=calcStats(arr);
-  return 'вЂў '+k+' : '+s.n+' trade(s), TP '+s.tp+' / SL '+s.sl+', '+fmtMoney(s.usd);}).join('\n');
+  return 'РІР‚Сћ '+k+' : '+s.n+' trade(s), TP '+s.tp+' / SL '+s.sl+', '+fmtMoney(s.usd);}).join('\n');
 }
 function verdict(s,prev){
- if(!s.n)return ['Aucune position clГґturГ©e sur la pГ©riode. VГ©rifie que le scan ou l\'analyse tourne et que des signaux passent les filtres.'];
- const L=[s.usd>=0?'PГ©riode positive : '+fmtMoney(s.usd)+'.':'PГ©riode nГ©gative : '+fmtMoney(s.usd)+'.'];
+ if(!s.n)return ['Aucune position clР“Т‘turР“В©e sur la pР“В©riode. VР“В©rifie que le scan ou l\'analyse tourne et que des signaux passent les filtres.'];
+ const L=[s.usd>=0?'PР“В©riode positive : '+fmtMoney(s.usd)+'.':'PР“В©riode nР“В©gative : '+fmtMoney(s.usd)+'.'];
  if(s.tp+s.sl>=5){
-  L.push(s.wr>=33.3?'Winrate '+s.wr.toFixed(0)+' % : au-dessus du seuil de rentabilitГ© Г  1:2 (33 %).'
-   :'Winrate '+s.wr.toFixed(0)+' % : sous le seuil de rentabilitГ© Г  1:2 (33 %). Seuls des gains plus grands que les pertes rendent la pГ©riode rentable.');
- } else L.push('Moins de 5 trades TP/SL : rГ©sultat peu significatif.');
- if(isFinite(s.pf))L.push('Profit factor '+s.pf.toFixed(2)+(s.pf>=1.3?' (solide)':s.pf>=1?' (juste positif)':' (nГ©gatif)')+'.');
+  L.push(s.wr>=33.3?'Winrate '+s.wr.toFixed(0)+' % : au-dessus du seuil de rentabilitР“В© Р“В  1:2 (33 %).'
+   :'Winrate '+s.wr.toFixed(0)+' % : sous le seuil de rentabilitР“В© Р“В  1:2 (33 %). Seuls des gains plus grands que les pertes rendent la pР“В©riode rentable.');
+ } else L.push('Moins de 5 trades TP/SL : rР“В©sultat peu significatif.');
+ if(isFinite(s.pf))L.push('Profit factor '+s.pf.toFixed(2)+(s.pf>=1.3?' (solide)':s.pf>=1?' (juste positif)':' (nР“В©gatif)')+'.');
  if(prev&&prev.n){const dn=s.usd-prev.usd;
-  L.push('Par rapport Г  la pГ©riode prГ©cГ©dente : '+fmtMoney(dn)+' de P&L ('+(dn>=0?'mieux':'moins bien')+'), '+(s.n-prev.n>=0?'+':'')+(s.n-prev.n)+' trade(s).');}
- if(s.be>0)L.push(s.be+' trade(s) sortis en BE : le break-even protГЁge le capital mais limite les gains.');
- if(s.can>0)L.push(s.can+' ordre(s) limit non exГ©cutГ©(s) : le prix n\'est pas revenu sur l\'Order Block.');
+  L.push('Par rapport Р“В  la pР“В©riode prР“В©cР“В©dente : '+fmtMoney(dn)+' de P&L ('+(dn>=0?'mieux':'moins bien')+'), '+(s.n-prev.n>=0?'+':'')+(s.n-prev.n)+' trade(s).');}
+ if(s.be>0)L.push(s.be+' trade(s) sortis en BE : le break-even protР“РЃge le capital mais limite les gains.');
+ if(s.can>0)L.push(s.can+' ordre(s) limit non exР“В©cutР“В©(s) : le prix n\'est pas revenu sur l\'Order Block.');
  return L;
 }
 function reportText(title,days){
@@ -1076,24 +1079,24 @@ function reportText(title,days){
  const s=calcStats(c), ps=calcStats(pc);
  const open=all.filter(t=>t.status==='open');
  const fd=ms=>new Date(ms).toLocaleDateString('fr-FR');
- let out='рџ“Љ '+title+'\nPГ©riode : '+fd(from)+' в†’ '+fd(now)+'\n';
- out+='\nрџ“Њ RГ‰SUMГ‰\nTrades clГґturГ©s : '+s.n+' В· TP '+s.tp+' В· SL '+s.sl+' В· BE '+s.be+' В· annulГ©s '+s.can+
-  '\nWinrate TP/SL : '+s.wr.toFixed(1)+' %\nP&L : '+fmtMoney(s.usd)+' В· Profit factor : '+(isFinite(s.pf)?s.pf.toFixed(2):'в€ћ')+
-  '\nEspГ©rance par trade : '+fmtMoney(s.exp);
- if(s.best)out+='\nMeilleur : '+fmtMoney(s.best.pnl?.dollars||0)+' ('+s.best.instrument+') В· Pire : '+fmtMoney(s.worst.pnl?.dollars||0)+' ('+s.worst.instrument+')';
+ let out='СЂСџвЂњР‰ '+title+'\nPР“В©riode : '+fd(from)+' РІвЂ вЂ™ '+fd(now)+'\n';
+ out+='\nСЂСџвЂњРЉ RР“вЂ°SUMР“вЂ°\nTrades clР“Т‘turР“В©s : '+s.n+' Р’В· TP '+s.tp+' Р’В· SL '+s.sl+' Р’В· BE '+s.be+' Р’В· annulР“В©s '+s.can+
+  '\nWinrate TP/SL : '+s.wr.toFixed(1)+' %\nP&L : '+fmtMoney(s.usd)+' Р’В· Profit factor : '+(isFinite(s.pf)?s.pf.toFixed(2):'РІв‚¬С›')+
+  '\nEspР“В©rance par trade : '+fmtMoney(s.exp);
+ if(s.best)out+='\nMeilleur : '+fmtMoney(s.best.pnl?.dollars||0)+' ('+s.best.instrument+') Р’В· Pire : '+fmtMoney(s.worst.pnl?.dollars||0)+' ('+s.worst.instrument+')';
  if(c.length){
-  out+='\n\nрџ§ѕ TRADES CLГ”TURГ‰S (20 derniers)\n'+[...c].sort((a,b)=>(a.closedAt||0)-(b.closedAt||0)).slice(-20).map(lineTrade).join('\n');
-  out+=groupTxt(c,t=>t.instrument,'рџ“€ PAR INSTRUMENT');
-  out+=groupTxt(c,t=>t.source||(t.mtOrder?'MT5':'manuel'),'рџ”Ћ PAR SOURCE');
-  out+=groupTxt(c,t=>t.direction==='buy'?'achat':'vente','в†•пёЏ PAR SENS');
-  if(days>1)out+=groupTxt(c,t=>fd(t.closedAt||0),'рџ“… PAR JOUR');
+  out+='\n\nСЂСџВ§С• TRADES CLР“вЂќTURР“вЂ°S (20 derniers)\n'+[...c].sort((a,b)=>(a.closedAt||0)-(b.closedAt||0)).slice(-20).map(lineTrade).join('\n');
+  out+=groupTxt(c,t=>t.instrument,'СЂСџвЂњв‚¬ PAR INSTRUMENT');
+  out+=groupTxt(c,t=>t.source||(t.mtOrder?'MT5':'manuel'),'СЂСџвЂќР‹ PAR SOURCE');
+  out+=groupTxt(c,t=>t.direction==='buy'?'achat':'vente','РІвЂ вЂўРїС‘РЏ PAR SENS');
+  if(days>1)out+=groupTxt(c,t=>fd(t.closedAt||0),'СЂСџвЂњвЂ¦ PAR JOUR');
  }
  if(open.length){
-  out+='\n\nвЏі POSITIONS EN COURS\n'+open.map(t=>{const p=progPct(t);
-   return 'вЂў '+t.instrument+' '+(t.direction==='buy'?'achat':'vente')+(t.pending?' (limit en attente)':'')+
-    (p!==null?' В· '+(p>=0?'+':'')+p+' % du chemin vers le TP':'');}).join('\n');
+  out+='\n\nРІРЏС– POSITIONS EN COURS\n'+open.map(t=>{const p=progPct(t);
+   return 'РІР‚Сћ '+t.instrument+' '+(t.direction==='buy'?'achat':'vente')+(t.pending?' (limit en attente)':'')+
+    (p!==null?' Р’В· '+(p>=0?'+':'')+p+' % du chemin vers le TP':'');}).join('\n');
  }
- out+='\n\nрџ§  LECTURE\n'+verdict(s,ps).map(x=>'вЂў '+x).join('\n');
+ out+='\n\nСЂСџВ§В  LECTURE\n'+verdict(s,ps).map(x=>'РІР‚Сћ '+x).join('\n');
  return out;
 }
 function splitMsg(text){
@@ -1112,22 +1115,22 @@ function reportTick(){
  const now=new Date(), hh=now.getHours(), mm=now.getMinutes();
  const dayKey=now.toISOString().slice(0,10);
  const rep=load('smc_reports',{});
- // quotidien : Г  partir de 19h01, une seule fois par jour
+ // quotidien : Р“В  partir de 19h01, une seule fois par jour
  if((hh>19||(hh===19&&mm>=1))&&rep.d!==dayKey){
   rep.d=dayKey;store('smc_reports',rep);sendDailyReport();
  }
- // hebdomadaire : dimanche Г  partir de 6h01 (rattrapage jusqu'Г  midi), une seule fois
+ // hebdomadaire : dimanche Р“В  partir de 6h01 (rattrapage jusqu'Р“В  midi), une seule fois
  if(now.getDay()===0&&(hh>6||(hh===6&&mm>=1))&&hh<12&&rep.w!==dayKey){
   rep.w=dayKey;store('smc_reports',rep);sendWeeklyReport();
  }
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ ANALYSE PAR LOT : famille ou watchlist в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ ANALYSE PAR LOT : famille ou watchlist РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function batchList(){
  if($('an-scope').value==='fam')return SYMBOLS[$('an-family').value]||[];
  return $('sc-list').value.split(',').map(s=>s.trim()).filter(Boolean);
 }
 async function runBatchAnalysis(list){
- if(!list.length)return toast('Aucun instrument sГ©lectionnГ©','warn');
+ if(!list.length)return toast('Aucun instrument sР“В©lectionnР“В©','warn');
  const mode=$('mtf').value;
  const tfs=mode==='h4h1m5'?['H4','H1','M5']:mode==='h4h1'?['H4','H1']:mode==='h1m15'?['H1','M15']:['H1','M15','M5'];
  const btn=$('analyze');btn.disabled=true;
@@ -1142,10 +1145,11 @@ async function runBatchAnalysis(list){
     const res={};let lastC=null;
     for(const tf of tfs){const c=(await getCandles(sym,tf,200)).slice(0,-1);const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;await sleep(350);}
     const syn=synthesize(res,mode);
-    if(!syn){rows.push({sym,err:'donnГ©es insuffisantes'});continue;}
+    if(!syn){rows.push({sym,err:'donnР“В©es insuffisantes'});continue;}
     const price=lastC[lastC.length-1].close;
     const lv=levels(res,syn,price);
-    const chk=syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:checkSetup(lv,minRR,price);
+    const _d2=window.SMC_DECIDE?window.SMC_DECIDE.decide(res,syn,price,window.SMC_DECIDE.settings({mtf:mode,minRR:minRR,minConf:(+$('an-conf').value||0)})):null;
+    const chk=_d2?{ok:_d2.ok,lv,reason:_d2.reason}:(syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:checkSetup(lv,minRR,price));
     const L=chk.lv||lv;
     rows.push({sym,signal:syn.signal,conf:syn.conf,lv:L,ok:chk.ok,reason:chk.reason});
     if(chk.ok)await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr},'analyse-lot');
@@ -1157,24 +1161,24 @@ async function runBatchAnalysis(list){
  finally{btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
 }
 function renderBatch(rows){
- $('an-batch').innerHTML='<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>Instrument</th><th>Signal</th><th>Conf.</th><th>EntrГ©e</th><th>SL</th><th>TP</th><th>R/R</th><th>Statut</th></tr>'+
+ $('an-batch').innerHTML='<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>Instrument</th><th>Signal</th><th>Conf.</th><th>EntrР“В©e</th><th>SL</th><th>TP</th><th>R/R</th><th>Statut</th></tr>'+
  rows.map(r=>r.err
   ?`<tr><td>${esc(r.sym)}</td><td colspan="7" class="down">${esc(r.err)}</td></tr>`
-  :`<tr><td>${esc(r.sym)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'вЂ”'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'вњ… journal':esc(r.reason||'ATTENDRE')}</td></tr>`
+  :`<tr><td>${esc(r.sym)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'РІР‚вЂќ'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'РІСљвЂ¦ journal':esc(r.reason||'ATTENDRE')}</td></tr>`
  ).join('')+'</table></div>';
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ CLOUD (Supabase, connexion par e-mail) в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ CLOUD (Supabase, connexion par e-mail) РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const CL={sb:null,user:null,timer:null};
 const clCfg=()=>load('smc_cloud',{url:'',key:''});
 function clStatus(m){const e=$('cl-status');if(e)e.textContent=m;}
 async function clInit(){
  const c=clCfg();
- if(!c.url||!c.key||!window.supabase){clStatus('Non configurГ©');return;}
+ if(!c.url||!c.key||!window.supabase){clStatus('Non configurР“В©');return;}
  try{
   if(!CL.sb)CL.sb=window.supabase.createClient(c.url,c.key);
   const {data}=await CL.sb.auth.getSession();
   CL.user=data.session?data.session.user:null;
-  clStatus(CL.user?'ConnectГ© : '+CL.user.email:'Non connectГ© вЂ” saisis ton e-mail');
+  clStatus(CL.user?'ConnectР“В© : '+CL.user.email:'Non connectР“В© РІР‚вЂќ saisis ton e-mail');
   if(CL.user)cloudTradesPull();
  }catch(e){clStatus('Erreur : '+e.message);}
 }
@@ -1187,16 +1191,16 @@ async function clUser(){
 }
 async function clLogin(){
  if(!CL.sb)await clInit();
- if(!CL.sb)return toast('Renseigne l\'URL et la clГ© Supabase','warn');
+ if(!CL.sb)return toast('Renseigne l\'URL et la clР“В© Supabase','warn');
  const email=$('cl-email').value.trim();
  if(!email)return toast('Entre ton adresse e-mail','warn');
  const {error}=await CL.sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
  if(error)toast('Erreur : '+error.message,'err',5000);
- else toast('Lien de connexion envoyГ© Г  '+email+' вњ“','ok',5000);
+ else toast('Lien de connexion envoyР“В© Р“В  '+email+' РІСљвЂњ','ok',5000);
 }
 async function clLogout(){
  if(CL.sb)await CL.sb.auth.signOut();
- CL.user=null;clStatus('DГ©connectГ©');
+ CL.user=null;clStatus('DР“В©connectР“В©');
 }
 function cloudTradesSoon(){clearTimeout(CL.timer);CL.timer=setTimeout(cloudTradesPush,4000);}
 async function cloudTradesPush(){
@@ -1219,10 +1223,10 @@ async function cloudTradesPull(){
 }
 async function cloudSyncAll(){
  const u=await clUser();
- if(!u)return toast('Connecte-toi au cloud dans RГ©glages','warn');
+ if(!u)return toast('Connecte-toi au cloud dans RР“В©glages','warn');
  await cloudTradesPush();
  const n=await cloudTradesPull();
- toast('Cloud synchronisГ© : '+n+' trades вњ“');
+ toast('Cloud synchronisР“В© : '+n+' trades РІСљвЂњ');
 }
 async function cloudSignal(s,source){
  const u=await clUser(); if(!u)return;
@@ -1230,11 +1234,11 @@ async function cloudSignal(s,source){
   entry:s.en,sl:s.sl,tp:s.tp,rr:String(s.rr),source,created_at:new Date().toISOString()});
  if(error)console.warn('cloud signal :',error.message);
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ STATISTIQUES DГ‰TAILLГ‰ES в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ STATISTIQUES DР“вЂ°TAILLР“вЂ°ES РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function renderDetailed(all){
  const box=$('st-detail');if(!box)return;
  const c=all.filter(t=>t.status==='closed');
- if(!c.length){box.innerHTML='<div class="empty">Pas encore de trade clГґturГ©</div>';return;}
+ if(!c.length){box.innerHTML='<div class="empty">Pas encore de trade clР“Т‘turР“В©</div>';return;}
  const dol=t=>t.pnl?.dollars||0;
  const pn=c.map(dol), win=pn.filter(x=>x>0), loss=pn.filter(x=>x<0);
  const gp=sum(win), gl=-sum(loss), net=sum(pn);
@@ -1252,7 +1256,7 @@ function renderDetailed(all){
  }
  const avgW=win.length?gp/win.length:0, avgL=loss.length?-gl/loss.length:0;
  const exp=net/c.length;
- const group=fn=>{const m={};for(const t of c){const k=fn(t)||'вЂ”';(m[k]=m[k]||[]).push(t);}return m;};
+ const group=fn=>{const m={};for(const t of c){const k=fn(t)||'РІР‚вЂќ';(m[k]=m[k]||[]).push(t);}return m;};
  const table=(title,m)=>{
   const rows=Object.entries(m).sort((a,b)=>sum(b[1].map(dol))-sum(a[1].map(dol)));
   return `<h2 style="margin-top:12px">${title}</h2><div class="scroll"><table class="tbl"><tr><th>Groupe</th><th>Trades</th><th>TP</th><th>SL</th><th>Win %</th><th>P&amp;L</th></tr>`+
@@ -1264,28 +1268,28 @@ function renderDetailed(all){
  const dayKeys=Object.keys(days).slice(-14);
  box.innerHTML=
   '<div class="stats">'+
-   stat('Trades clГґturГ©s',c.length)+
+   stat('Trades clР“Т‘turР“В©s',c.length)+
    stat('Winrate TP/SL',wr.toFixed(1)+'%',wr>=50?'up':'down')+
-   stat('Profit factor',isFinite(pf)?pf.toFixed(2):'в€ћ',pf>=1?'up':'down')+
+   stat('Profit factor',isFinite(pf)?pf.toFixed(2):'РІв‚¬С›',pf>=1?'up':'down')+
    stat('P&L net',fmtMoney(net),net>=0?'up':'down')+
-   stat('EspГ©rance / trade',fmtMoney(exp),exp>=0?'up':'down')+
+   stat('EspР“В©rance / trade',fmtMoney(exp),exp>=0?'up':'down')+
    stat('Gain moyen',fmtMoney(avgW),'up')+
    stat('Perte moyenne',fmtMoney(avgL),'down')+
-   stat('Drawdown max','-'+dd.toFixed(2)+'в‚¬','down')+
-   stat('SГ©rie gagnante max',mcw,'up')+
-   stat('SГ©rie perdante max',mcl,'down')+
-   stat('AnnulГ©s',all.filter(t=>t.result==='cancel').length)+
+   stat('Drawdown max','-'+dd.toFixed(2)+'РІвЂљВ¬','down')+
+   stat('SР“В©rie gagnante max',mcw,'up')+
+   stat('SР“В©rie perdante max',mcl,'down')+
+   stat('AnnulР“В©s',all.filter(t=>t.result==='cancel').length)+
    stat('Sorties manuelles',c.filter(t=>t.result==='be').length)+
   '</div>'+
   '<div class="chart" style="margin-top:10px"><canvas id="st-eq"></canvas></div>'+
   table('Par instrument',group(t=>t.instrument))+
   table('Par sens',group(t=>t.direction==='buy'?'Achat':'Vente'))+
   table('Par source',group(t=>t.source||(t.mtOrder?'MT5':'manuel')))+
-  table('Par rГ©sultat',group(t=>({tp:'TP',sl:'SL',be:'Sortie manuelle',cancel:'AnnulГ©'})[t.result]||t.result))+
+  table('Par rР“В©sultat',group(t=>({tp:'TP',sl:'SL',be:'Sortie manuelle',cancel:'AnnulР“В©'})[t.result]||t.result))+
   table('14 derniers jours',Object.fromEntries(dayKeys.map(k=>[k,days[k]])));
  setTimeout(()=>drawLine($('st-eq'),curve,0),30);
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ SCANNER в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ SCANNER РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const SC={timer:null,busy:false,seen:new Map(),log:load('smc_scanlog',[])};
 async function scanOnce(){
  if(SC.busy)return;SC.busy=true;
@@ -1308,9 +1312,9 @@ async function scanOnce(){
     seenAt[key]=Date.now();store('smc_seen',seenAt);
     SC.log.unshift({ts:Date.now(),sym,signal:syn.signal,conf:syn.conf,en:lv.en,sl:lv.sl,tp:lv.tp,rr:lv.rr});
     SC.log=SC.log.slice(0,50);store('smc_scanlog',SC.log);
-    notify('Setup dГ©tectГ©',sym+' В· '+syn.signal+' ('+syn.conf+'%) В· R/R '+lv.rr);
+    notify('Setup dР“В©tectР“В©',sym+' Р’В· '+syn.signal+' ('+syn.conf+'%) Р’В· R/R '+lv.rr);
     await sigToJournal({sym,signal:syn.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:syn.conf,rr:lv.rr},'scan');
-    tgSend('рџ“Ў *Scan SMC*\n'+sym+' вЂ” *'+syn.signal+'* ('+syn.conf+'%)\nEntrГ©e '+fmt(lv.en)+' В· SL '+fmt(lv.sl)+' В· TP '+fmt(lv.tp)+'\nR/R '+lv.rr);
+    tgSend('СЂСџвЂњРЋ *Scan SMC*\n'+sym+' РІР‚вЂќ *'+syn.signal+'* ('+syn.conf+'%)\nEntrР“В©e '+fmt(lv.en)+' Р’В· SL '+fmt(lv.sl)+' Р’В· TP '+fmt(lv.tp)+'\nR/R '+lv.rr);
    }catch(e){console.warn('scan '+sym+' : '+e.message);}
   }
   renderScanLog();
@@ -1319,18 +1323,18 @@ async function scanOnce(){
  finally{SC.busy=false;}
 }
 function renderScanLog(){
- $('sc-log').innerHTML=SC.log.length?SC.log.map(s=>`<div class="row"><span><span class="tag ${s.signal==='ACHAT'?'bull':'bear'}">${s.signal}</span>${esc(s.sym)} В· ${s.conf}%</span><span class="mono">${fmt(s.en)} в†’ ${fmt(s.tp)} В· ${s.rr}</span></div>`).join(''):'<div class="empty">Aucun signal</div>';
+ $('sc-log').innerHTML=SC.log.length?SC.log.map(s=>`<div class="row"><span><span class="tag ${s.signal==='ACHAT'?'bull':'bear'}">${s.signal}</span>${esc(s.sym)} Р’В· ${s.conf}%</span><span class="mono">${fmt(s.en)} РІвЂ вЂ™ ${fmt(s.tp)} Р’В· ${s.rr}</span></div>`).join(''):'<div class="empty">Aucun signal</div>';
 }
 function toggleScan(){
- if(SC.timer){clearInterval(SC.timer);SC.timer=null;$('sc-toggle').textContent='в–¶пёЏ DГ©marrer le scan';$('sc-state').textContent='Inactif';return;}
+ if(SC.timer){clearInterval(SC.timer);SC.timer=null;$('sc-toggle').textContent='РІвЂ“В¶РїС‘РЏ DР“В©marrer le scan';$('sc-state').textContent='Inactif';return;}
  const min=+$('sc-every').value;
  SC.timer=setInterval(scanOnce,min*60*1000);
- $('sc-toggle').textContent='вЏ№ ArrГЄter le scan';
- $('sc-state').textContent='Actif В· toutes les '+min+' min';
+ $('sc-toggle').textContent='РІРЏв„– ArrР“Р„ter le scan';
+ $('sc-state').textContent='Actif Р’В· toutes les '+min+' min';
  scanOnce();
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ ENVOI AUTO DES SIGNAUX VERS MT5 в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ ENVOI AUTO DES SIGNAUX VERS MT5 РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const MAX_OPEN_AUTO=2;
 const MT5_NAME={'FTSE':'UK100'}; // adapte selon le nom exact chez ton broker
 const mt5Sym=s=>MT5_NAME[s]||s.replace('/','');
@@ -1338,30 +1342,30 @@ const DUP_MS=4*3600e3;
 async function autoSendOld(s){
  const sent=load('smc_sent',{}),now=Date.now();
  const dupKey=s.sym+'|'+s.signal;
- if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return; // dГ©jГ  envoyГ© rГ©cemment
+ if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return; // dР“В©jР“В  envoyР“В© rР“В©cemment
  try{
   const sym=mt5Sym(s.sym),buy=s.signal==='ACHAT';
   const open=await MT.call('/positions');
-  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return; // position dГ©jГ  ouverte dans ce sens
+  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return; // position dР“В©jР“В  ouverte dans ce sens
   if(open.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions atteinte','warn',4000);return;}
   const {vol,acc}=await calcVolume(sym,s.en,s.sl);
-  if(todayPnl()<=-(acc.balance*load('smc_risk',{dailyMaxPct:2}).dailyMaxPct/100)){toast('Auto MT5 : perte journaliГЁre maximale atteinte, envoi bloquГ©','err',5000);return;}
+  if(todayPnl()<=-(acc.balance*load('smc_risk',{dailyMaxPct:2}).dailyMaxPct/100)){toast('Auto MT5 : perte journaliР“РЃre maximale atteinte, envoi bloquР“В©','err',5000);return;}
   const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp})});
   const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
   if(done){sent[dupKey]=now;store('smc_sent',sent);}
-  const txt=(done?'вњ… Position ouverte ':'вљ пёЏ Ordre refusГ© ')+sym+' '+s.signal+' '+vol+' lot В· SL '+fmt(s.sl)+' В· TP '+fmt(s.tp);
-  toast(done?'Position ouverte sur MT5 вњ“':'Ordre refusГ© : '+(r&&r.stringCode),done?'ok':'warn',4500);
+  const txt=(done?'РІСљвЂ¦ Position ouverte ':'РІС™В РїС‘РЏ Ordre refusР“В© ')+sym+' '+s.signal+' '+vol+' lot Р’В· SL '+fmt(s.sl)+' Р’В· TP '+fmt(s.tp);
+  toast(done?'Position ouverte sur MT5 РІСљвЂњ':'Ordre refusР“В© : '+(r&&r.stringCode),done?'ok':'warn',4500);
   notify('MT5 auto',txt);
   tgSend(txt);
  }catch(e){toast('Auto MT5 : '+e.message,'err',4500);}
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ MT5 В· BRIDGE WEBSOCKET в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ MT5 Р’В· BRIDGE WEBSOCKET РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const ORDER_EXPIRY_MIN=480;
 function renderScanGroups(){
  const sel=new Set($('sc-list').value.split(',').map(s=>s.trim()).filter(Boolean));
  $('sc-groups').innerHTML=
-  '<div style="margin-bottom:8px"><button class="btn" id="sc-all">Tout cocher</button><button class="btn" id="sc-none">Tout dГ©cocher</button></div>'+
+  '<div style="margin-bottom:8px"><button class="btn" id="sc-all">Tout cocher</button><button class="btn" id="sc-none">Tout dР“В©cocher</button></div>'+
   Object.entries(SYMBOLS).map(([cat,list])=>
   `<div class="group-cat"><div class="group-cat-title">${esc(cat)} <button class="btn sc-fam" data-cat="${esc(cat)}">famille</button></div><div class="group-items">${list.map(s=>
   `<label class="group-item"><input type="checkbox" class="sc-cb" value="${esc(s)}" ${sel.has(s)?'checked':''}> ${esc(s)}</label>`).join('')}</div></div>`).join('');
@@ -1387,15 +1391,15 @@ async function autoSend(s){
   if(orders.some(o=>o.symbol===sym&&/BUY/.test(o.type)===buy))return;
   if(open.length+orders.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions/ordres atteinte','warn',4000);return;}
   const {vol,acc}=await calcVolume(sym,s.en,s.sl);
-  if(todayPnl()<=-(acc.balance*load('smc_risk',{dailyMaxPct:2}).dailyMaxPct/100)){toast('Auto MT5 : perte journaliГЁre maximale atteinte, envoi bloquГ©','err',5000);return;}
+  if(todayPnl()<=-(acc.balance*load('smc_risk',{dailyMaxPct:2}).dailyMaxPct/100)){toast('Auto MT5 : perte journaliР“РЃre maximale atteinte, envoi bloquР“В©','err',5000);return;}
   const payload={actionType:isLimit?(buy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT'):(buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL'),symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp};
   if(isLimit){payload.price=s.en;payload.expiryMin=ORDER_EXPIRY_MIN;}
   const r=await MT.call('/trade',{method:'POST',body:JSON.stringify(payload)});
   if(r&&r.stringCode==='TRADE_RETCODE_DONE')mtJournalAdd({sym,direction:buy?'buy':'sell',pending:isLimit,en:s.en,price:r.price,sl:s.sl,tp:s.tp,vol,orderId:r.orderId});
   const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
   if(done){sent[dupKey]=now;store('smc_sent',sent);}
-  const txt=(done?'вњ… ':'вљ пёЏ ')+(isLimit?'Limit ':'MarchГ© ')+sym+' '+s.signal+' '+vol+' lot В· entrГ©e '+fmt(s.en)+' В· SL '+fmt(s.sl)+' В· TP '+fmt(s.tp)+(done?'':' В· refusГ© : '+(r&&r.comment||r&&r.stringCode||'?'));
-  toast(done?(isLimit?'Ordre limit placГ© вњ“':'Position ouverte вњ“'):'Ordre refusГ©',done?'ok':'warn',4500);
+  const txt=(done?'РІСљвЂ¦ ':'РІС™В РїС‘РЏ ')+(isLimit?'Limit ':'MarchР“В© ')+sym+' '+s.signal+' '+vol+' lot Р’В· entrР“В©e '+fmt(s.en)+' Р’В· SL '+fmt(s.sl)+' Р’В· TP '+fmt(s.tp)+(done?'':' Р’В· refusР“В© : '+(r&&r.comment||r&&r.stringCode||'?'));
+  toast(done?(isLimit?'Ordre limit placР“В© РІСљвЂњ':'Position ouverte РІСљвЂњ'):'Ordre refusР“В©',done?'ok':'warn',4500);
   notify('MT5 auto',txt);
   tgSend(txt);
   mtOrdersRender();
@@ -1405,14 +1409,14 @@ async function mtOrdersRender(){
  const box=$('mt-orders');if(!box)return;
  try{
   const rows=await MT.call('/orders');
-  box.innerHTML=rows.length?rows.map(o=>{const buy=/BUY/.test(o.type);return `<div class="trade"><div class="t1"><span>${esc(o.symbol)} В· ${o.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'LIMIT ACHAT':'LIMIT VENTE'}</span></div>
-  <div class="pr"><div>EntrГ©e<b class="mono">${fmt(o.price)}</b></div><div>SL<b class="mono">${o.sl?fmt(o.sl):'вЂ”'}</b></div><div>TP<b class="mono">${o.tp?fmt(o.tp):'вЂ”'}</b></div></div>
+  box.innerHTML=rows.length?rows.map(o=>{const buy=/BUY/.test(o.type);return `<div class="trade"><div class="t1"><span>${esc(o.symbol)} Р’В· ${o.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'LIMIT ACHAT':'LIMIT VENTE'}</span></div>
+  <div class="pr"><div>EntrР“В©e<b class="mono">${fmt(o.price)}</b></div><div>SL<b class="mono">${o.sl?fmt(o.sl):'РІР‚вЂќ'}</b></div><div>TP<b class="mono">${o.tp?fmt(o.tp):'РІР‚вЂќ'}</b></div></div>
   <div class="acts"><button class="btn bad" onclick="mtCancel('${esc(o.id)}')">Annuler</button></div></div>`;}).join(''):'<div class="empty">Aucun ordre en attente</div>';
  }catch(e){box.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}
 }
 window.mtCancel=async id=>{
  if(!confirm('Annuler cet ordre en attente ?'))return;
- try{await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'ORDER_CANCEL',orderId:id})});toast('Ordre annulГ© вњ“');mtOrdersRender();}
+ try{await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'ORDER_CANCEL',orderId:id})});toast('Ordre annulР“В© РІСљвЂњ');mtOrdersRender();}
  catch(e){toast('Erreur : '+e.message,'err',4000);}
 };
 const MT={
@@ -1420,7 +1424,7 @@ const MT={
  cfg(){return load('smc_mt',{key:'',bridge:''});},
  connect(){
   const c=MT.cfg();
-  if(!c.bridge||!c.key)return Promise.reject(new Error('URL WebSocket ou clГ© du bridge manquante'));
+  if(!c.bridge||!c.key)return Promise.reject(new Error('URL WebSocket ou clР“В© du bridge manquante'));
   if(MT.ws&&MT.ws.readyState===1)return Promise.resolve();
   if(MT.ready)return MT.ready;
   MT.ready=new Promise((res,rej)=>{
@@ -1431,14 +1435,14 @@ const MT={
    ws.onmessage=ev=>{
     let m;try{m=JSON.parse(ev.data);}catch(e){return;}
     if(m.auth==='ok'){MT.ready=null;return res();}
-    if(m.auth==='refused'){MT.ready=null;return rej(new Error('clГ© du bridge refusГ©e'));}
+    if(m.auth==='refused'){MT.ready=null;return rej(new Error('clР“В© du bridge refusР“В©e'));}
     const p=MT.pending.get(m.id);
     if(p){MT.pending.delete(m.id);m.error?p.rej(new Error(m.error)):p.res(m.data);}
    };
    ws.onerror=()=>{MT.ready=null;rej(new Error('connexion WebSocket impossible'));};
    ws.onclose=()=>{
     MT.ws=null;MT.ready=null;
-    for(const p of MT.pending.values())p.rej(new Error('connexion au bridge fermГ©e'));
+    for(const p of MT.pending.values())p.rej(new Error('connexion au bridge fermР“В©e'));
     MT.pending.clear();
    };
   });
@@ -1453,11 +1457,11 @@ const MT={
   return new Promise((res,rej)=>{
    MT.pending.set(id,{res,rej});
    MT.ws.send(JSON.stringify({id,action,body}));
-   setTimeout(()=>{if(MT.pending.has(id)){MT.pending.delete(id);rej(new Error('dГ©lai dГ©passГ© (bridge)'));}},20000);
+   setTimeout(()=>{if(MT.pending.has(id)){MT.pending.delete(id);rej(new Error('dР“В©lai dР“В©passР“В© (bridge)'));}},20000);
   });
  }
 };
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ JOURNAL в†” MT5 : suivi des ordres et rГ©sultats в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ JOURNAL РІвЂ вЂќ MT5 : suivi des ordres et rР“В©sultats РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 let mtTracking=false;
 function mtJournalAdd(p){
  const j=trades();
@@ -1489,20 +1493,20 @@ async function mtTrack(){
     if(pendIds.has(t.mtOrder))continue;          // ordre encore en attente
     const ho=hOrd.get(t.mtOrder);
     if(!ho)continue;
-    if(ho.state==='filled'&&ho.positionId){     // ordre exГ©cutГ© -> position ouverte
+    if(ho.state==='filled'&&ho.positionId){     // ordre exР“В©cutР“В© -> position ouverte
      const fill=deals.find(d=>String(d.positionId)===String(ho.positionId)&&d.entry===0);
      t.mtPos=String(ho.positionId);
      if(fill)t.entry=fill.price;
      changed=true;
-    }else{                                       // expirГ© ou annulГ© sans exГ©cution
+    }else{                                       // expirР“В© ou annulР“В© sans exР“В©cution
      t.status='closed';t.result='cancel';t.closedAt=Date.now();t.pnl={pips:0,dollars:0};
-     changed=true;notify('Ordre non exГ©cutГ©',t.instrument+' вЂ” annulГ© ou expirГ©');
+     changed=true;notify('Ordre non exР“В©cutР“В©',t.instrument+' РІР‚вЂќ annulР“В© ou expirР“В©');
      continue;
     }
    }
    const pmt=positions.find(p=>String(p.id)===t.mtPos);
    if(pmt&&pmt.currentPrice){t.currentPrice=pmt.currentPrice;changed=true;}
-   if(!posIds.has(t.mtPos)){                    // position fermГ©e : rГ©sultat rГ©el MT5
+   if(!posIds.has(t.mtPos)){                    // position fermР“В©e : rР“В©sultat rР“В©el MT5
     const out=deals.filter(d=>String(d.positionId)===t.mtPos&&d.entry===1).sort((a,b)=>b.time-a.time)[0];
     if(!out)continue;
     t.result=out.reason===5?'tp':out.reason===4?'sl':'be';   // 5 = TP, 4 = SL
@@ -1511,8 +1515,8 @@ async function mtTrack(){
     t.pnl={pips:pp.pips,dollars:+out.profit.toFixed(2)};
     changed=true;
     const lbl={tp:'TAKE PROFIT',sl:'STOP LOSS',be:'SORTIE MANUELLE'}[t.result];
-    const txt='рџ“• Position fermГ©e : '+t.instrument+' вЂ” '+lbl+' вЂ” '+fmtMoney(t.pnl.dollars);
-    notify('Position fermГ©e',txt);tgSend(txt);
+    const txt='СЂСџвЂњвЂў Position fermР“В©e : '+t.instrument+' РІР‚вЂќ '+lbl+' РІР‚вЂќ '+fmtMoney(t.pnl.dollars);
+    notify('Position fermР“В©e',txt);tgSend(txt);
    }
   }
   if(changed){saveTrades(all);renderJournal();renderStats();}
@@ -1522,10 +1526,10 @@ async function mtTrack(){
 async function anSend(){
  if(!lastAnalysis)return toast('Lance d\'abord une analyse','warn');
  const a=lastAnalysis;
- if(a.signal==='ATTENDRE')return toast('Signal ATTENDRE : rien Г  envoyer','warn');
+ if(a.signal==='ATTENDRE')return toast('Signal ATTENDRE : rien Р“В  envoyer','warn');
  await autoSend({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr});
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ PROGRESSION EN % (SL = -100 %, entrГ©e = 0 %, TP = +100 %) в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ PROGRESSION EN % (SL = -100 %, entrР“В©e = 0 %, TP = +100 %) РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function routeBar(entry,sl,tp,price,direction){
  if(!entry||!sl||!tp||price==null)return '';
  const d=direction==='buy'?1:-1;
@@ -1543,29 +1547,29 @@ function routeBar(entry,sl,tp,price,direction){
 function mtRouteRender(pos){
  const box=$('mt-route');if(!box)return;
  box.innerHTML=pos.length?pos.map(p=>{const buy=/BUY/.test(p.type);
-  return `<div class="trade"><div class="t1"><span>${esc(p.symbol)} В· ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>`+
+  return `<div class="trade"><div class="t1"><span>${esc(p.symbol)} Р’В· ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>`+
    (routeBar(p.openPrice,p.stopLoss,p.takeProfit,p.currentPrice,buy?'buy':'sell')||'<div class="hint">SL ou TP absent : progression non calculable</div>')+`</div>`;
  }).join(''):'<div class="empty">Aucune position</div>';
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ FILTRE DE QUALITГ‰ DES SETUPS (R/R min/max, distance du stop) в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ FILTRE DE QUALITР“вЂ° DES SETUPS (R/R min/max, distance du stop) РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function qualityCheck(en,sl,tp,rr,minRR){
  const q=load('smc_quality',{maxRR:5.1,minStop:0.1,maxStop:3});
  if(!(rr>=minRR))return 'R/R '+rr.toFixed(2)+' < minimum '+minRR;
  const sp=Math.abs(en-sl)/en*100;
- // stop trop serrГ© : contrГґlГ© seulement quand le R/R dГ©passe le maximum
+ // stop trop serrР“В© : contrР“Т‘lР“В© seulement quand le R/R dР“В©passe le maximum
  if(rr>q.maxRR){
-  if(sp<q.minStop)return 'R/R '+rr.toFixed(2)+' > '+q.maxRR+' : stop trop serrГ© ('+sp.toFixed(3)+' % < '+q.minStop+' %), faux R/R';
+  if(sp<q.minStop)return 'R/R '+rr.toFixed(2)+' > '+q.maxRR+' : stop trop serrР“В© ('+sp.toFixed(3)+' % < '+q.minStop+' %), faux R/R';
   return 'R/R '+rr.toFixed(2)+' > maximum '+q.maxRR+' (setup suspect)';
  }
  if(sp>q.maxStop)return 'stop trop large ('+sp.toFixed(2)+' % > '+q.maxStop+' %)';
  return null;
 }
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ MT5 В· METAAPI (ancien, inutilisГ©) в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ MT5 Р’В· METAAPI (ancien, inutilisР“В©) РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 const MT_HTTP_UNUSED={
  cfg(){return load('smc_mt',{key:'',bridge:''});},
  async call(path,opts={}){
   const c=MT.cfg();
-  if(!c.bridge||!c.key)throw new Error('URL du bridge ou clГ© manquante');
+  if(!c.bridge||!c.key)throw new Error('URL du bridge ou clР“В© manquante');
   const r=await fetch(c.bridge.replace(/\/$/,'')+path,{...opts,headers:{'x-api-key':c.key,'Content-Type':'application/json'}});
   if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).message||m;}catch(e){}throw new Error(m);}
   return r.status===204?null:r.json();
@@ -1580,8 +1584,8 @@ async function mtRefresh(){
   await mtOrdersRender();
   mtRouteRender(pos);
   $('mt-pos').innerHTML=pos.length?pos.map(p=>{const buy=/BUY/.test(p.type);return `<div class="trade ${p.profit>=0?'tp':'sl'}">
-   <div class="t1"><span>${esc(p.symbol)} В· ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>
-   <div class="pr"><div>Ouverture<b class="mono">${fmt(p.openPrice)}</b></div><div>SL<b class="mono">${p.stopLoss?fmt(p.stopLoss):'вЂ”'}</b></div><div>TP<b class="mono">${p.takeProfit?fmt(p.takeProfit):'вЂ”'}</b></div></div>
+   <div class="t1"><span>${esc(p.symbol)} Р’В· ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>
+   <div class="pr"><div>Ouverture<b class="mono">${fmt(p.openPrice)}</b></div><div>SL<b class="mono">${p.stopLoss?fmt(p.stopLoss):'РІР‚вЂќ'}</b></div><div>TP<b class="mono">${p.takeProfit?fmt(p.takeProfit):'РІР‚вЂќ'}</b></div></div>
    <div class="row" style="border:0;padding:6px 0 0"><span>P&amp;L</span><b class="${p.profit>=0?'up':'down'}">${fmtMoney(p.profit)}</b></div>
    <div class="acts"><button class="btn bad" onclick="mtClose('${esc(p.id)}')">Fermer la position</button></div></div>`;}).join(''):'<div class="empty">Aucune position ouverte sur MT5</div>';
  }catch(e){
@@ -1593,47 +1597,47 @@ async function mtOrder(){
  const sym=$('mt-sym').value.trim(),dir=$('mt-dir').value,vol=+$('mt-vol').value;
  const sl=+$('mt-sl').value||undefined,tp=+$('mt-tp').value||undefined;
  if(!sym||!(vol>0))return toast('Symbole et volume requis','warn');
- if(sl&&tp&&((dir==='buy'&&!(sl<tp))||(dir==='sell'&&!(sl>tp))))return toast('VГ©rifie le sens : SL et TP incohГ©rents','err');
- const ok=confirm(`Envoyer un ordre rГ©el sur MT5 ?\n\n${dir==='buy'?'ACHAT':'VENTE'} ${vol} lot(s) ${sym}\nSL : ${sl||'aucun'} В· TP : ${tp||'aucun'}\nCompte : ${MT.cfg().account}`);
+ if(sl&&tp&&((dir==='buy'&&!(sl<tp))||(dir==='sell'&&!(sl>tp))))return toast('VР“В©rifie le sens : SL et TP incohР“В©rents','err');
+ const ok=confirm(`Envoyer un ordre rР“В©el sur MT5 ?\n\n${dir==='buy'?'ACHAT':'VENTE'} ${vol} lot(s) ${sym}\nSL : ${sl||'aucun'} Р’В· TP : ${tp||'aucun'}\nCompte : ${MT.cfg().account}`);
  if(!ok)return;
  const btn=$('mt-send');btn.disabled=true;
  try{
   const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:dir==='buy'?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:sym,volume:vol,stopLoss:sl,takeProfit:tp})});
   const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
-  toast(done?'Ordre exГ©cutГ© вњ“':'RГ©ponse MT5 : '+((r&&r.stringCode)||'inconnue'),done?'ok':'warn',4000);
-  notify('MT5 В· ordre '+(done?'exГ©cutГ©':'refusГ©'),sym+' '+dir.toUpperCase()+' '+vol);
+  toast(done?'Ordre exР“В©cutР“В© РІСљвЂњ':'RР“В©ponse MT5 : '+((r&&r.stringCode)||'inconnue'),done?'ok':'warn',4000);
+  notify('MT5 Р’В· ordre '+(done?'exР“В©cutР“В©':'refusР“В©'),sym+' '+dir.toUpperCase()+' '+vol);
   mtRefresh();
  }catch(e){toast('Erreur MT5 : '+e.message,'err',5000);}
  finally{btn.disabled=false;}
 }
 window.mtClose=async id=>{
- if(!confirm('Fermer cette position au marchГ© ?'))return;
- try{const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'POSITION_CLOSE_ID',positionId:String(id)})});if(r&&r.stringCode==='TRADE_RETCODE_DONE'){toast('Position fermГ©e sur MT5 вњ“');}else{toast('MT5 n\'a pas fermГ© la position : '+((r&&r.comment)||(r&&r.stringCode)||'refus'),'err',6000);}mtRefresh();}
+ if(!confirm('Fermer cette position au marchР“В© ?'))return;
+ try{const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'POSITION_CLOSE_ID',positionId:String(id)})});if(r&&r.stringCode==='TRADE_RETCODE_DONE'){toast('Position fermР“В©e sur MT5 РІСљвЂњ');}else{toast('MT5 n\'a pas fermР“В© la position : '+((r&&r.comment)||(r&&r.stringCode)||'refus'),'err',6000);}mtRefresh();}
  catch(e){toast('Erreur : '+e.message,'err',5000);}
 };
 function mtPrefill(){
  if(!lastAnalysis)return toast('Lance d\'abord une analyse','warn');
  const a=lastAnalysis;
- if(a.signal==='ATTENDRE')toast('Signal ATTENDRE : rien Г  prГ©remplir de fiable','warn');
+ if(a.signal==='ATTENDRE')toast('Signal ATTENDRE : rien Р“В  prР“В©remplir de fiable','warn');
  $('mt-sym').value=a.sym.replace('/','');
  $('mt-dir').value=a.signal==='VENTE'?'sell':'buy';
  $('mt-sl').value=a.lv.sl.toFixed(decimals(a.lv.sl));
  $('mt-tp').value=a.lv.tp.toFixed(decimals(a.lv.tp));
- toast('Champs prГ©remplis : vГ©rifie le prix avant d\'envoyer');
+ toast('Champs prР“В©remplis : vР“В©rifie le prix avant d\'envoyer');
 }
 function initMT5(){
  const c=MT.cfg();
  $('mt-token').value=c.key||'';$('mt-account').value=c.bridge||'';
  $('mt-save').onclick=async()=>{
   store('smc_mt',{key:$('mt-token').value.trim(),bridge:$('mt-account').value.trim()});
-  toast('Configuration enregistrГ©e');await mtRefresh();
+  toast('Configuration enregistrР“В©e');await mtRefresh();
  };
  $('mt-refresh').onclick=mtRefresh;
  $('mt-pre').onclick=mtPrefill;
  $('mt-send').onclick=mtOrder;
 }
 
-/* в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ INIT в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ */
+/* РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ INIT РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’РІвЂўС’ */
 function fillSelect(sel,def){
  sel.innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>`<optgroup label="${esc(cat)}">${list.map(s=>`<option ${s===def?'selected':''}>${esc(s)}</option>`).join('')}</optgroup>`).join('');
 }
@@ -1660,13 +1664,13 @@ function initSettings(){
   if(e.target.value==='deriv')await derivConnect();else await tdConnect();
   startTicker();toast('Source : '+(useDeriv()?'Deriv':'Twelve Data'));});
  $('td-key').value=tdKey();
- $('td-save').onclick=async()=>{const v=$('td-key').value.trim();store(LS.td,v);if(!v)return toast('ClГ© supprimГ©e','warn');toast(await tdConnect()?'ClГ© valide вњ“':'ClГ© invalide','ok');};
+ $('td-save').onclick=async()=>{const v=$('td-key').value.trim();store(LS.td,v);if(!v)return toast('ClР“В© supprimР“В©e','warn');toast(await tdConnect()?'ClР“В© valide РІСљвЂњ':'ClР“В© invalide','ok');};
  const tg=tgCfg();$('tg-token').value=tg.token||'';$('tg-chat').value=tg.chatId||'';
- $('tg-save').onclick=()=>{store(LS.tg,{token:$('tg-token').value.trim(),chatId:$('tg-chat').value.trim()});toast('Telegram enregistrГ© вњ“');};
- $('tg-test').onclick=async()=>{const ok=await tgSend('рџ§  *SMC Trader Pro* вЂ” test вњ…');toast(ok?'Message envoyГ© вњ“':'Г‰chec : vГ©rifie token et chat ID',ok?'ok':'err');};
- $('push-on').onclick=async()=>{if(!('Notification'in window))return toast('Non supportГ©','warn');const p=await Notification.requestPermission();$('push-status').textContent='Statut : '+p;toast(p==='granted'?'Notifications activГ©es вњ“':'RefusГ©es',p==='granted'?'ok':'warn');};
- $('push-test').onclick=async()=>{toast(await notify('SMC Trader','Les notifications fonctionnent вњ…')?'Notification envoyГ©e вњ“':'Active dвЂ™abord les notifications','ok');};
- $('clear').onclick=()=>{if(!confirm('Effacer toutes les positions ?'))return;store(LS.trades,[]);renderJournal();renderStats();toast('Positions effacГ©es','warn');};
+ $('tg-save').onclick=()=>{store(LS.tg,{token:$('tg-token').value.trim(),chatId:$('tg-chat').value.trim()});toast('Telegram enregistrР“В© РІСљвЂњ');};
+ $('tg-test').onclick=async()=>{const ok=await tgSend('СЂСџВ§В  *SMC Trader Pro* РІР‚вЂќ test РІСљвЂ¦');toast(ok?'Message envoyР“В© РІСљвЂњ':'Р“вЂ°chec : vР“В©rifie token et chat ID',ok?'ok':'err');};
+ $('push-on').onclick=async()=>{if(!('Notification'in window))return toast('Non supportР“В©','warn');const p=await Notification.requestPermission();$('push-status').textContent='Statut : '+p;toast(p==='granted'?'Notifications activР“В©es РІСљвЂњ':'RefusР“В©es',p==='granted'?'ok':'warn');};
+ $('push-test').onclick=async()=>{toast(await notify('SMC Trader','Les notifications fonctionnent РІСљвЂ¦')?'Notification envoyР“В©e РІСљвЂњ':'Active dРІР‚в„ўabord les notifications','ok');};
+ $('clear').onclick=()=>{if(!confirm('Effacer toutes les positions ?'))return;store(LS.trades,[]);renderJournal();renderStats();toast('Positions effacР“В©es','warn');};
  $('export').onclick=()=>download(JSON.stringify({trades:trades(),exportDate:new Date().toISOString()},null,2),'smc-backup-'+Date.now()+'.json','application/json');
 }
 let tickTimer=null;
@@ -1674,7 +1678,7 @@ function startTicker(){
  clearInterval(tickTimer);
  const sym=$('symbol').value;
  const show=p=>{if(!p)return;const prev=+$('price').dataset.v||null;$('price').textContent=fmt(p);$('price').dataset.v=p;
-  if(prev!=null){const d=p-prev;$('pchg').textContent=(d>=0?'в–І +':'в–ј ')+fmt(Math.abs(d));$('pchg').className='mono '+(d>=0?'up':'down');}};
+  if(prev!=null){const d=p-prev;$('pchg').textContent=(d>=0?'РІвЂ“Р† +':'РІвЂ“С ')+fmt(Math.abs(d));$('pchg').className='mono '+(d>=0?'up':'down');}};
  getPrice(sym).then(show);
  if(useDeriv()){D.ticks.set(DERIV_MAP[sym]||sym,show);derivReq({ticks:DERIV_MAP[sym]||sym,subscribe:1}).catch(()=>{});}
  else tickTimer=setInterval(async()=>show(await getPrice(sym)),15000);
@@ -1691,8 +1695,8 @@ function initTabs(){
 function initTheme(){
  let dark=load(LS.dark,null);
  if(dark===null)dark=true;else dark=dark==='1'||dark===true;
- document.body.classList.toggle('dark',dark);$('theme').textContent=dark?'вЂпёЏ':'рџЊ™';
- $('theme').onclick=()=>{const d=!document.body.classList.contains('dark');document.body.classList.toggle('dark',d);$('theme').textContent=d?'вЂпёЏ':'рџЊ™';store(LS.dark,d?'1':'0');renderStats();};
+ document.body.classList.toggle('dark',dark);$('theme').textContent=dark?'РІВР‚РїС‘РЏ':'СЂСџРЉв„ў';
+ $('theme').onclick=()=>{const d=!document.body.classList.contains('dark');document.body.classList.toggle('dark',d);$('theme').textContent=d?'РІВР‚РїС‘РЏ':'СЂСџРЉв„ў';store(LS.dark,d?'1':'0');renderStats();};
 }
 
 async function init(){
@@ -1704,10 +1708,10 @@ async function init(){
  renderScanGroups();$('sc-list').addEventListener('change',renderScanGroups);
  $('diag-sym').onclick=diagDerivSymbols;
  const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
- $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistrГ© sur cet appareil вњ“');};
+ $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistrР“В© sur cet appareil РІСљвЂњ');};
  $('dk-test').onclick=dkTest;
  const cc=clCfg();$('cl-url').value=cc.url||'';$('cl-key').value=cc.key||'';
- $('cl-cfg').onclick=async()=>{store('smc_cloud',{url:$('cl-url').value.trim(),key:$('cl-key').value.trim()});CL.sb=null;await clInit();toast('Configuration cloud enregistrГ©e вњ“');};
+ $('cl-cfg').onclick=async()=>{store('smc_cloud',{url:$('cl-url').value.trim(),key:$('cl-key').value.trim()});CL.sb=null;await clInit();toast('Configuration cloud enregistrР“В©e РІСљвЂњ');};
  $('cl-login').onclick=clLogin;$('cl-logout').onclick=clLogout;
  $('cloud-sync').onclick=cloudSyncAll;
  clInit();
@@ -1715,19 +1719,19 @@ async function init(){
  $('an-scope').addEventListener('change',()=>{$('an-fam-wrap').hidden=$('an-scope').value!=='fam';});
  $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
- $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrГ©e вњ“');};
+ $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrР“В©e РІСљвЂњ');};
  const qv=load('smc_quality',{maxRR:5.1,minStop:0.1,maxStop:3});
  $('q-maxrr').value=qv.maxRR;$('q-minstop').value=qv.minStop;$('q-maxstop').value=qv.maxStop;
- $('q-save').onclick=()=>{store('smc_quality',{maxRR:+$('q-maxrr').value||5.1,minStop:+$('q-minstop').value||0,maxStop:+$('q-maxstop').value||3});toast('Filtres enregistrГ©s вњ“');};
+ $('q-save').onclick=()=>{store('smc_quality',{maxRR:+$('q-maxrr').value||5.1,minStop:+$('q-minstop').value||0,maxStop:+$('q-maxstop').value||3});toast('Filtres enregistrР“В©s РІСљвЂњ');};
  $('analyze').addEventListener('click',runAnalysis);
  $('new-trade').onclick=()=>{$('form').hidden=!$('form').hidden;};
  $('f-cancel').onclick=()=>{$('form').hidden=true;};
  $('f-save').onclick=saveForm;
  ['f-inst','f-en','f-sl','f-cap','f-risk'].forEach(id=>$(id).addEventListener('input',updateSize));
- $('sync').onclick=async()=>{status('SynchronisationвЂ¦');await syncPrices();status(null);toast('Prix synchronisГ©s вњ“');};
- $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardГ©e вњ“');};
+ $('sync').onclick=async()=>{status('SynchronisationРІР‚В¦');await syncPrices();status(null);toast('Prix synchronisР“В©s РІСљвЂњ');};
+ $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardР“В©e РІСљвЂњ');};
  $('an-send').onclick=anSend;
- $('tg-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;tgSend('рџ§  *SMC* вЂ” '+a.sym+'\nSignal : *'+a.signal+'* ('+a.conf+'%)\nEntrГ©e : '+fmt(a.lv.en)+'\nSL : '+fmt(a.lv.sl)+'\nTP : '+fmt(a.lv.tp)).then(ok=>toast(ok?'EnvoyГ© sur Telegram вњ“':'Telegram non configurГ©','ok'));};
+ $('tg-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;tgSend('СЂСџВ§В  *SMC* РІР‚вЂќ '+a.sym+'\nSignal : *'+a.signal+'* ('+a.conf+'%)\nEntrР“В©e : '+fmt(a.lv.en)+'\nSL : '+fmt(a.lv.sl)+'\nTP : '+fmt(a.lv.tp)).then(ok=>toast(ok?'EnvoyР“В© sur Telegram РІСљвЂњ':'Telegram non configurР“В©','ok'));};
  renderJournal();renderStats();
  if(useDeriv())await derivConnect();else await tdConnect();
  startTicker();
@@ -1740,6 +1744,7 @@ async function init(){
 init();
 </script>
 <script src="mt5-link-init.js"></script>
+<script src="smc-decide.js"></script>
 <script src="smc-levels.js"></script>
 <script src="smc-market.js"></script>
 <script src="smc-market-ui.js"></script>
