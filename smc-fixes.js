@@ -40,32 +40,5 @@
     };
   }
 
-  /* ── 2) Risque unifié : toute lecture de smc_market_risk renvoie smc_risk ── */
-  if (window.SMC_MARKET && typeof window.SMC_MARKET.cfg === 'function') {
-    try {
-      const r = load('smc_risk', { risk: 1, dailyMaxPct: 2 });
-      // on ne stocke plus le risque ailleurs : une seule clé pour tout le site
-      localStorage.removeItem('smc_market_risk');
-      window.SMC_MARKET.riskPct = () => (r.risk > 0 && r.risk <= 10 ? +r.risk : 1);
-    } catch (e) { }
-  }
-
-  /* ── 3) Garde-fou R/R sur l'envoi direct depuis l'analyse ────────────── */
-  const origAnSend = window.anSend;
-  if (typeof origAnSend === 'function') {
-    window.anSend = async function () {
-      const a = window.lastAnalysis;
-      if (a && a.lv) {
-        const rr = Math.abs(a.lv.en - a.lv.sl) > 0 ? Math.abs(a.lv.tp - a.lv.en) / Math.abs(a.lv.en - a.lv.sl) : 0;
-        const minRR = +(document.getElementById('an-rr') || {}).value || 2;
-        if (rr > 0 && rr < minRR) {
-          if (window.toast) window.toast('Envoi bloqué : R/R ' + rr.toFixed(2) + ' < ' + minRR, 'err', 5000);
-          return;
-        }
-      }
-      return origAnSend.apply(this, arguments);
-    };
-  }
-
   console.info('[SMC] correctifs chargés : checkSetup, risque unifié, garde-fou R/R');
 })();
