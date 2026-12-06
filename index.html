@@ -146,6 +146,25 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="groups" id="an-picks" style="max-height:220px;overflow:auto"></div>
     <button class="btn" id="an-pick-all">Tout cocher</button><button class="btn" id="an-pick-none">Tout décocher</button>
   </div>
+  <div class="card">
+    <h2>Recherche automatique de positions</h2>
+    <div class="grid2">
+      <div class="field"><label for="an-scan-every">Intervalle</label>
+        <select id="an-scan-every">
+          <option value="1">Toutes les 1 h</option>
+          <option value="2">Toutes les 2 h</option>
+          <option value="3" selected>Toutes les 3 h</option>
+          <option value="4">Toutes les 4 h</option>
+          <option value="6">Toutes les 6 h</option>
+          <option value="8">Toutes les 8 h</option>
+          <option value="12">Toutes les 12 h</option>
+        </select></div>
+      <div class="field"><label>&nbsp;</label>
+        <button class="btn primary" id="an-scan-toggle" style="margin:0">▶️ Démarrer la recherche auto</button></div>
+    </div>
+    <p class="hint" id="an-scan-state">Inactif · aucune recherche automatique en cours</p>
+    <p class="hint">Chaque cycle analyse <strong>la portée choisie ci-dessus</strong> (un instrument, une famille, ma sélection ou tout le marché) avec les mêmes règles que l'analyse manuelle. Les setups valides sont enregistrés au Journal, puis envoyés à MT5 selon le réglage « Envoi vers MT5 ». La recherche continue tant que l'onglet reste ouvert.</p>
+  </div>
   <div class="field">
     <label for="an-auto">Envoi vers MT5 après l'analyse</label>
     <select id="an-auto">
@@ -1621,7 +1640,118 @@ function renderAnalysisPicks(){
  }));
  save();
 }
+/* ═══════════════ RECHERCHE AUTOMATIQUE (intervalle 1 à 12 h) ═══════════════ */
+const AN_AUTO={timer:null,busy:false,nextAt:null,monthlyLimit:null};
+const AN_AUTO_KEY='smc_an_scan_auto';
+
+function anAutoRunning(){return !!AN_AUTO.timer;}
+
+function anAutoPaint(){
+ const st=document.getElementById('an-scan-state');
+ const btn=document.getElementById('an-scan-toggle');
+ if(!st||!btn)return;
+ if(AN_AUTO.busy){
+  st.textContent='Recherche en cours…';
+ }else if(anAutoRunning()){
+  const m=AN_AUTO.nextAt?Math.max(0,Math.round((AN_AUTO.nextAt-Date.now())/60000)):0;
+  const h=Math.floor(m/60),r=m%60;
+  st.textContent='Actif · prochaine recherche dans '+(h?h+' h ':'')+r+' min'+(AN_AUTO.monthlyLimit?' · ⚠️ quota Deriv : '+AN_AUTO.monthlyLimit:'');
+ }else{
+  st.textContent='Inactif · aucune recherche automatique en cours';
+ }
+ btn.textContent=anAutoRunning()?'⏹ Arrêter la recherche auto':'▶️ Démarrer la recherche auto';
+}
+
+/* Un cycle = analyse par lot sur la portée courante */
+async function anAutoCycle(){
+ if(AN_AUTO.busy)return;
+ AN_AUTO.busy=true;anAutoPaint();
+ try{
+  const scope=(document.getElementById('an-scope')||{}).value||'one';
+  let list;
+  if(scope==='one'){
+   const sym=(document.getElementById('symbol')||{}).value;
+   list=sym?[sym]:[];
+  }else{
+   list=batchList();
+  }
+  if(!list||!list.length){toast('Recherche auto : aucune cible sélectionnée','warn');}
+  else{
+   const before=(typeof trades==='function'?trades().length:0);
+   await runBatchAnalysis(list);
+   const after=(typeof trades==='function'?trades().length:0);
+   const added=Math.max(0,after-before);
+   if(typeof notify==='function'&&added>0){
+    notify('Recherche auto',added+' nouveau(x) setup(s) sur '+list.length+' instrument(s)');
+   }
+   if(added>0&&typeof tgSend==='function'){
+    tgSend('🔎 *Recherche auto* — '+added+' nouveau(x) setup(s) sur '+list.length+' analysés');
+   }
+  }
+ }catch(e){toast('Recherche auto : '+e.message,'err',5000);}
+ finally{
+  AN_AUTO.busy=false;
+  if(AN_AUTO.timer)AN_AUTO.nextAt=Date.now()+anAutoInterval()*3600e3;
+  anAutoPaint();
+ }
+}
+
+function anAutoInterval(){
+ const el=document.getElementById('an-scan-every');
+ const v=el?+el.value:3;
+ return Math.min(12,Math.max(1,v||3));
+}
+
+function anAutoStart(){
+ anAutoStop(true);
+ AN_AUTO.timer=setInterval(()=>{
+  if(Date.now()>=(AN_AUTO.nextAt||0)){
+   AN_AUTO.nextAt=Date.now()+anAutoInterval()*3600e3;
+   anAutoCycle();
+  }
+  anAutoPaint();
+ },30000);
+ AN_AUTO.nextAt=Date.now()+15000;   // premier cycle 15 s après le démarrage
+ try{localStorage.setItem(AN_AUTO_KEY,'1')}catch(e){}
+ anAutoPaint();
+ toast('Recherche auto activée · toutes les '+anAutoInterval()+' h','ok',3000);
+}
+
+function anAutoStop(silent){
+ if(AN_AUTO.timer)clearInterval(AN_AUTO.timer);
+ AN_AUTO.timer=null;AN_AUTO.nextAt=null;
+ try{localStorage.removeItem(AN_AUTO_KEY)}catch(e){}
+ anAutoPaint();
+ if(!silent)toast('Recherche auto arrêtée','warn',2500);
+}
+
+function initAnAuto(){
+ const btn=document.getElementById('an-scan-toggle');
+ const sel=document.getElementById('an-scan-every');
+ if(!btn||!sel)return;
+ sel.value=localStorage.getItem('smc_an_scan_every')||'3';
+ sel.onchange=()=>{
+  localStorage.setItem('smc_an_scan_every',sel.value);
+  if(AN_AUTO.timer)AN_AUTO.nextAt=Date.now()+anAutoInterval()*3600e3;
+  anAutoPaint();
+ };
+ btn.onclick=()=>{ anAutoRunning()?anAutoStop(false):anAutoStart(); };
+ // reprise après rechargement
+ if(localStorage.getItem(AN_AUTO_KEY)==='1'){
+  AN_AUTO.timer=setInterval(()=>{
+   if(Date.now()>=(AN_AUTO.nextAt||0)){
+    AN_AUTO.nextAt=Date.now()+anAutoInterval()*3600e3;
+    anAutoCycle();
+   }
+   anAutoPaint();
+  },30000);
+  AN_AUTO.nextAt=Date.now()+20000;
+ }
+ anAutoPaint();
+}
+
 function initAnalysisExtras(){
+
  // 1) affichage de la sélection selon la portée
  const scope=$('an-scope');
  const sync=()=>{
@@ -1645,7 +1775,8 @@ function initAnalysisExtras(){
    store('smc_entry_mode',autoS.value==='limit'?'limit':'market');
   };
  }
- initAnalysisExtras();
+  renderAnalysisPicks();
+ initAnAuto();
 }
 
 async function init(){
@@ -1654,7 +1785,7 @@ async function init(){
  fillSelect($('symbol'),'EUR/USD');
  $('symbol').addEventListener('change',startTicker);
  initBacktestUI();initSettings();initMT5();
- renderAnalysisPicks();
+ initAnalysisExtras();
  $('diag-sym').onclick=diagDerivSymbols;
  const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
  $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistré sur cet appareil ✓');};
