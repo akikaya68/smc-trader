@@ -239,8 +239,10 @@
   }
 
   function renderMTF(rows, meta) {
-    const box = $('bt-res');
+    // Le conteneur du site s'appelle 'bt-results' (et il est masqué à l'origine)
+    const box = $('bt-results') || $('bt-res');
     if (!box) return;
+    box.hidden = false;
     let best = 'edge', bestR = -Infinity;
     for (const em of ENTRY_MODES) if (meta.byEntry[em].R > bestR) { bestR = meta.byEntry[em].R; best = em; }
     const rowHtml = rows.map((r) => {
@@ -283,11 +285,13 @@
       };
     }
     window.runBacktest = runBacktestMTF;
+  window.runBacktestMTF = runBacktestMTF;
     const btn = $('bt-run');
     if (btn && !btn.dataset.mtf) {
       btn.dataset.mtf = '1';
-      btn.onclick = runBacktestMTF;
-      btn.addEventListener('click', (e) => { e.stopImmediatePropagation(); }, true);
+      // On remplace le gestionnaire du site : btn.onclick prime sur l'ancien
+      // addEventListener('click', runBacktest) défini par index.html.
+      btn.onclick = (e) => { if (e) e.preventDefault(); runBacktestMTF(); };
     }
     return true;
   }

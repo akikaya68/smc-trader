@@ -1567,7 +1567,11 @@ function initBacktestUI(){
  $('bt-mode').addEventListener('change',sync);sync();
  $('bt-all').onclick=()=>{document.querySelectorAll('.bt-cb').forEach(c=>c.checked=true);updateCount();};
  $('bt-none').onclick=()=>{document.querySelectorAll('.bt-cb').forEach(c=>c.checked=false);updateCount();};
- $('bt-run').addEventListener('click',runBacktest);
+ // runBacktest peut être remplacé par le module multi-timeframe (smc-backtest-mtf.js)
+ $('bt-run').addEventListener('click',()=>{
+  const fn=(typeof window.runBacktestMTF==='function')?window.runBacktestMTF:runBacktest;
+  fn();
+ });
 }
 function initSettings(){
  $('src').value=load(LS.src,'deriv');
