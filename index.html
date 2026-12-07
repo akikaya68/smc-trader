@@ -479,21 +479,87 @@ async function derivReq(payload,timeout=25000){
   D.ws.send(JSON.stringify({...payload,req_id:id}));
  });
 }
+/* ═══════════════ SMC_DERIV_GUARD : respect du débit Deriv ═══════════════
+   Deriv limite le nombre d'appels ticks_history. Sans ce garde-fou, un
+   backtest sur beaucoup d'instruments épuise le quota et TOUS les instruments
+   suivants échouent (« You have reached the rate limit »).
+   -> cache par (symbole|timeframe), débit espacé, reprise après attente,
+      plafond d'appels par instrument et file d'attente à un seul chargement. */
+const DERIV_GUARD={
+ cache:new Map(),          // clé "SYM|TF" -> bougies
+ lastCall:0,               // horodatage du dernier appel Deriv
+ minGapMs:420,             // espacement minimum entre deux appels
+ maxPages:24,              // plafond d'appels par instrument (au lieu de 50)
+ queue:Promise.resolve(),  // file : un chargement à la fois
+ hits:0, failures:0,
+};
+
+function derivRateLimited(msg){
+ return /rate limit/i.test(String(msg||'')) || /too many/i.test(String(msg||''));
+}
+
+async function derivThrottle(){
+ const gap=Date.now()-DERIV_GUARD.lastCall;
+ if(gap<DERIV_GUARD.minGapMs)await sleep(DERIV_GUARD.minGapMs-gap);
+ DERIV_GUARD.lastCall=Date.now();
+}
+
+async function derivReqGuarded(payload,tries=3){
+ let wait=1200;
+ for(let a=0;a<tries;a++){
+  await derivThrottle();
+  try{
+   DERIV_GUARD.hits++;
+   return await derivReq(payload);
+  }catch(e){
+   if(!derivRateLimited(e.message)||a===tries-1)throw e;
+   DERIV_GUARD.failures++;
+   // attente croissante : Deriv se débloque en quelques secondes
+   status('Limite Deriv atteinte, pause de '+Math.round(wait/1000)+' s…');
+   await sleep(wait);
+   wait*=2;
+  }
+ }
+}
+
 async function derivCandles(symbol,tf,count){
  const gran=TF_SEC[tf],sym=DERIV_MAP[symbol]||symbol;
- const seen=new Map();let end='latest',guard=0;
- while(seen.size<count&&guard++<50){
-  const r=await derivReq({ticks_history:sym,style:'candles',granularity:gran,count:1000,end});
-  if(!r.candles||!r.candles.length)break;
-  const before=seen.size;
-  for(const c of r.candles)seen.set(c.epoch,{time:c.epoch,open:+c.open,high:+c.high,low:+c.low,close:+c.close});
-  if(seen.size===before)break;
-  end=String(Math.min(...r.candles.map(c=>c.epoch))-gran);
-  status('Chargement '+symbol+' '+tf+' : '+seen.size+' bougies…');
-  await sleep(300);
+ const key=sym+'|'+tf+'|'+count;
+
+ // 1) cache : un instrument déjà chargé n'est jamais redemandé
+ if(DERIV_GUARD.cache.has(key)){
+  const hit=DERIV_GUARD.cache.get(key);
+  if(hit&&hit.length>=Math.min(count,2))return hit.slice(-count);
  }
- if(seen.size<2)throw new Error('Pas de bougies pour '+symbol);
- return [...seen.values()].sort((a,b)=>a.time-b.time).slice(-count);
+
+ // 2) file d'attente : un seul téléchargement à la fois
+ const run=async()=>{
+  const seen=new Map();let end='latest',pages=0;
+  while(seen.size<count&&pages++<DERIV_GUARD.maxPages){
+   let r;
+   try{
+    r=await derivReqGuarded({ticks_history:sym,style:'candles',granularity:gran,count:1000,end});
+   }catch(e){
+    // quota épuisé : on renvoie ce qu'on a si c'est suffisant
+    if(derivRateLimited(e.message)&&seen.size>=60)break;
+    throw e;
+   }
+   if(!r.candles||!r.candles.length)break;
+   const before=seen.size;
+   for(const c of r.candles)seen.set(c.epoch,{time:c.epoch,open:+c.open,high:+c.high,low:+c.low,close:+c.close});
+   if(seen.size===before)break;
+   if(seen.size>=count)break;
+   end=String(Math.min(...r.candles.map(c=>c.epoch))-gran);
+   status('Chargement '+symbol+' '+tf+' : '+seen.size+' bougies…');
+  }
+  if(seen.size<2)throw new Error('Pas de bougies pour '+symbol);
+  const out=[...seen.values()].sort((a,b)=>a.time-b.time).slice(-count);
+  DERIV_GUARD.cache.set(key,out);
+  return out;
+ };
+ const p=DERIV_GUARD.queue.then(run,run);
+ DERIV_GUARD.queue=p.catch(()=>{});
+ return p;
 }
 async function derivPrice(symbol){
  try{const r=await derivReq({ticks:DERIV_MAP[symbol]||symbol});return r.tick?+r.tick.quote:null;}catch(e){return null;}

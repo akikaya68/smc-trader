@@ -230,7 +230,7 @@
           }
           rows.push({ symbol: list[i], perMode, tfs });
         } catch (e) { errors.push({ symbol: list[i], error: e.message }); }
-        if (i < list.length - 1) await sleep(300);
+        if (i < list.length - 1) await sleep(120);
       }
       renderMTF(rows, { tfs, mode, minC, minRR, bal, risk, errors, expected: list.length, byEntry });
       toast('Backtest multi-TF terminé ✓ (' + rows.length + ' instrument' + (rows.length > 1 ? 's' : '') + ')');
