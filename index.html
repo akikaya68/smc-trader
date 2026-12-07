@@ -1204,15 +1204,28 @@ function contractSize(sym){
  return 1;                                   // indices, synthétiques, crypto : à vérifier
 }
 async function calcVolume(sym,en,sl){
- const acc=await MT.call('/account-information');
- const rk=load('smc_risk',{risk:1,dailyMaxPct:2});
- const dist=Math.abs(en-sl);
- if(!dist)throw new Error('distance du stop nulle');
- let vol=acc.balance*rk.risk/100/(dist*contractSize(sym));
- vol=Math.floor(vol*100)/100;                // arrondi vers le bas : jamais plus de risque que prévu
- if(vol<0.01)throw new Error('volume < 0,01 : risque insuffisant pour ce stop');
- if(vol>5)vol=5;                             // plafond de sécurité
- return {vol,acc};
+ // PHASE 6 : le volume vient désormais du Risk Engine natif MT5 (/risk/calculate),
+ // base = EQUITY réelle, risque par défaut 0,5 %. Le frontend ne recalcule plus.
+ const rk=load('smc_risk',{risk:0.5,dailyMaxPct:2});
+ try{
+  const r=await MT.call('/risk/calculate',{method:'POST',body:{
+   symbol:sym, entry:en, sl:sl, side:'buy', riskPct:rk.risk,
+  }});
+  const acc=await MT.call('/account-information');
+  if(!r||!r.volume)throw new Error('Risk Engine : volume indisponible');
+  return {vol:r.volume, acc, risk:r};
+ }catch(e){
+  // repli : ancien calcul simple (jamais silencieusement faux — on signale)
+  console.warn('Risk Engine indisponible, repli local :', e.message);
+  const acc=await MT.call('/account-information');
+  const dist=Math.abs(en-sl);
+  if(!dist)throw new Error('distance du stop nulle');
+  let vol=acc.balance*rk.risk/100/(dist*contractSize(sym));
+  vol=Math.floor(vol*100)/100;
+  if(vol<0.01)throw new Error('volume < 0,01 : risque insuffisant pour ce stop');
+  if(vol>5)vol=5;
+  return {vol,acc};
+ }
 }
 function todayPnl(){
  const d0=new Date();d0.setHours(0,0,0,0);
@@ -2269,14 +2282,20 @@ async function calSend(spec){
   try{
     const dir=$('cal-dir').value, entry=calNum('cal-entry'), sl=calNum('cal-sl'), tp=calNum('cal-tp');
     const capital=calNum('cal-bal'), riskPct=calNum('cal-risk');
-    const r=calCompute(spec,capital,riskPct,entry,sl,tp,dir);
-    if(r.error)return toast(r.error,'warn');
-    if(!confirm('Envoyer '+spec.name+' '+dir.toUpperCase()+' '+r.lots.toFixed(2)+' lot ?\n\nPerte au SL : '+fmtMoney(r.actualRisk)+'\nGain au TP : '+fmtMoney(r.reward)+'\n\nOK = position au marché avec SL/TP\nAnnuler = ordre en attente sur l\'entrée')){
-      const body={symbol:spec.name,side:dir,kind:'limit',price:entry,volume:r.lots,sl,tp};
+    // PHASE 6 : le volume d'exécution vient du Risk Engine natif MT5
+    // (base equity, risque 0,5 % par défaut). Le calcul frontend calCompute()
+    // ne sert plus qu'à l'AFFICHAGE ; jamais à l'exécution.
+    const risk=await MT.call('/risk/calculate',{method:'POST',body:{
+      symbol:spec.name, entry, sl, tp, side:dir, riskPct,
+    }});
+    if(!risk||!risk.volume)return toast('Risk Engine : volume indisponible','warn');
+    const lots=risk.volume;
+    if(!confirm('Envoyer '+spec.name+' '+dir.toUpperCase()+' '+lots+' lot ?\n\nPerte au SL : '+fmtMoney(risk.actualRisk)+' ('+risk.actualRiskPct+' %)\nGain au TP : '+(risk.gainNative!=null?'+'+fmtMoney(risk.gainNative):'—')+'\n\nOK = position au marché avec SL/TP\nAnnuler = ordre en attente sur l\'entrée')){
+      const body={symbol:spec.name,side:dir,kind:'limit',price:entry,volume:lots,sl,tp};
       const rr=await MT.call('/pending',{method:'POST',body});
       toast(rr&&rr.success?'Ordre en attente placé ✓':'Refusé : '+((rr&&(rr.comment||rr.stringCode))||'?'),rr&&rr.success?'ok':'warn',5000);
     }else{
-      const body={actionType:dir==='buy'?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:spec.name,volume:r.lots,stopLoss:sl,takeProfit:tp};
+      const body={actionType:dir==='buy'?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:spec.name,volume:lots,stopLoss:sl,takeProfit:tp};
       const rr=await MT.call('/trade',{method:'POST',body});
       const done=rr&&(rr.success||rr.stringCode==='TRADE_RETCODE_DONE');
       toast(done?'Position ouverte ✓':'Refusé : '+((rr&&(rr.comment||rr.stringCode))||'?'),done?'ok':'warn',5000);
