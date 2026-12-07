@@ -366,7 +366,21 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 </section>
 
 <!-- ════════ MT5 ════════ -->
-<section class="panel" id="p-mt5"><div id="mtl-root"></div></section>
+<section class="panel" id="p-mt5"><div id="mtl-root"></div>
+  <div class="card" id="inv-card">
+    <h2>Invalidations des ordres en attente</h2>
+    <p class="hint">Un ordre en attente est invalidé quand une bougie CLÔTURE au-delà de la limite opposée de son Order Block (sur le timeframe d'origine de l'OB). Une mèche ne suffit jamais. Aucune expiration temporelle.</p>
+    <div class="grid3">
+      <div class="field"><label for="inv-f-sym">Instrument</label><select id="inv-f-sym"><option value="">Tous</option></select></div>
+      <div class="field"><label for="inv-f-tf">Timeframe OB</label><select id="inv-f-tf"><option value="">Tous</option><option>M5</option><option>M15</option><option>H1</option><option>H4</option></select></div>
+      <div class="field"><label for="inv-f-st">Statut</label><select id="inv-f-st"><option value="">Tous</option></select></div>
+    </div>
+    <button class="btn" id="inv-refresh">🔄 Actualiser</button>
+    <p class="hint" id="inv-state">—</p>
+    <div id="inv-signals"></div>
+    <div id="inv-rows"></div>
+  </div>
+</section>
 
 <div class="disc">⚠️ Outil d'analyse éducatif. Pas un conseil financier.</div>
 <div class="status" id="status"></div>
@@ -1748,6 +1762,7 @@ function initTabs(){
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
   if(b.dataset.p==='journal')renderJournal();
+ if(b.dataset.p==='mt5'){try{renderInvalidations();}catch(e){}}
   if(b.dataset.p==='stats')renderStats();
   if(b.dataset.p==='mt5')mtRefresh();
  }));
@@ -1935,6 +1950,80 @@ function initAnalysisExtras(){
  }
   renderAnalysisPicks();
  initAnAuto();
+ ['inv-refresh','inv-f-sym','inv-f-tf','inv-f-st'].forEach(id=>{
+  const el=$(id);if(!el)return;
+  if(id==='inv-refresh')el.onclick=()=>renderInvalidations();
+  else el.addEventListener('change',()=>renderInvalidations());
+ });
+}
+
+/* ═══════════════ INVALIDATIONS (§9) ═══════════════ */
+const INV_STATE_COLOR={PENDING:'#1f9d63',VALIDATED:'#1f9d63',DETECTED:'#6b7280',
+ INVALIDATED:'#d9a21b',CANCEL_REQUESTED:'#d9a21b',CANCELLED:'#d64545',
+ REVIEW:'#8b5cf6',TRIGGERED:'#2563eb',EXECUTED:'#2563eb',ERROR:'#d64545'};
+
+function invDate(ts){
+ if(!ts)return '—';
+ const d=new Date(ts*1000);
+ return d.toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+}
+function invPip(v){
+ if(v===null||v===undefined||v==='')return '—';
+ const n=Number(v);
+ return Number.isFinite(n)?n.toLocaleString('fr-FR',{maximumFractionDigits:6}):String(v);
+}
+async function renderInvalidations(){
+ const boxS=$('inv-signals'),boxR=$('inv-rows'),st=$('inv-state');
+ if(!boxS||!boxR)return;
+ st.textContent='Chargement…';
+ if(!window.MT||!MT.cfg||!MT.cfg().url){
+  boxS.innerHTML='<div class="empty">Liaison MT5 non configurée (onglet Connexion)</div>';
+  boxR.innerHTML='';st.textContent='—';return;
+ }
+ try{
+  const qs=new URLSearchParams();
+  const f1=$('inv-f-sym').value,f2=$('inv-f-tf').value,f3=$('inv-f-st').value;
+  if(f1)qs.set('symbol',f1); if(f2)qs.set('tf',f2); if(f3)qs.set('state',f3);
+  const r=await MT.call('/invalidations?'+qs.toString());
+  const sigs=(r&&r.signals)||[],rows=(r&&r.rows)||[];
+  /* remplir les filtres */
+  try{
+   const sel=$('inv-f-sym');
+   if(sel.options.length<=1){
+    const uniq=[...new Set(sigs.map(x=>x.symbol))].sort();
+    uniq.forEach(u=>{const o=document.createElement('option');o.value=u;o.textContent=u;sel.appendChild(o);});
+   }
+   const selSt=$('inv-f-st');
+   if(selSt.options.length<=1&&r&&r.states){
+    r.states.forEach(u=>{const o=document.createElement('option');o.value=u;o.textContent=u;selSt.appendChild(o);});
+   }
+  }catch(e){}
+  /* suivi des ordres */
+  boxS.innerHTML=sigs.length
+   ?'<h3 style="margin:14px 0 6px">Suivi des ordres (%d)</h3><div class="scroll"><table class="tbl">'+
+     '<tr><th>Instrument</th><th>Sens</th><th>TF OB</th><th>Low OB</th><th>High OB</th><th>Ticket</th><th>Mitigations</th><th>Statut</th><th>Motif</th></tr>'+
+     sigs.map(x=>'<tr><td>'+esc(x.symbol)+'</td><td>'+(x.direction==='buy'?'ACHAT':'VENTE')+'</td><td>'+esc(x.ob_tf||'—')+
+      '</td><td>'+invPip(x.ob_low)+'</td><td>'+invPip(x.ob_high)+'</td><td>'+esc(String(x.ticket||'—'))+
+      '</td><td>'+(x.mitigation_count||0)+'</td><td><b style="color:'+(INV_STATE_COLOR[x.state]||'#fff')+'">'+esc(x.state)+
+      '</b></td><td class="hint">'+esc((x.reason||'').slice(0,80))+'</td></tr>').join('')+'</table></div>'
+   :'<div class="empty">Aucun ordre en attente suivi</div>';
+  /* historique des invalidations */
+  boxR.innerHTML=rows.length
+   ?'<h3 style="margin:14px 0 6px">Historique des invalidations (%d)</h3><div class="scroll"><table class="tbl">'+
+     '<tr><th>Date</th><th>Instrument</th><th>Sens</th><th>TF</th><th>OB Low</th><th>OB High</th><th>Entrée</th>'+
+     '<th>Clôture invalidante</th><th>Motif</th><th>Ticket</th><th>Annulation</th><th>Confirmé le</th></tr>'+
+     rows.map(x=>'<tr><td>'+invDate(x.detected_at)+'</td><td>'+esc(x.symbol)+'</td><td>'+
+      (x.direction==='buy'?'ACHAT':'VENTE')+'</td><td>'+esc(x.tf)+'</td><td>'+invPip(x.ob_low)+
+      '</td><td>'+invPip(x.ob_high)+'</td><td>'+invPip(x.entry)+'</td><td>'+invPip(x.close_price)+
+      '</td><td class="hint">'+esc((x.reason||'').slice(0,90))+'</td><td>'+esc(String(x.ticket||'—'))+
+      '</td><td>'+esc(x.cancel_status||'—')+'</td><td>'+invDate(x.cancel_confirmed_at)+'</td></tr>').join('')+
+     '</table></div>'
+   :'<div class="empty">Aucune invalidation enregistrée</div>';
+  st.textContent=sigs.length+' ordre(s) suivi(s) · '+rows.length+' invalidation(s)';
+ }catch(e){
+  boxS.innerHTML='<div class="empty down">Erreur : '+esc(e.message)+'</div>';
+  boxR.innerHTML='';st.textContent='erreur';
+ }
 }
 
 async function init(){
