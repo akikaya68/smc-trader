@@ -110,6 +110,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <button data-p="journal">📓 Journal</button>
   <button data-p="stats">📊 Stats</button>
   <button data-p="mt5">🔗 MT5</button>
+  <button data-p="calc">🧮 Calculateur</button>
   <button data-p="settings">⚙️ Réglages</button>
 </nav>
 
@@ -250,6 +251,19 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="field"><label for="bt-risk">Risque / trade (%)</label><input id="bt-risk" type="number" value="1" step="0.1"></div>
       <div class="field"><label for="bt-rr">R/R minimum (1:x)</label><input id="bt-rr" type="number" value="2" min="1" step="0.5"></div>
     </div>
+    <div class="card" style="margin-top:10px">
+      <h2 style="font-size:14px">Règles prop firm (évaluation)</h2>
+      <div class="grid3">
+        <div class="field"><label for="pf-target">Objectif de profit (%)</label><input id="pf-target" type="number" value="10" step="0.5" min="1"></div>
+        <div class="field"><label for="pf-daily">Perte journalière max. (%)</label><input id="pf-daily" type="number" value="5" step="0.5" min="0.5"></div>
+        <div class="field"><label for="pf-dd">Drawdown total max. (%)</label><input id="pf-dd" type="number" value="10" step="0.5" min="1"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="pf-days">Jours de trading minimum</label><input id="pf-days" type="number" value="3" step="1" min="1"></div>
+        <div class="field"><label for="pf-streak">Pertes consécutives max. (0 = aucune)</label><input id="pf-streak" type="number" value="0" step="1" min="0"></div>
+      </div>
+      <p class="hint">Un instrument peut être rentable en R et échouer en prop firm : une seule journée à -5 % invalide le compte. Ces règles simulent le compte jour par jour.</p>
+    </div>
     <button class="btn primary" id="bt-run">▶️ Lancer le backtest</button>
     <p class="hint">Source : Deriv (public). Warm-up de 50 bougies, un seul trade ouvert à la fois, entrée à l'open de la bougie suivante. Si SL et TP sont touchés dans la même bougie, le SL est compté en premier (hypothèse prudente). Clôture forcée à la dernière bougie. En mode Famille ou Groupe, chaque instrument part avec sa propre balance, et la courbe combinée additionne les P&L.</p>
   </div>
@@ -379,6 +393,52 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <p class="hint" id="inv-state">—</p>
     <div id="inv-signals"></div>
     <div id="inv-rows"></div>
+  </div>
+</section>
+
+<!-- ════════ CALCULATEUR DE POSITION ════════ -->
+<section class="panel" id="p-calc">
+  <div class="card">
+    <h2>Calculateur de position</h2>
+    <p class="hint">Utilise les caractéristiques réelles du contrat lues sur ton terminal MT5
+    (taille de contrat, valeur du tick, lot minimum, pas de volume, stops, Bid/Ask/Spread).</p>
+    <div class="grid2">
+      <div class="field"><label for="cal-source">Source des données</label>
+        <select id="cal-source">
+          <option value="mt5" selected>MT5 (mon broker)</option>
+          <option value="deriv">Calculateur Trading · Deriv (102 synthétiques + forex…)</option>
+          <option value="welltrade">Calculateur Trading · WellTrade (41 synthétiques)</option>
+        </select></div>
+      <div class="field"><label for="cal-sym">Instrument</label><select id="cal-sym"></select></div>
+    </div>
+    <div class="grid3">
+      <div class="field"><label for="cal-bal">Capital ($)</label><input id="cal-bal" type="number" value="1000" step="any"></div>
+      <div class="field"><label for="cal-risk">Risque accepté (%)</label><input id="cal-risk" type="number" value="1" step="0.1"></div>
+      <div class="field"><label for="cal-cur">Devise du compte</label>
+        <select id="cal-cur"><option>USD</option><option>EUR</option><option>GBP</option></select></div>
+    </div>
+    <p class="hint" id="cal-quote">—</p>
+    <div class="grid3">
+      <div class="field"><label for="cal-entry">Entrée</label><input id="cal-entry" type="number" step="any"></div>
+      <div class="field"><label for="cal-sl">Stop Loss</label><input id="cal-sl" type="number" step="any"></div>
+      <div class="field"><label for="cal-tp">Take Profit</label><input id="cal-tp" type="number" step="any"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="cal-dir">Sens</label>
+        <select id="cal-dir"><option value="buy">🟢 Achat</option><option value="sell">🔴 Vente</option></select></div>
+      <div class="field"><label>&nbsp;</label>
+        <button class="btn primary" id="cal-run" style="margin:0">🧮 Calculer</button>
+        <button class="btn" id="cal-from-analysis">📥 Depuis l'Analyse</button></div>
+    </div>
+    <p class="hint" id="cal-status">Renseigne l'instrument, l'entrée et le Stop Loss.</p>
+  </div>
+  <div class="card" id="cal-result-card" hidden>
+    <h2>Résultat</h2>
+    <div id="cal-result"></div>
+  </div>
+  <div class="card" id="cal-contract-card" hidden>
+    <h2>Caractéristiques du contrat (MT5)</h2>
+    <div id="cal-contract"></div>
   </div>
 </section>
 
@@ -1555,47 +1615,37 @@ window.mtCancel=async id=>{
  try{await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'ORDER_CANCEL',orderId:id})});toast('Ordre annulé ✓');mtOrdersRender();}
  catch(e){toast('Erreur : '+e.message,'err',4000);}
 };
-const MT={
- ws:null,ready:null,seq:0,pending:new Map(),
- cfg(){return load('smc_mt',{key:'',bridge:''});},
- connect(){
-  const c=MT.cfg();
-  if(!c.bridge||!c.key)return Promise.reject(new Error('URL WebSocket ou clé du bridge manquante'));
-  if(MT.ws&&MT.ws.readyState===1)return Promise.resolve();
-  if(MT.ready)return MT.ready;
-  MT.ready=new Promise((res,rej)=>{
-   let ws;
-   try{ws=new WebSocket(c.bridge);}catch(e){MT.ready=null;return rej(new Error('URL WebSocket invalide'));}
-   MT.ws=ws;
-   ws.onopen=()=>ws.send(JSON.stringify({auth:c.key}));
-   ws.onmessage=ev=>{
-    let m;try{m=JSON.parse(ev.data);}catch(e){return;}
-    if(m.auth==='ok'){MT.ready=null;return res();}
-    if(m.auth==='refused'){MT.ready=null;return rej(new Error('clé du bridge refusée'));}
-    const p=MT.pending.get(m.id);
-    if(p){MT.pending.delete(m.id);m.error?p.rej(new Error(m.error)):p.res(m.data);}
-   };
-   ws.onerror=()=>{MT.ready=null;rej(new Error('connexion WebSocket impossible'));};
-   ws.onclose=()=>{
-    MT.ws=null;MT.ready=null;
-    for(const p of MT.pending.values())p.rej(new Error('connexion au bridge fermée'));
-    MT.pending.clear();
-   };
-  });
-  return MT.ready;
- },
- async call(path,opts={}){
-  await MT.connect();
-  const action={'/account-information':'account','/positions':'positions','/orders':'orders','/trade':'trade','/history':'history'}[path];
-  if(!action)throw new Error('action inconnue : '+path);
-  const body=opts.body?JSON.parse(opts.body):undefined;
-  const id=++MT.seq;
-  return new Promise((res,rej)=>{
-   MT.pending.set(id,{res,rej});
-   MT.ws.send(JSON.stringify({id,action,body}));
-   setTimeout(()=>{if(MT.pending.has(id)){MT.pending.delete(id);rej(new Error('délai dépassé (bridge)'));}},20000);
-  });
- }
+/* Le client moderne (mt5-link.js) fournit window.MT (MTCompat).
+   On ne redéclare PAS de MT local : cela masquerait le module et renverrait
+   une configuration vide (smc_mt n'existe plus depuis la migration).
+   Le module gère lui-même l'authentification et les appels REST. */
+/* Le client moderne (mt5-link.js) est chargé APRÈS ce script inline.
+   On résout le client au moment de l'appel via MT5Link (référence directe)
+   et JAMAIS via window.MT, qui peut pointer sur cet objet (récursion). */
+const MT = {
+  ws: null, ready: null, seq: 0, pending: new Map(),
+  _client() {
+    const c = window.MT5Link;
+    return (c && typeof c.call === 'function') ? c : null;
+  },
+  cfg() {
+    const c = this._client();
+    if (c && typeof c.cfg === 'function') {
+      const v = c.cfg();
+      return { url: v.url, bridge: v.url, key: v.key, account: v.name, name: v.name };
+    }
+    return load('smc_mt', { key: '', bridge: '' });
+  },
+  async connect() {
+    const c = this._client();
+    if (c && typeof c.connect === 'function') return c.connect();
+    throw new Error('Client MT5 non chargé');
+  },
+  async call(path, opts) {
+    const c = this._client();
+    if (c && typeof c.call === 'function') return c.call(path, opts);
+    throw new Error('Client MT5 non chargé');
+  },
 };
 /* ═══════════════ JOURNAL ↔ MT5 : suivi des ordres et résultats ═══════════════ */
 let mtTracking=false;
@@ -2042,7 +2092,7 @@ async function renderInvalidations(){
  const boxS=$('inv-signals'),boxR=$('inv-rows'),st=$('inv-state');
  if(!boxS||!boxR)return;
  st.textContent='Chargement…';
- if(!window.MT||!MT.cfg||!MT.cfg().url){
+ if(!window.MT||!MT.cfg||!(MT.cfg().url||MT.cfg().bridge)){
   boxS.innerHTML='<div class="empty">Liaison MT5 non configurée (onglet Connexion)</div>';
   boxR.innerHTML='';st.textContent='—';return;
  }
@@ -2092,6 +2142,437 @@ async function renderInvalidations(){
  }
 }
 
+/* ═══════════════ SMC_CALC : calculateur de position (données MT5) ═══════════════ */
+const CAL={spec:null,lastSymbol:null,timer:null};
+
+function calNum(id){const e=$(id);if(!e)return NaN;const v=parseFloat(String(e.value).replace(',','.'));return Number.isFinite(v)?v:NaN;}
+
+/* Taille de position théorique.
+   risque en devise / (distance au SL en prix / tickSize * tickValue) = lots */
+function calCompute(spec,capital,riskPct,entry,sl,tp,dir){
+  const pointDistance = Math.abs(entry - sl);
+  const tpDistance = (tp===tp && isFinite(tp)) ? Math.abs(tp - entry) : NaN;
+  const tickSize = spec.tickSize || spec.point || 0.01;
+  const tickValue = spec.tickValueProfit || spec.tickValue || 0;
+  const cs = spec.contractSize || 1;
+  const riskMoney = capital * riskPct / 100;
+  if(!(pointDistance > 0)) return {error:'La distance au Stop Loss est nulle.'};
+
+  // perte d'un lot sur la distance du SL
+  let lossPerLot;
+  if(tickValue > 0 && tickSize > 0){
+    lossPerLot = (pointDistance / tickSize) * tickValue;
+  } else {
+    lossPerLot = pointDistance * cs;   // repli : valeur au point = contrat
+  }
+  if(!(lossPerLot > 0)) return {error:'Impossible de valoriser la distance (contrat sans valeur de tick).'};
+
+  const rawLots = riskMoney / lossPerLot;
+  const step = spec.volumeStep || 0.01;
+  const minV = spec.minVolume || step;
+  const maxV = spec.maxVolume || 100;
+  let lots;
+  if(rawLots < minV){
+    // le lot minimum coûte plus que le risque accepté : on le signale
+    lots = minV;
+  } else {
+    // arrondi INFÉRIEUR au pas de volume (approche conservatrice du risque)
+    lots = Math.floor(rawLots / step) * step;
+    lots = Math.round(lots * 1e8) / 1e8;
+    if(lots < minV) lots = minV;
+  }
+  if(lots > maxV) lots = maxV;
+
+  const actualRisk = lossPerLot * lots;
+  const reward = (tpDistance === tpDistance) ? (tpDistance / tickSize) * tickValue * lots : NaN;
+  const rr = (tpDistance === tpDistance && pointDistance > 0) ? tpDistance / pointDistance : NaN;
+  const capped = rawLots < minV ? 'minimum' : (lots > rawLots ? 'arrondi' : (rawLots > maxV ? 'maximum' : ''));
+
+  return {
+    lots, rawLots, riskMoney, lossPerLot, actualRisk, reward, rr,
+    pointDistance, tpDistance, capped,
+    riskPctActual: capital > 0 ? actualRisk / capital * 100 : NaN,
+    spreadCost: (spec.spread && tickValue) ? (spec.spread * tickValue * lots) : NaN,
+    margin: null,
+  };
+}
+
+async function calLoadSymbol(symbol){
+  if(!window.MT || !MT.cfg || !(MT.cfg().url||MT.cfg().bridge)) throw new Error('Liaison MT5 non configurée');
+  const spec = await MT.call('/symbol/' + encodeURIComponent(symbol));
+  if(!spec || !spec.name) throw new Error('Symbole introuvable sur MT5 : ' + symbol);
+  CAL.spec = spec; CAL.lastSymbol = symbol;
+  return spec;
+}
+
+function calRenderContract(spec){
+  const card=$('cal-contract-card'),box=$('cal-contract');
+  if(!card||!box)return;
+  card.hidden=false;
+  const rows=[
+    ['Nom MT5',spec.name],['Description',spec.description||'—'],
+    ['Devise du profit',spec.currencyProfit||'—'],
+    ['Taille de contrat',spec.contractSize],['Taille du tick',spec.tickSize],
+    ['Valeur du tick (profit)',spec.tickValueProfit],['Valeur du tick (perte)',spec.tickValueLoss],
+    ['Lot minimum',spec.minVolume],['Pas de volume',spec.volumeStep],['Lot maximum',spec.maxVolume],
+    ['Stops level (points)',spec.stopsLevel],['Freeze level',spec.freezeLevel],
+    ['Bid',spec.bid],['Ask',spec.ask],['Spread (points)',spec.spread],
+  ];
+  box.innerHTML='<div class="scroll"><table class="tbl">'+
+    rows.map(r=>'<tr><td>'+esc(String(r[0]))+'</td><td class="mono">'+esc(String(r[1]===undefined?'—':r[1]))+'</td></tr>').join('')+
+    '</table></div>';
+}
+
+function calRenderResult(r,spec,capital){
+  const card=$('cal-result-card'),box=$('cal-result');
+  if(!card||!box)return;
+  card.hidden=false;
+  if(r.error){box.innerHTML='<div class="empty down">'+esc(r.error)+'</div>';return;}
+  const warn = [];
+  if(r.capped==='minimum') warn.push('Le lot minimum ('+spec.minVolume+') dépasse ton risque : la perte réelle serait de '+fmtMoney(r.actualRisk)+' au lieu de '+fmtMoney(r.riskMoney)+'. Élargis le SL ou augmente le capital.');
+  if(r.capped==='maximum') warn.push('Plafonné au lot maximum du broker ('+spec.maxVolume+').');
+  if(spec.stopsLevel && r.pointDistance/spec.tickSize < spec.stopsLevel)
+    warn.push('Le SL est plus serré que le "stops level" du broker ('+spec.stopsLevel+' points) : MT5 risque de refuser l\'ordre.');
+  if(!(r.rr>=2)) warn.push('R/R = '+(isFinite(r.rr)?r.rr.toFixed(2):'—')+' : sous le minimum de 2 exigé par la stratégie.');
+  box.innerHTML=
+   '<div class="grid3">'+
+    '<div class="field"><label>Volume à ouvrir</label><b class="mono" style="font-size:20px">'+r.lots.toFixed(2)+' lot</b></div>'+
+    '<div class="field"><label>Risque réel</label><b class="mono '+(r.actualRisk<=r.riskMoney*1.02?'up':'down')+'">'+fmtMoney(r.actualRisk)+' ('+r.riskPctActual.toFixed(2)+' %)</b></div>'+
+    '<div class="field"><label>Risque accepté</label><b class="mono">'+fmtMoney(r.riskMoney)+'</b></div>'+
+   '</div>'+
+   '<div class="grid3">'+
+    '<div class="field"><label>Gain potentiel au TP</label><b class="mono '+(r.reward>=0?'up':'down')+'">'+(isFinite(r.reward)?'+'+fmtMoney(r.reward):'—')+'</b></div>'+
+    '<div class="field"><label>Ratio R/R</label><b class="mono">'+(isFinite(r.rr)?'1 : '+r.rr.toFixed(2):'—')+'</b></div>'+
+    '<div class="field"><label>Volume théorique</label><b class="mono">'+r.rawLots.toFixed(4)+' lot</b></div>'+
+   '</div>'+
+   '<div class="grid3">'+
+    '<div class="field"><label>Distance au SL</label><b class="mono">'+r.pointDistance+' ('+(r.pointDistance/spec.tickSize).toFixed(0)+' points)</b></div>'+
+    '<div class="field"><label>Distance au TP</label><b class="mono">'+(isFinite(r.tpDistance)?r.tpDistance+' ('+(r.tpDistance/spec.tickSize).toFixed(0)+' points)':'—')+'</b></div>'+
+    '<div class="field"><label>Coût du spread</label><b class="mono">'+(isFinite(r.spreadCost)?fmtMoney(r.spreadCost):'—')+'</b></div>'+
+   '</div>'+
+   (warn.length?'<div style="margin-top:10px">'+warn.map(w=>'<p class="hint down">⚠️ '+esc(w)+'</p>').join('')+'</div>':'');
+
+  // prochaine étape : pré-remplir le formulaire d'ordre
+  const adv=document.createElement('div');
+  adv.style.marginTop='10px';
+  adv.innerHTML='<button class="btn ok" id="cal-send">📤 Envoyer cet ordre à MT5</button>';
+  box.appendChild(adv);
+  const b=$('cal-send');
+  if(b)b.onclick=()=>calSend(spec);
+}
+
+async function calSend(spec){
+  try{
+    const dir=$('cal-dir').value, entry=calNum('cal-entry'), sl=calNum('cal-sl'), tp=calNum('cal-tp');
+    const capital=calNum('cal-bal'), riskPct=calNum('cal-risk');
+    const r=calCompute(spec,capital,riskPct,entry,sl,tp,dir);
+    if(r.error)return toast(r.error,'warn');
+    if(!confirm('Envoyer '+spec.name+' '+dir.toUpperCase()+' '+r.lots.toFixed(2)+' lot ?\n\nPerte au SL : '+fmtMoney(r.actualRisk)+'\nGain au TP : '+fmtMoney(r.reward)+'\n\nOK = position au marché avec SL/TP\nAnnuler = ordre en attente sur l\'entrée')){
+      const body={symbol:spec.name,side:dir,kind:'limit',price:entry,volume:r.lots,sl,tp};
+      const rr=await MT.call('/pending',{method:'POST',body});
+      toast(rr&&rr.success?'Ordre en attente placé ✓':'Refusé : '+((rr&&(rr.comment||rr.stringCode))||'?'),rr&&rr.success?'ok':'warn',5000);
+    }else{
+      const body={actionType:dir==='buy'?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:spec.name,volume:r.lots,stopLoss:sl,takeProfit:tp};
+      const rr=await MT.call('/trade',{method:'POST',body});
+      const done=rr&&(rr.success||rr.stringCode==='TRADE_RETCODE_DONE');
+      toast(done?'Position ouverte ✓':'Refusé : '+((rr&&(rr.comment||rr.stringCode))||'?'),done?'ok':'warn',5000);
+    }
+    if(typeof journalAdd==='function'){/* journal alimenté par le flux MT5 */}
+    try{ if(typeof mtRefresh==='function')mtRefresh(); }catch(e){}
+  }catch(e){toast('Erreur envoi : '+e.message,'err',4500);}
+}
+
+async function calRun(){
+  const st=$('cal-status');
+  const symbol=$('cal-sym').value;
+  const capital=calNum('cal-bal'), riskPct=calNum('cal-risk');
+  let entry=calNum('cal-entry'), sl=calNum('cal-sl'), tp=calNum('cal-tp');
+  if(!symbol){st.textContent='Choisis un instrument.';return;}
+  if(!(capital>0)){st.textContent='Capital invalide.';return;}
+  if(!(riskPct>0)){st.textContent='Risque invalide.';return;}
+  st.textContent='Lecture du contrat sur MT5…';
+  try{
+    const spec=await calLoadSymbol(symbol);
+    // pré-remplissage : entrée = ask/bid courant si vide
+    if(!(entry===entry)){entry=($('cal-dir').value==='buy'?spec.ask:spec.bid);$('cal-entry').value=entry;}
+    if(!(sl===sl)){st.textContent='Renseigne le Stop Loss.';calRenderContract(spec);return;}
+    const r=calCompute(spec,capital,riskPct,entry,sl,tp,$('cal-dir').value);
+    calRenderContract(spec);
+    calRenderResult(r,spec,capital);
+    st.textContent=r.error?('Erreur : '+r.error):('Calculé · '+spec.name+' · contrat '+spec.contractSize+' · tick '+spec.tickSize);
+  }catch(e){st.textContent='Erreur : '+e.message;}
+}
+
+function calFromAnalysis(){
+  // reprend le dernier setup de l'onglet Analyse (variable globale)
+  const a=window.lastAnalysis;
+  if(!a||!a.lv){toast('Aucune analyse disponible : lance d\'abord une analyse','warn',3500);return;}
+  const el=$('cal-sym');
+  const found=[...el.options].find(o=>o.value===a.sym);
+  if(found)el.value=a.sym;
+  $('cal-entry').value=a.lv.en;
+  $('cal-sl').value=a.lv.sl;
+  $('cal-tp').value=a.lv.tp;
+  $('cal-dir').value=(a.signal==='ACHAT')?'buy':'sell';
+  toast('Pré-rempli depuis '+a.sym+' '+a.signal,'ok',3000);
+  calRun();
+}
+
+function initCalc(){
+  const sel=$('cal-sym');
+  if(!sel)return;
+  // remplir la liste selon la source enregistrée (mt5 par défaut, tradecalc sinon)
+  const savedSrc=load('smc_calc_source','mt5');
+  tcFillSymbols(savedSrc).catch(()=>{});
+  if($('cal-bal'))$('cal-bal').value=load('smc_calc_cap',1000);
+  if($('cal-risk'))$('cal-risk').value=load('smc_calc_risk',1);
+  // source : MT5 / Deriv (tradecalc) / WellTrade (tradecalc)
+  const src=$('cal-source');
+  if(src){
+    src.value=load('smc_calc_source','mt5');
+    src.onchange=async()=>{
+      store('smc_calc_source',src.value);
+      await tcFillSymbols(src.value);
+      tcQuoteLine();
+    };
+  }
+  $('cal-sym').addEventListener('change',()=>{ CAL.spec=null; tcQuoteLine(); });
+  $('cal-dir').addEventListener('change',tcQuoteLine);
+  $('cal-run').onclick=async()=>{
+    const source=src?src.value:'mt5';
+    const raw=$('cal-sym').value||'';
+    if(source!=='mt5'&&raw.startsWith('tc:'))return tcRun();
+    return calRun();
+  };
+  if($('cal-from-analysis'))$('cal-from-analysis').onclick=calFromAnalysis;
+  ['cal-bal','cal-risk','cal-entry','cal-sl','cal-tp','cal-dir','cal-sym'].forEach(id=>{
+    const e=$(id);if(e)e.addEventListener('change',()=>{
+      if(id==='cal-bal')store('smc_calc_cap',calNum('cal-bal'));
+      if(id==='cal-risk')store('smc_calc_risk',calNum('cal-risk'));
+    });
+  });
+  // onglet : calculer au premier affichage
+  document.querySelectorAll('nav button').forEach(b=>{
+    if(b.dataset.p==='calc')b.addEventListener('click',()=>{ setTimeout(()=>{ try{calRun();}catch(e){} },300); });
+  });
+}
+
+/* ═══════════════ TRADECALC : API Trade Calculator (welltrade + deriv) ═══════════════
+   Endpoints publics validés :
+     bootstrap.php  : liste des instruments (769)
+     instrument.php : spécifications de contrat
+     quotes.php     : cotations temps réel des collecteurs MT5
+     calculate.php  : moteur de calcul officiel
+   Aucune clé requise. Utilisé pour les instruments hors broker (WellTrade). */
+const TRADECALC={
+  base:'https://tradecalc.site/api/',
+  ready:false, instruments:[], byId:new Map(),
+  providers:[], categories:[], error:'', loading:null, quotesBySym:new Map(),
+};
+
+async function tcFetch(path,opts){
+  const ctrl=new AbortController();
+  const t=setTimeout(()=>ctrl.abort(),15000);
+  try{
+    const r=await fetch(TRADECALC.base+path,Object.assign({
+      headers:{Accept:'application/json'},signal:ctrl.signal
+    },opts||{}));
+    const j=await r.json();
+    if(!r.ok||!j||j.ok===false)throw new Error((j&&j.error&&j.error.message)||('HTTP '+r.status));
+    return j;
+  }catch(e){
+    if(e.name==='AbortError')throw new Error('Calculateur Trading ne répond pas');
+    if(!e.message||e.message==='Failed to fetch')throw new Error('Calculateur Trading injoignable (réseau)');
+    throw e;
+  }finally{clearTimeout(t);}
+}
+
+async function tcLoadBootstrap(force){
+  if(TRADECALC.ready&&!force)return TRADECALC;
+  if(TRADECALC.loading)return TRADECALC.loading;
+  TRADECALC.loading=(async()=>{
+    try{
+      const j=await tcFetch('bootstrap.php');
+      TRADECALC.instruments=j.instruments||[];
+      TRADECALC.providers=j.providers||[];
+      TRADECALC.categories=j.categories||[];
+      TRADECALC.byId=new Map(TRADECALC.instruments.map(x=>[String(x.id),x]));
+      TRADECALC.ready=true;TRADECALC.error='';
+      return TRADECALC;
+    }catch(e){
+      TRADECALC.error=e.message;TRADECALC.ready=false;
+      throw e;
+    }finally{TRADECALC.loading=null;}
+  })();
+  return TRADECALC.loading;
+}
+
+function tcInstrumentsOf(provider){
+  return TRADECALC.instruments.filter(x=>x.provider===provider&&x.is_available!==0);
+}
+
+/* Remplit #cal-sym selon la source choisie */
+async function tcFillSymbols(source){
+  const sel=$('cal-sym');if(!sel)return;
+  sel.innerHTML='';
+  if(source==='mt5'){
+    sel.innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>
+      '<optgroup label="'+esc(cat)+'">'+list.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('')+'</optgroup>'
+    ).join('');
+    return;
+  }
+  sel.innerHTML='<option>Chargement…</option>';
+  try{
+    await tcLoadBootstrap();
+    const list=tcInstrumentsOf(source);
+    if(!list.length){sel.innerHTML='<option>Aucun instrument</option>';return;}
+    // regrouper par catégorie lisible
+    const byCat=new Map();
+    for(const x of list){
+      const k=x.category_label||x.category||'Autres';
+      if(!byCat.has(k))byCat.set(k,[]);
+      byCat.get(k).push(x);
+    }
+    sel.innerHTML=[...byCat.entries()].map(([cat,arr])=>
+      '<optgroup label="'+esc(cat)+' ('+arr.length+')">'+
+      arr.map(x=>'<option value="tc:'+x.id+'">'+esc(x.symbol)+'</option>').join('')+'</optgroup>'
+    ).join('');
+    $('cal-quote').textContent=list.length+' instruments '+(source==='welltrade'?'WellTrade':'Deriv')+' disponibles.';
+  }catch(e){
+    sel.innerHTML='<option>Erreur : '+esc(e.message)+'</option>';
+    $('cal-quote').textContent='Calculateur Trading : '+e.message;
+  }
+}
+
+/* Cotations temps réel pour un lot d'instruments */
+async function tcQuotes(ids){
+  const j=await tcFetch('quotes.php?ids='+ids.join(','));
+  const map=new Map();
+  for(const q of (j.quotes||[]))map.set(String(q.instrument_id),q);
+  return {map,serverTime:j.server_time,collectors:j.collectors||[]};
+}
+
+/* Calcul via le moteur OFFICIEL de tradecalc */
+async function tcCalculate(payload){
+  const j=await tcFetch('calculate.php',{
+    method:'POST',
+    headers:{Accept:'application/json','Content-Type':'application/json'},
+    body:JSON.stringify(payload)
+  });
+  const c=j.calculation||{};
+  if(c.status!=='ok'){
+    const e=(c.errors||[])[0];
+    throw new Error(e?(e.message+' ('+e.field+')'):'Calcul refusé');
+  }
+  return c.result;
+}
+
+/* Affichage du résultat au format tradecalc */
+function tcRenderResult(r,instrumentId){
+  const card=$('cal-result-card'),box=$('cal-result');
+  if(!card||!box)return;
+  card.hidden=false;
+  const inst=TRADECALC.byId.get(String(instrumentId));
+  const warn=[];
+  if(r.lot_constraint==='min')warn.push('Lot minimum imposé : risque réel '+r.real_risk+' '+r.loss_currency+' ('+r.real_risk_pct+' %) au lieu de '+r.target_risk+'.');
+  if(r.lot_constraint==='max')warn.push('Plafonné au lot maximum du broker.');
+  if(!r.target_respected)warn.push('Le risque cible n\'est pas respecté (écart '+r.risk_diff_pct+' %).');
+  if(r.rr&&parseFloat(r.rr)<2)warn.push('R/R = '+r.rr_label+' : sous le minimum de 2.');
+  if(r.fees_known===false)warn.push('Frais/commissions/swaps inconnus : résultat brut, hors frais.');
+  box.innerHTML=
+   '<div class="grid3">'+
+    '<div class="field"><label>Volume à ouvrir</label><b class="mono" style="font-size:20px">'+r.lot+' lot</b></div>'+
+    '<div class="field"><label>Risque réel</label><b class="mono '+(r.target_respected?'up':'down')+'">'+r.real_risk+' '+r.loss_currency+' ('+r.real_risk_pct+' %)</b></div>'+
+    '<div class="field"><label>Risque cible</label><b class="mono">'+r.target_risk+' '+r.account_currency+'</b></div>'+
+   '</div>'+
+   '<div class="grid3">'+
+    '<div class="field"><label>Gain potentiel</label><b class="mono up">'+(r.gross_gain!=null?'+'+r.gross_gain+' '+r.profit_currency:'—')+'</b></div>'+
+    '<div class="field"><label>R/R</label><b class="mono">'+(r.rr_label||'—')+'</b></div>'+
+    '<div class="field"><label>Volume théorique</label><b class="mono">'+(r.theoretical_lot||'—')+' lot</b></div>'+
+   '</div>'+
+   '<div class="grid3">'+
+    '<div class="field"><label>Distance SL</label><b class="mono">'+r.sl_distance+' ('+r.sl_distance_points+' points)</b></div>'+
+    '<div class="field"><label>Distance TP</label><b class="mono">'+(r.tp_distance||'—')+' ('+(r.tp_distance_points||'—')+' points)</b></div>'+
+    '<div class="field"><label>Perte d\'un lot au SL</label><b class="mono">'+r.loss_per_lot_account+' '+r.loss_currency+'</b></div>'+
+   '</div>'+
+   '<p class="hint">'+(inst?esc(inst.symbol)+' · '+esc(inst.provider_label||''):'')+' · contrat '+(r.contract&&r.contract.contract_size)+' · tick '+(r.contract&&r.contract.tick_size)+' · source '+esc((r.contract&&r.contract.data_source)||'')+'</p>'+
+   (warn.length?'<div style="margin-top:8px">'+warn.map(w=>'<p class="hint down">⚠️ '+esc(w)+'</p>').join('')+'</div>':'');
+}
+
+/* Calcule via tradecalc pour un instrument externe */
+async function tcRun(){
+  const st=$('cal-status');
+  const source=$('cal-source').value;
+  const raw=$('cal-sym').value||'';
+  if(!raw.startsWith('tc:')){await calRun();return;}
+  const id=raw.slice(3);
+  const inst=TRADECALC.byId.get(id);
+  const capital=calNum('cal-bal'),riskPct=calNum('cal-risk'),cur=$('cal-cur').value||'USD';
+  let entry=calNum('cal-entry'),sl=calNum('cal-sl'),tp=calNum('cal-tp');
+  if(!(capital>0)){st.textContent='Capital invalide.';return;}
+  if(!(riskPct>0)){st.textContent='Risque invalide.';return;}
+  st.textContent='Lecture du contrat '+(inst?inst.symbol:id)+'…';
+  try{
+    if(!entry===entry||entry!==entry){
+      const q=await tcQuotes([id]);
+      const quote=q.map.get(id);
+      if(quote){entry=parseFloat($('cal-dir').value==='buy'?quote.ask:quote.bid);$('cal-entry').value=entry;}
+    }
+    if(entry!==entry){st.textContent='Renseigne l\'entrée (ou choisis un instrument coté).';return;}
+    if(sl!==sl){st.textContent='Renseigne le Stop Loss.';return;}
+    const payload={
+      account_currency:cur, capital, risk_value:riskPct,
+      side:$('cal-dir').value, entry, stop_loss:sl,
+      instrument_id:+id, lang:'fr',
+    };
+    if(tp===tp)payload.take_profit=tp;
+    const r=await tcCalculate(payload);
+    // afficher les specs du contrat
+    try{
+      const det=await tcFetch('instrument.php?id='+id);
+      const i2=det.instrument||{};
+      const card=$('cal-contract-card'),box=$('cal-contract');
+      if(card&&box){
+        card.hidden=false;
+        const rows=[['Nom',i2.symbol],['Courtier',i2.provider_label],['Description',i2.description],
+          ['Catégorie',i2.category_label],['Type',i2.instrument_type],
+          ['Taille de contrat',i2.contract_size],['Taille du tick',i2.tick_size],
+          ['Valeur du tick',i2.tick_value],['Valeur tick profit',i2.tick_value_profit],
+          ['Valeur tick perte',i2.tick_value_loss],['Point size',i2.point_size],
+          ['Lot minimum',i2.min_lot],['Pas de volume',i2.lot_step],['Lot maximum',i2.max_lot],
+          ['Devise du profit',i2.profit_currency],['Swap long',i2.swap_long],['Swap short',i2.swap_short],
+          ['Stops level',i2.mt5_extra&&i2.mt5_extra.stops_level],['Spread flottant',i2.mt5_extra&&i2.mt5_extra.spread_float],
+          ['Mode de calcul',i2.calc_method],['Chemin MT5',i2.mt5_path],
+          ['Vérifié le',i2.verified_at]];
+        box.innerHTML='<div class="scroll"><table class="tbl">'+
+          rows.map(x=>'<tr><td>'+esc(String(x[0]))+'</td><td class="mono">'+esc(String(x[1]===undefined||x[1]===null?'—':x[1]))+'</td></tr>').join('')+
+          '</table></div>';
+      }
+    }catch(e2){}
+    tcRenderResult(r,id);
+    st.textContent='Calculé via Calculateur Trading · '+(inst?inst.symbol:id)+' · '+(inst?inst.provider_label:'');
+  }catch(e){st.textContent='Erreur : '+e.message;}
+}
+
+/* Cotation live affichée sous les champs */
+async function tcQuoteLine(){
+  const source=$('cal-source').value;
+  const raw=$('cal-sym').value||'';
+  const line=$('cal-quote');if(!line)return;
+  if(source==='mt5'||!raw.startsWith('tc:'))return;
+  const id=raw.slice(3);
+  try{
+    const q=await tcQuotes([id]);
+    const quote=q.map.get(id);
+    if(!quote){line.textContent='Aucune cotation disponible pour cet instrument.';return;}
+    const fresh={live:'en direct',delayed:'différée',closed:'marché fermé',stale:'maintenance',unavailable:'indisponible'}[quote.freshness]||quote.freshness;
+    line.textContent='Bid '+quote.bid+' · Ask '+quote.ask+' · spread '+quote.spread+' ('+quote.spread_points+' pts) · '+fresh+' · il y a '+quote.age_seconds+' s';
+    if($('cal-entry')&&!$('cal-entry').value){
+      $('cal-entry').value=($('cal-dir').value==='buy'?quote.ask:quote.bid);
+    }
+  }catch(e){line.textContent='Cotation indisponible : '+e.message;}
+}
+
 async function init(){
  await registerSW();
  initTheme();initTabs();
@@ -2099,6 +2580,7 @@ async function init(){
  $('symbol').addEventListener('change',startTicker);
  initBacktestUI();initSettings();initMT5();
  initAnalysisExtras();
+ try{initCalc();}catch(e){console.warn('calc',e);}
  $('diag-sym').onclick=diagDerivSymbols;
  const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
  $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistré sur cet appareil ✓');};

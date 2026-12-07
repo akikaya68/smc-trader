@@ -224,7 +224,13 @@
     set ready(v) { },
     get ws() { return null; },
     set ws(v) { },
-    cfg() { const c = cfg(); return { key: c.key, bridge: c.url, account: c.name }; },
+    cfg() {
+      // MTCompat.cfg : objet {key, bridge, account} attendu par le code du site.
+      // On lit la configuration à chaque appel (jamais mise en cache) car
+      // l'utilisateur peut la saisir après le chargement de la page.
+      const c = cfg();
+      return { key: c.key, url: c.url, bridge: c.url, account: c.name };
+    },
     async connect() {
       if (!configured()) throw new Error('MT5 non configuré');
       if (online) return true;
@@ -244,7 +250,16 @@
         '/cancel': { path: '/cancel', method: 'POST', body },
       };
       const spec = map[path];
-      if (!spec) throw new Error('action inconnue : ' + path);
+      if (!spec) {
+        // Endpoints supplémentaires (backtest vs réel, invalidations…) :
+        // on les relaie directement au pont au lieu de les refuser.
+        if (/^\/(history\/orders|invalidations|candles|snapshot|symbol|size|breakeven|trail|partial|pending|orders)/.test(path)) {
+          const method = (opts && opts.method) || 'GET';
+          const r2 = await api(path, { method, body: body });
+          return r2;
+        }
+        throw new Error('action inconnue : ' + path);
+      }
       const r = await api(spec.path, { method: spec.method, body: spec.body });
       if (path === '/trade' && r && r.success === false && r.stringCode) {
         return Object.assign({ success: false }, r);
@@ -793,8 +808,11 @@
     // mtTrack inactif pour ne jamais écrire de faux résultats dans le journal.
     window.mtTrack = async function () { };
     if (window.MT && typeof window.MT === 'object') {
-      window.MT.cfg = MTCompat.cfg;
-      window.MT.call = MTCompat.call;
+      // IMPORTANT : cfg/call lisent l'état du module (closure). Si on les
+      // affecte détachées (window.MT.cfg = MTCompat.cfg), la fermeture est
+      // perdue et cfg() renvoie une valeur vide. On les lie explicitement.
+      window.MT.cfg = function () { return MTCompat.cfg(); };
+      window.MT.call = function (path, opts) { return MTCompat.call(path, opts); };
     }
   }
 
