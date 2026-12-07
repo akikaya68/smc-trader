@@ -159,10 +159,25 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
           <option value="8">Toutes les 8 h</option>
           <option value="12">Toutes les 12 h</option>
         </select></div>
-      <div class="field"><label>&nbsp;</label>
-        <button class="btn primary" id="an-scan-toggle" style="margin:0">▶️ Démarrer la recherche auto</button></div>
+      <div class="field"><label for="an-scan-limit">Plafond « Tout le marché »</label>
+        <select id="an-scan-limit">
+          <option value="10">10 instruments</option>
+          <option value="15">15 instruments</option>
+          <option value="20" selected>20 instruments</option>
+          <option value="30">30 instruments</option>
+          <option value="50">50 instruments</option>
+          <option value="82">Tous (82 — lent)</option>
+        </select></div>
     </div>
+    <button class="btn primary" id="an-scan-toggle">▶️ Démarrer la recherche auto</button>
+    <button class="btn bad" id="an-scan-cancel" style="display:none">⏹ Annuler la recherche en cours</button>
     <p class="hint" id="an-scan-state">Inactif · aucune recherche automatique en cours</p>
+    <div id="an-progress-wrap" style="display:none;margin:6px 0">
+      <div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden">
+        <div id="an-progress-bar" style="height:100%;width:0%;background:var(--blue);transition:width .2s"></div>
+      </div>
+      <p class="hint" id="an-progress-text" style="margin-top:4px"></p>
+    </div>
     <p class="hint">Chaque cycle analyse <strong>la portée choisie ci-dessus</strong> (un instrument, une famille, ma sélection ou tout le marché) avec les mêmes règles que l'analyse manuelle. Les setups valides sont enregistrés au Journal, puis envoyés à MT5 selon le réglage « Envoi vers MT5 ». La recherche continue tant que l'onglet reste ouvert.</p>
   </div>
   <div class="field">
@@ -1122,13 +1137,63 @@ function reportTick(){
  }
 }
 /* ═══════════════ ANALYSE PAR LOT : famille ou sélection ═══════════════ */
+/* ═══════════════ SMC_BATCH_V2 : sélection des cibles ═══════════════ */
+/* Plafond « Tout le marché » : échantillon équilibré, les plus liquides
+   de chaque famille d'abord (Forex majeures, métaux, indices, crypto, puis
+   synthétiques), au lieu de 82 instruments analysés en 6 minutes. */
+const TRADE_PRIORITY=['EUR/USD','GBP/USD','USD/JPY','XAU/USD','SPX','NDX','DAX','FTSE','BTC/USD','ETH/USD',
+ 'AUD/USD','USD/CAD','USD/CHF','GBP/JPY','EUR/JPY','XAG/USD','Volatility 75 Index','Volatility 100 Index'];
+
+function balancedMarket(limit){
+ const limitN=Math.max(1,+limit||20);
+ const all=Object.values(SYMBOLS).reduce((a,b)=>a.concat(b),[]);
+ if(limitN>=all.length)return all.slice();
+ const out=[],used=new Set();
+ // 1) ordre de priorité
+ for(const sym of TRADE_PRIORITY){ if(out.length>=limitN)break; if(all.includes(sym)&&!used.has(sym)){out.push(sym);used.add(sym);} }
+ // 2) compléter en tournant sur les familles (équité)
+ if(out.length<limitN){
+  const fams=Object.entries(SYMBOLS).map(([k,v])=>({k,list:v.slice()}));
+  let turn=0;
+  while(out.length<limitN&&turn<200){
+   let added=false;
+   for(const f of fams){
+    if(out.length>=limitN)break;
+    while(f.list.length&&used.has(f.list[0]))f.list.shift();
+    if(f.list.length){const x=f.list.shift();out.push(x);used.add(x);added=true;}
+   }
+   if(!added)break;
+   turn++;
+  }
+ }
+ return out;
+}
+
 function batchList(){
- if($('an-scope').value==='fam')return SYMBOLS[$('an-family').value]||[];
- // l'onglet Scan a été supprimé : la sélection vient du multi-sélecteur de l'analyse
- const multi=[...document.querySelectorAll('#an-picks .an-pick:checked')].map(c=>c.value);
- if(multi.length)return multi;
+ const scope=$('an-scope').value;
+ if(scope==='fam')return SYMBOLS[$('an-family').value]||[];
+ if(scope==='wl'){
+  const multi=[...document.querySelectorAll('#an-picks .an-pick:checked')].map(c=>c.value);
+  return multi;
+ }
+ if(scope==='all')return balancedMarket(($('an-scan-limit')||{}).value||20);
  return Object.values(SYMBOLS).reduce((a,b)=>a.concat(b),[]);
 }
+/* État partagé pour l'annulation et la progression */
+const BATCH={cancel:false,running:false,done:0,total:0};
+function batchProgress(done,total,sym,t0){
+ BATCH.done=done;BATCH.total=total;
+ const w=$('an-progress-wrap'),b=$('an-progress-bar'),t=$('an-progress-text');
+ if(!w||!b||!t)return;
+ w.style.display='block';
+ const pct=total?Math.round(done/total*100):0;
+ b.style.width=pct+'%';
+ const el=Math.max(0,Math.round((Date.now()-t0)/1000));
+ const eta=done>0?Math.max(0,Math.round(el/done*(total-done))):0;
+ t.textContent=done+'/'+total+(sym?' · '+sym:'')+' · '+el+' s'+(eta?' · reste ~'+eta+' s':'');
+}
+function batchProgressHide(){const w=$('an-progress-wrap');if(w)w.style.display='none';}
+
 async function runBatchAnalysis(list){
  if(!list.length)return toast('Aucun instrument sélectionné','warn');
  const mode=$('mtf').value;
@@ -1138,12 +1203,23 @@ async function runBatchAnalysis(list){
  try{
   if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   const minRR=+$('an-rr').value||2;
+  BATCH.cancel=false;BATCH.running=true;
+  const t0=Date.now();
+  const cancelBtn=$('an-scan-cancel');if(cancelBtn)cancelBtn.style.display='inline-block';
+  let stopped=false;
   for(let i=0;i<list.length;i++){
+   if(BATCH.cancel){stopped=true;break;}
    const sym=list[i];
    btn.textContent='Analyse '+(i+1)+'/'+list.length;
+   batchProgress(i,list.length,sym,t0);
    try{
     const res={};let lastC=null;
-    for(const tf of tfs){const c=(await getCandles(sym,tf,200)).slice(0,-1);const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;await sleep(350);}
+    for(const tf of tfs){
+     const c=(await getCandles(sym,tf,200)).slice(0,-1);
+     const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;
+     await sleep(120);
+    }
+    try{ if(lastC&&lastC.length){const pr=$('price');if(pr)pr.textContent=fmt(lastC[lastC.length-1].close);} }catch(e){}
     const syn=synthesize(res,mode);
     if(!syn){rows.push({sym,err:'données insuffisantes'});continue;}
     const price=lastC[lastC.length-1].close;
@@ -1156,9 +1232,16 @@ async function runBatchAnalysis(list){
    }catch(e){rows.push({sym,err:e.message});}
   }
   renderBatch(rows);
-  toast(rows.filter(r=>r.ok).length+' setup(s) valide(s) sur '+list.length,'ok',4000);
+  batchProgress(rows.length,list.length,'',t0);
+  if(stopped)toast('Analyse annulée · '+rows.length+' instrument(s) traités','warn',4000);
+  else toast(rows.filter(r=>r.ok).length+' setup(s) valide(s) sur '+list.length,'ok',4000);
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
- finally{btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
+ finally{
+  BATCH.running=false;BATCH.cancel=false;
+  const cb=$('an-scan-cancel');if(cb)cb.style.display='none';
+  btn.disabled=false;btn.textContent="Lancer l'analyse SMC";
+  setTimeout(batchProgressHide,2500);
+ }
 }
 function renderBatch(rows){
  $('an-batch').innerHTML='<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>Instrument</th><th>Signal</th><th>Conf.</th><th>Entrée</th><th>SL</th><th>TP</th><th>R/R</th><th>Statut</th></tr>'+
@@ -1655,7 +1738,7 @@ function anAutoPaint(){
  const btn=document.getElementById('an-scan-toggle');
  if(!st||!btn)return;
  if(AN_AUTO.busy){
-  st.textContent='Recherche en cours…';
+  st.textContent='Recherche en cours'+(BATCH.total?' : '+BATCH.done+'/'+BATCH.total:'')+'…';
  }else if(anAutoRunning()){
   const m=AN_AUTO.nextAt?Math.max(0,Math.round((AN_AUTO.nextAt-Date.now())/60000)):0;
   const h=Math.floor(m/60),r=m%60;
@@ -1733,6 +1816,15 @@ function initAnAuto(){
  const btn=document.getElementById('an-scan-toggle');
  const sel=document.getElementById('an-scan-every');
  if(!btn||!sel)return;
+ // plafond « Tout le marché »
+ const lim=document.getElementById('an-scan-limit');
+ if(lim){
+  lim.value=localStorage.getItem('smc_an_scan_limit')||'20';
+  lim.onchange=()=>localStorage.setItem('smc_an_scan_limit',lim.value);
+ }
+ // annulation du cycle courant
+ const cancel=document.getElementById('an-scan-cancel');
+ if(cancel)cancel.onclick=()=>{BATCH.cancel=true;toast('Annulation demandée…','warn',2000);};
  sel.value=localStorage.getItem('smc_an_scan_every')||'3';
  sel.onchange=()=>{
   localStorage.setItem('smc_an_scan_every',sel.value);
