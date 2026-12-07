@@ -253,7 +253,7 @@
       if (!spec) {
         // Endpoints supplémentaires (backtest vs réel, invalidations…) :
         // on les relaie directement au pont au lieu de les refuser.
-        if (/^\/(history\/orders|invalidations|candles|snapshot|symbol|size|breakeven|trail|partial|pending|orders)/.test(path)) {
+        if (/^\/(history\/orders|invalidations|candles|snapshot|symbol|size|breakeven|trail|partial|pending|orders|risk)/.test(path)) {
           const method = (opts && opts.method) || 'GET';
           const r2 = await api(path, { method, body: body });
           return r2;
@@ -808,11 +808,10 @@
     // mtTrack inactif pour ne jamais écrire de faux résultats dans le journal.
     window.mtTrack = async function () { };
     if (window.MT && typeof window.MT === 'object') {
-      // IMPORTANT : cfg/call lisent l'état du module (closure). Si on les
-      // affecte détachées (window.MT.cfg = MTCompat.cfg), la fermeture est
-      // perdue et cfg() renvoie une valeur vide. On les lie explicitement.
-      window.MT.cfg = function () { return MTCompat.cfg(); };
-      window.MT.call = function (path, opts) { return MTCompat.call(path, opts); };
+      // IMPORTANT : window.MT === MTCompat (voir export ci-dessous). Il ne faut
+      // SURTOUT PAS réassigner window.MT.call = wrapper : ce wrapper remplacerait
+      // MTCompat.call lui-même et s'appellerait en boucle (Maximum call stack).
+      // MTCompat.cfg/call sont déjà corrects : on ne fait rien ici.
     }
   }
 

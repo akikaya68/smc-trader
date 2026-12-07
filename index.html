@@ -412,8 +412,10 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="field"><label for="cal-sym">Instrument</label><select id="cal-sym"></select></div>
     </div>
     <div class="grid3">
-      <div class="field"><label for="cal-bal">Capital ($)</label><input id="cal-bal" type="number" value="1000" step="any"></div>
-      <div class="field"><label for="cal-risk">Risque accepté (%)</label><input id="cal-risk" type="number" value="1" step="0.1"></div>
+      <div class="field"><label for="cal-bal">Capital ($) <span id="cal-equity-hint" class="hint"></span></label>
+        <input id="cal-bal" type="number" value="1000" step="any">
+        <button class="btn" id="cal-use-equity" style="margin:4px 0 0">📥 Utiliser l'equity MT5</button></div>
+      <div class="field"><label for="cal-risk">Risque accepté (%)</label><input id="cal-risk" type="number" value="0.5" step="0.1"></div>
       <div class="field"><label for="cal-cur">Devise du compte</label>
         <select id="cal-cur"><option>USD</option><option>EUR</option><option>GBP</option></select></div>
     </div>
@@ -1625,7 +1627,9 @@ window.mtCancel=async id=>{
 const MT = {
   ws: null, ready: null, seq: 0, pending: new Map(),
   _client() {
-    const c = window.MT5Link;
+    // Le vrai client est window.MT (MTCompat, doté de .call) posé par mt5-link.js.
+    // window.MT5Link expose `api` (HTTP brut), pas `call`.
+    const c = window.MT;
     return (c && typeof c.call === 'function') ? c : null;
   },
   cfg() {
@@ -2325,7 +2329,7 @@ function initCalc(){
   const savedSrc=load('smc_calc_source','mt5');
   tcFillSymbols(savedSrc).catch(()=>{});
   if($('cal-bal'))$('cal-bal').value=load('smc_calc_cap',1000);
-  if($('cal-risk'))$('cal-risk').value=load('smc_calc_risk',1);
+  if($('cal-risk'))$('cal-risk').value=load('smc_calc_risk',0.5);
   // source : MT5 / Deriv (tradecalc) / WellTrade (tradecalc)
   const src=$('cal-source');
   if(src){
@@ -2345,6 +2349,7 @@ function initCalc(){
     return calRun();
   };
   if($('cal-from-analysis'))$('cal-from-analysis').onclick=calFromAnalysis;
+  if($('cal-use-equity'))$('cal-use-equity').onclick=calSyncEquity;
   ['cal-bal','cal-risk','cal-entry','cal-sl','cal-tp','cal-dir','cal-sym'].forEach(id=>{
     const e=$(id);if(e)e.addEventListener('change',()=>{
       if(id==='cal-bal')store('smc_calc_cap',calNum('cal-bal'));
@@ -2370,7 +2375,22 @@ const TRADECALC={
   providers:[], categories:[], error:'', loading:null, quotesBySym:new Map(),
 };
 
+/* SMC_RISK_UI : TradeCalc passe par la passerelle serveur (résout le CORS).
+   Si la liaison MT5 n'est pas active, on retombe sur l'appel direct. */
 async function tcFetch(path,opts){
+  // POST calculate.php passe par la route dédiée
+  if(opts&&opts.method==='POST'&&/calculate/.test(path)){
+    try{
+      const body=JSON.parse(opts.body||'{}');
+      const r=await MT.call('/risk/tc/calculate.php',{method:'POST',body});
+      return r;
+    }catch(e){ /* fallback direct */ }
+  }
+  // GET : passerelle /risk/tc/{path}
+  try{
+    const r=await MT.call('/risk/tc/'+path,{method:'GET'});
+    if(r&&r!==null)return r;
+  }catch(e){ /* fallback direct */ }
   const ctrl=new AbortController();
   const t=setTimeout(()=>ctrl.abort(),15000);
   try{
@@ -2495,7 +2515,7 @@ function tcRenderResult(r,instrumentId){
     '<div class="field"><label>Distance TP</label><b class="mono">'+(r.tp_distance||'—')+' ('+(r.tp_distance_points||'—')+' points)</b></div>'+
     '<div class="field"><label>Perte d\'un lot au SL</label><b class="mono">'+r.loss_per_lot_account+' '+r.loss_currency+'</b></div>'+
    '</div>'+
-   '<p class="hint">'+(inst?esc(inst.symbol)+' · '+esc(inst.provider_label||''):'')+' · contrat '+(r.contract&&r.contract.contract_size)+' · tick '+(r.contract&&r.contract.tick_size)+' · source '+esc((r.contract&&r.contract.data_source)||'')+'</p>'+
+   '<p class="hint">'+(inst?esc(inst.symbol)+' · '+esc(inst.provider_label||''):'')+' · contrat '+(r.contract&&r.contract.contract_size)+' · tick '+(r.contract&&r.contract.tick_size)+' · <b>source : TradeCalc (données externes, non validé par MT5)</b></p>'+
    (warn.length?'<div style="margin-top:8px">'+warn.map(w=>'<p class="hint down">⚠️ '+esc(w)+'</p>').join('')+'</div>':'');
 }
 
@@ -2571,6 +2591,22 @@ async function tcQuoteLine(){
       $('cal-entry').value=($('cal-dir').value==='buy'?quote.ask:quote.bid);
     }
   }catch(e){line.textContent='Cotation indisponible : '+e.message;}
+}
+
+/* SMC_RISK_UI : synchronisation de l'equity réelle MT5 */
+async function calSyncEquity(){
+  const hint=$('cal-equity-hint');
+  try{
+    if(!window.MT||!MT.cfg||!(MT.cfg().url||MT.cfg().bridge)){toast('Liaison MT5 non configurée','warn');return;}
+    const a=await MT.call('/risk/account');
+    if(!a||!a.equity){toast('Equity indisponible','warn');return;}
+    $('cal-bal').value=a.equity;
+    if($('cal-cur'))$('cal-cur').value=a.currency||'USD';
+    if(hint)hint.textContent='(equity '+a.equity+' '+a.currency+' · 0.5% = '+a.riskBudget+' '+a.currency+')';
+    store('smc_calc_cap',a.equity);
+    toast('Equity synchronisée : '+a.equity+' '+a.currency,'ok');
+    calRun();
+  }catch(e){if(hint)hint.textContent='';toast('Equity : '+e.message,'err',4000);}
 }
 
 async function init(){
