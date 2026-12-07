@@ -279,6 +279,11 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div style="margin-top:8px"><button class="btn ok" id="f-save">💾 Enregistrer</button><button class="btn" id="f-cancel">Annuler</button></div>
   </div>
   <div class="card"><h2>Positions ouvertes <span id="n-open"></span></h2><div id="open-list"></div></div>
+  <div class="card"><h2>Ordres en attente MT5 <span id="n-pending"></span></h2><div id="pending-list"></div></div>
+  <div class="card"><h2>Signaux enregistrés (non tradés) <span id="n-signal"></span></h2>
+    <p class="hint">Ces setups ont été détectés et enregistrés sans être envoyés à MT5. Tu peux les envoyer manuellement si le prix est encore dans la zone.</p>
+    <div id="signal-list"></div></div>
+  <div class="card"><h2>Refusés par MT5 <span id="n-refused"></span></h2><div id="refused-list"></div></div>
   <div class="card"><h2>Positions fermées <span id="n-closed"></span></h2><div id="closed-list"></div></div>
 </section>
 
@@ -935,15 +940,72 @@ async function syncPrices(){
  renderJournal();renderStats();
 }
 window.closeManual=(id,r)=>{if(!confirm('Confirmer : '+r.toUpperCase()+' ?'))return;const t=trades().find(x=>x.id===id);if(t&&t.mtOrder)return toast('Position MT5 : ferme-la depuis l\'onglet MT5','warn');if(t)closeTrade(id,r,t.currentPrice||t.entry);};
+/* ═══════════════ SMC_JOURNAL_V2 : 5 catégories ═══════════════ */
+function jTag(txt,color){return '<span class="tag" style="background:'+color+'22;color:'+color+'">'+esc(txt)+'</span>';}
+function jDate(ts){return ts?new Date(ts).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';}
+function jLevels(t){
+ return '<div class="pr"><div>Entrée<b class="mono">'+fmt(t.entry)+'</b></div><div>SL<b class="mono">'+fmt(t.sl)+'</b></div><div>TP<b class="mono">'+fmt(t.tp)+'</b></div></div>'+
+  '<div class="hint">'+(t.rr?'R/R '+t.rr+' · ':'')+(t.conf?'confiance '+t.conf+'% · ':'')+jDate(t.openedAt)+'</div>';
+}
+/* Envoyer un signal enregistré vers MT5 (manuellement, depuis le Journal) */
+window.jSendSignal=async function(id){
+ const j=trades(),i=j.findIndex(x=>String(x.id)===String(id));
+ if(i<0)return toast('Signal introuvable','err');
+ const t=j[i];
+ const isBuy=t.direction==='buy';
+ const kind=confirm('Envoyer '+t.instrument+' '+t.direction.toUpperCase()+' à MT5 ?\n\nOK = position en ATTENTE (limit sur la zone)\nAnnuler = position INSTANTANÉE au marché');
+ try{
+  const r=await MT.call('/trade',{method:'POST',body:JSON.stringify(kind
+    ?{actionType:isBuy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT',symbol:mt5Sym(t.instrument),volume:+(t.fixedVolume||0.01),stopLoss:t.sl,takeProfit:t.tp,price:t.entry}
+    :{actionType:isBuy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:mt5Sym(t.instrument),volume:+(t.fixedVolume||0.01),stopLoss:t.sl,takeProfit:t.tp})});
+  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
+  if(done){
+   j[i].status=t.mtOrder?'pending':'open';
+   j[i].mtOrder=String(r.orderId||'');
+   j[i].label='envoyé manuellement depuis le Journal';
+   saveTrades(j);renderJournal();
+   toast('Envoyé à MT5 ✓','ok');
+  }else{
+   j[i].status='refused';j[i].reason=(r&&(r.comment||r.stringCode))||'refusé';
+   saveTrades(j);renderJournal();
+   toast('MT5 a refusé : '+((r&&(r.comment||r.stringCode))||'?'),'err',5000);
+  }
+ }catch(e){toast('Erreur : '+e.message,'err',4500);}
+};
+
+window.jDropSignal=function(id){const j=trades().filter(x=>String(x.id)!==String(id));saveTrades(j);renderJournal();toast('Signal retiré','warn',2000);};
 function renderJournal(){
- const all=trades(),open=all.filter(t=>t.status==='open'),closed=all.filter(t=>t.status==='closed').slice(0,50);
- $('n-open').textContent=open.length?'('+open.length+')':'';$('n-closed').textContent=closed.length?'('+closed.length+')':'';
+ const all=trades();
+ const open=all.filter(t=>t.status==='open');
+ const pending=all.filter(t=>t.status==='pending');
+ const signals=all.filter(t=>t.status==='signal').slice(0,60);
+ const refused=all.filter(t=>t.status==='refused').slice(0,30);
+ const closed=all.filter(t=>t.status==='closed').slice(0,50);
+ const setN=(id,n)=>{const e=$(id);if(e)e.textContent=n?'('+n+')':'';};
+ setN('n-open',open.length);setN('n-pending',pending.length);setN('n-signal',signals.length);
+ setN('n-refused',refused.length);setN('n-closed',closed.length);
+ /* --- ordres en attente MT5 --- */
+ if($('pending-list'))$('pending-list').innerHTML=pending.length?pending.map(t=>
+  '<div class="trade be"><div class="t1"><span>'+esc(t.instrument)+'</span>'+
+  jTag(t.direction==='buy'?'ACHAT (limit)':'VENTE (limit)','#d9a21b')+'</div>'+jLevels(t)+
+  '<div class="hint">Ticket MT5 : '+esc(t.mtOrder||'—')+'</div></div>').join(''):'<div class="empty">Aucun ordre en attente</div>';
+ /* --- signaux non tradés --- */
+ if($('signal-list'))$('signal-list').innerHTML=signals.length?signals.map(t=>
+  '<div class="trade"><div class="t1"><span>'+esc(t.instrument)+'</span>'+
+  jTag(t.direction==='buy'?'ACHAT':'VENTE',t.direction==='buy'?'#1f9d63':'#d64545')+'</div>'+jLevels(t)+
+  '<div class="hint">Motif : '+esc(t.reason||'envoi MT5 désactivé')+(t.source?' · source : '+esc(t.source):'')+'</div>'+
+  '<div class="acts"><button class="btn" onclick="jSendSignal(\''+esc(String(t.id))+'\')">📤 Envoyer à MT5</button>'+
+  '<button class="btn bad" onclick="jDropSignal(\''+esc(String(t.id))+'\')">🗑 Retirer</button></div></div>').join(''):'<div class="empty">Aucun signal en attente de décision</div>';
+ /* --- refusés --- */
+ if($('refused-list'))$('refused-list').innerHTML=refused.length?refused.map(t=>
+  '<div class="trade sl"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTag('REFUSÉ','#d64545')+'</div>'+jLevels(t)+
+  '<div class="hint down">'+esc(t.reason||'refusé par MT5')+'</div></div>').join(''):'<div class="empty">Aucun refus</div>';
  $('open-list').innerHTML=open.length?open.map(t=>{
   const cur=t.currentPrice||t.entry,p=pnlOf(t,cur);
   return `<div class="trade"><div class="t1"><span>${esc(t.instrument)}</span><span class="tag ${t.direction==='buy'?'bull':'bear'}">${t.direction==='buy'?'ACHAT':'VENTE'}</span></div>
   <div class="pr"><div>Entrée<b class="mono">${fmt(t.entry)}</b></div><div>SL${t.beMoved?' (BE)':''}<b class="mono">${fmt(t.sl)}</b></div><div>TP<b class="mono">${fmt(t.tp)}</b></div></div>
   <div class="row" style="border:0;padding:6px 0 0"><span>Prix ${fmt(cur)}</span><b class="${p.dollars>=0?'up':'down'}">${p.pips>0?'+':''}${p.pips} pips</b></div>
-  ${routeBar(t.entry,t.sl,t.tp,cur,t.direction)}<div class="acts"><button class="btn" onclick="closeManual('${t.id}','tp')">TP</button><button class="btn" onclick="closeManual('${t.id}','be')">BE</button><button class="btn bad" onclick="closeManual('${t.id}','sl')">SL</button></div></div>`;
+  ${routeBar(t.entry,t.sl,t.tp,cur,t.direction)}${t.mtOrder?'<div class="hint">Ticket MT5 : '+esc(t.mtOrder)+'</div>':''}<div class="acts"><button class="btn" onclick="closeManual('${t.id}','tp')">TP</button><button class="btn" onclick="closeManual('${t.id}','be')">BE</button><button class="btn bad" onclick="closeManual('${t.id}','sl')">SL</button></div></div>`;
  }).join(''):'<div class="empty">Aucune position ouverte</div>';
  $('closed-list').innerHTML=closed.length?closed.map(t=>{
   const p=t.pnl||{dollars:0};const lbl=t.result==='tp'?'✅ TP':t.result==='be'?'⚖️ BE':t.result==='cancel'?'⛔ Annulé':'❌ SL';
