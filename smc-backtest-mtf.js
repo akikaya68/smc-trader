@@ -577,6 +577,12 @@ function renderMTF(rows, meta) {
       const t = setInterval(() => { if (patch() || ++tries > 40) clearInterval(t); }, 250);
     }
     console.info('[SMC] backtest multi-timeframe actif — modes H4+H1 / H1+M15 / H1+M15+M5 / H4+H1+M5');
+    try {
+      window.simulateMTF = simulateMTF;
+      window.loadSeries = loadSeries;
+      window.__SMC_ENTRY_MODES__ = ENTRY_MODES;
+      window.__SMC_TF_OF__ = TF_OF;
+    } catch (e) { }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

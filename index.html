@@ -265,6 +265,9 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <p class="hint">Un instrument peut être rentable en R et échouer en prop firm : une seule journée à -5 % invalide le compte. Ces règles simulent le compte jour par jour.</p>
     </div>
     <button class="btn primary" id="bt-run">▶️ Lancer le backtest</button>
+    <button class="btn ok" id="pf-scan-run" style="margin-left:8px">🔎 Scanner prop firm (toutes les paires)</button>
+    <p class="hint" id="pf-scan-state">Scanner inactif. Clique pour identifier les paires qui passent les règles prop firm par défaut.</p>
+    <div id="pf-scan-box" hidden style="margin-top:10px"></div>
     <p class="hint">Source : Deriv (public). Warm-up de 50 bougies, un seul trade ouvert à la fois, entrée à l'open de la bougie suivante. Si SL et TP sont touchés dans la même bougie, le SL est compté en premier (hypothèse prudente). Clôture forcée à la dernière bougie. En mode Famille ou Groupe, chaque instrument part avec sa propre balance, et la courbe combinée additionne les P&L.</p>
   </div>
   <div id="bt-results" hidden></div>
@@ -2628,6 +2631,70 @@ async function calSyncEquity(){
   }catch(e){if(hint)hint.textContent='';toast('Equity : '+e.message,'err',4000);}
 }
 
+/* ═══════════════ SCANNER PROPFIRM EN ARRIÈRE-PLAN (UI) ═══════════════ */
+function pfScanAllSymbols(){
+  return Object.values(SYMBOLS).reduce((a,b)=>a.concat(b),[]);
+}
+
+async function pfScanRun(){
+  const st=$('pf-scan-state'),box=$('pf-scan-box');
+  if(!window.PROPF_SCANNER){st.textContent='Scanner non chargé';return;}
+  if(window.PROPF_SCANNER.running){toast('Scanner déjà en cours','warn');return;}
+  const syms=pfScanAllSymbols();
+  box.hidden=false;
+  st.textContent='Démarrage du scan sur '+syms.length+' instruments…';
+  box.innerHTML='<div class="empty">Analyse en cours… (peut prendre plusieurs minutes, le scan tourne en arrière-plan)</div>';
+
+  // boucle de mise à jour de la progression pendant que le scan tourne
+  const S=window.PROPF_SCANNER;
+  const ticker=setInterval(()=>{
+    if(!S.running){clearInterval(ticker);return;}
+    st.textContent='Scan : '+S.progress.done+'/'+S.progress.total+' — '+S.progress.current;
+  },1000);
+
+  const out=await S.run(syms);
+  clearInterval(ticker);
+
+  const r=out.results||[];
+  const pass=r.filter(x=>x.status==='PASS');
+  const fail=r.filter(x=>x.status==='FAIL');
+  const err=r.filter(x=>x.status==='ERROR');
+  st.textContent='Terminé en '+Math.round((S.finishedAt-S.startedAt)/1000)+' s : '+pass.length+' PASS · '+fail.length+' FAIL · '+err.length+' erreur(s)';
+
+  const rows=r.map(x=>{
+    if(x.status==='PASS'){
+      return '<tr><td>'+esc(x.symbol)+'</td><td><b class="up">PASS</b></td>'+
+        '<td class="mono up">+'+(x.profitPct!=null?x.profitPct.toFixed(1):'—')+'%</td>'+
+        '<td class="mono">'+x.days+'</td>'+
+        '<td class="mono">-'+(x.worstDaily!=null?x.worstDaily.toFixed(1):'—')+'%</td>'+
+        '<td class="mono up">'+(x.headroomTotal!=null?x.headroomTotal.toFixed(1):'—')+'%</td>'+
+        '<td class="mono">'+(x.tradesTotal||0)+'</td></tr>';
+    }else if(x.status==='FAIL'){
+      return '<tr><td>'+esc(x.symbol)+'</td><td><b class="down">FAIL</b></td>'+
+        '<td class="mono">'+(x.profitPct!=null?(x.profitPct>=0?'+':'')+x.profitPct.toFixed(1):'—')+'%</td>'+
+        '<td class="mono">'+(x.days||0)+'</td>'+
+        '<td class="mono down">-'+(x.worstDaily!=null?x.worstDaily.toFixed(1):'—')+'%</td>'+
+        '<td class="mono">—</td><td class="mono">'+(x.tradesTotal||0)+'</td>'+
+        '<td class="hint">'+esc((x.risks||[]).join(' · ').slice(0,70))+'</td></tr>';
+    }else{
+      return '<tr><td>'+esc(x.symbol)+'</td><td>⚠️</td><td colspan="3" class="hint">'+esc((x.risks||['erreur']).join(' · ').slice(0,90))+'</td></tr>';
+    }
+  }).join('');
+
+  box.innerHTML=
+    '<div class="card"><h2>Résultat du scanner prop firm</h2>'+
+    '<div class="hint">Règles par défaut : objectif +10 %, perte journalière max. 5 %, drawdown total max. 10 %, minimum 3 jours. '+
+    'Mode : H4+H1, entrée au bord (edge). Trié : PASS d\'abord (par marge de drawdown).</div>'+
+    '<div class="scroll" style="margin-top:8px"><table class="tbl">'+
+    '<tr><th>Instrument</th><th>Verdict</th><th>Profit</th><th>Jours</th><th>Pire journée</th><th>Marge DD</th><th>Trades</th><th></th></tr>'+
+    rows+'</table></div></div>';
+}
+
+function initPfScan(){
+  const b=$('pf-scan-run');
+  if(b)b.onclick=pfScanRun;
+}
+
 async function init(){
  await registerSW();
  initTheme();initTabs();
@@ -2636,6 +2703,7 @@ async function init(){
  initBacktestUI();initSettings();initMT5();
  initAnalysisExtras();
  try{initCalc();}catch(e){console.warn('calc',e);}
+ try{initPfScan();}catch(e){console.warn('pfscan',e);}
  $('diag-sym').onclick=diagDerivSymbols;
  const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
  $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistré sur cet appareil ✓');};
@@ -2683,6 +2751,7 @@ init();
 <script src="smc-levels.js"></script>
 <script src="smc-journal-honest.js"></script>
 <script src="smc-fixes.js"></script>
-<script src="smc-backtest-mtf.js"></script>
+<script src="smc-propf-scan.js"></script>
+  <script src="smc-backtest-mtf.js"></script>
 </body>
 </html>
