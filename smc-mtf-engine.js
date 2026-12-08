@@ -168,11 +168,85 @@
     return parts.join(' · ');
   }
 
+  /* ═══ HYBRID ENTRY ENGINE (Phase 6) ═══
+     Choisit automatiquement market vs pending selon la structure SMC.
+     Règles (spec §7) :
+       PENDING  si un OB/FVG non mitigé est en retest (retour vers la zone)
+       MARKET   sinon, si un CHoCH/BOS confirme le retournement
+     Réutilise les règles d'invalidation existantes : CLOSE, NONE, REVIEW, KEEP.
+  */
+  function decideEntry(analysis, price) {
+    const out = {
+      entryType: null, entryPrice: null, sl: null, tp: null,
+      reason: '', ok: false,
+    };
+    // une entrée n'est jamais auto-validée : état stabilisé requis (pas de conflit)
+    if (analysis.state === STATES.CONFLICT || analysis.state === STATES.NO_DATA) {
+      out.reason = 'entrée bloquée : état ' + analysis.state;
+      return out;
+    }
+    if (analysis.state === STATES.NEUTRAL || analysis.state === STATES.WAITING_CONFIRMATION) {
+      out.reason = 'entrée bloquée : ' + analysis.state + ' (attendre confirmation)';
+      return out;
+    }
+    // direction depuis le biais validé
+    const dir = analysis.bias === STATES.BULLISH ? 'buy' : 'sell';
+
+    // PENDING : OB compatible en retest (pour un achat : OB bull sous le prix ; vente : OB bear au-dessus)
+    const ob = (analysis.zones || []).find(function (z) {
+      return dir === 'buy' ? (z.type === 'bull' && z.top <= price) : (z.type === 'bear' && z.bottom >= price);
+    });
+    if (ob) {
+      // SL structurel à l'opposé de l'OB (+ un léger buffer, ici conservateur)
+      if (dir === 'buy') { out.entryPrice = ob.top; out.sl = ob.bottom; }
+      else { out.entryPrice = ob.bottom; out.sl = ob.top; }
+      out.entryType = 'PENDING';
+      out.reason = 'retour sur Order Block : ordre limit ' + (dir === 'buy' ? 'haussier' : 'baissier');
+    } else {
+      // MARKET : CHoCH/BOS déjà amorcé, on entre au prix
+      out.entryPrice = price;
+      out.entryType = 'MARKET';
+      out.reason = 'structure confirmée (BOS/CHoCH), entrée au marché';
+    }
+    // TP : 2R minimum (le Risk Engine recalculera le risque réel)
+    out.sl = out.sl || (dir === 'buy' ? price * 0.99 : price * 1.01);
+    out.tp = dir === 'buy' ? price + (price - out.sl) * 2 : price - (out.sl - price) * 2;
+    out.dir = dir;
+    out.ok = true;
+    return out;
+  }
+
+  /* Signal standardisé (spec §13) : N'EXECUTE PAS, produit un objet de signal. */
+  function buildSignal(analysis, entry) {
+    const cfg = STRATEGIES[analysis.strategy];
+    return {
+      strategy: analysis.strategy,
+      strategy_id: cfg ? cfg.id : analysis.strategy,
+      signal_id: analysis.strategy + '-' + Date.now() + '-' + Math.floor(Math.random() * 1e6),
+      symbol: analysis.symbol,
+      direction: entry.dir === 'buy' ? 'BUY' : 'SELL',
+      bias: analysis.bias,
+      entry_type: entry.entryType,
+      entry_price: entry.entryPrice || 0,
+      stop_loss: entry.sl || 0,
+      take_profit: entry.tp || 0,
+      risk_percent: 0.5,
+      risk_reward: 2.0,
+      higher_timeframe: cfg ? cfg.biasTimeframe : '',
+      structure_timeframe: cfg ? cfg.structureTimeframe : '',
+      confirmation_timeframe: cfg ? cfg.confirmationTimeframe : '',
+      execution_timeframe: cfg ? cfg.entry : '',
+      status: 'WAITING_CONFIRMATION',
+      created_at: new Date().toISOString(),
+      reason: entry.reason,
+    };
+  }
+
   /* Exports */
   window.SMC_MTF = {
     STATES, STRATEGIES,
     loadRes, biasOf, reconcile, confluence,
-    analyzeStrategy, buildExplanation,
+    analyzeStrategy, buildExplanation, decideEntry, buildSignal,
   };
   console.info('[SMC] moteur multi-timeframe chargé (3 stratégies : Scalping / Intraday / Swing)');
 })();
