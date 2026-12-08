@@ -101,15 +101,20 @@
     const st = entryTf.st || null;
     const A = atr(entryTf._c || [], ATR_PERIOD) || 0;
     const candles = entryTf._c || [];
-    const out = { sourceEntry: null, sourceSL: null, sourceTP: null, atr: A, rrNum: 0, rr: '—' };
+    const out = { sourceEntry: null, sourceSL: null, sourceTP: null, atr: A, rrNum: 0, rr: '—', inval: null };
 
     if (syn.signal === 'ACHAT') {
-      // ── ENTRÉE : Order Block haussier sous le prix, sinon FVG haussier sous le prix
-      const ob = (entryTf.obs || []).filter((o) => o.type === 'bull' && o.top < price)
+      // ── ENTRÉE : Order Block haussier SOUS le prix ET en zone DISCOUNT.
+      //    (corrige le bug « acheter au sommet d'une zone premium »)
+      const pd = entryTf.pd || null;
+      const eq = pd && pd.eq != null ? pd.eq : null;
+      const ob = (entryTf.obs || []).filter((o) => o.type === 'bull' && o.top < price
+        && (eq == null || o.top <= eq))         // l'OB doit être sous l'équilibre (discount)
         .sort((a, b) => b.top - a.top)[0];
       const fvg = openFvg(candles, 'buy');
       if (ob) { out.en = ob.top; out.sourceEntry = 'OB'; }
-      else if (fvg) { out.en = fvg.top; out.sourceEntry = 'FVG'; }
+      else if (fvg && (eq == null || fvg.top <= eq)) { out.en = fvg.top; out.sourceEntry = 'FVG'; }
+      else if (eq != null && price > eq) { out.en = eq; out.sourceEntry = 'équilibre'; out.inval = 'achat en zone premium'; }
       else { out.en = price; out.sourceEntry = 'prix'; }
 
       // ── SL : invalidation = bas de l'OB / FVG, ou bas de la mèche du sweep
@@ -134,11 +139,16 @@
       if (!out.sourceTP) out.sourceTP = '2R';
       out.risk = risk;
     } else if (syn.signal === 'VENTE') {
-      const ob = (entryTf.obs || []).filter((o) => o.type === 'bear' && o.bottom > price)
+      // ── ENTRÉE : Order Block baissier AU-DESSUS du prix ET en zone PREMIUM.
+      const pd = entryTf.pd || null;
+      const eq = pd && pd.eq != null ? pd.eq : null;
+      const ob = (entryTf.obs || []).filter((o) => o.type === 'bear' && o.bottom > price
+        && (eq == null || o.bottom >= eq))        // l'OB doit être au-dessus de l'équilibre (premium)
         .sort((a, b) => a.bottom - b.bottom)[0];
       const fvg = openFvg(candles, 'sell');
       if (ob) { out.en = ob.bottom; out.sourceEntry = 'OB'; }
-      else if (fvg) { out.en = fvg.bottom; out.sourceEntry = 'FVG'; }
+      else if (fvg && (eq == null || fvg.bottom >= eq)) { out.en = fvg.bottom; out.sourceEntry = 'FVG'; }
+      else if (eq != null && price < eq) { out.en = eq; out.sourceEntry = 'équilibre'; out.inval = 'vente en zone discount'; }
       else { out.en = price; out.sourceEntry = 'prix'; }
 
       let structural = ob ? ob.top : (fvg ? fvg.top : price);

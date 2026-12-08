@@ -795,18 +795,29 @@ function synthesize(res,mode){
 }
 function levels(res,syn,price){
  const tfs=Object.keys(res),entry=res[tfs[tfs.length-1]],obs=entry.obs;
- let en,sl,tp;
+ const pd=entry.pd;   // {zone:'premium'|'discount', eq, pos}
+ let en,sl,tp,inval=false;
  if(syn.signal==='ACHAT'){
+  // ACHAT : l'OB doit être en zone discount (bas de range). Un OB au sommet
+  // d'une zone premium n'est pas un achat SMC valide.
   const ob=obs.filter(o=>o.type==='bull'&&o.top<price).sort((a,b)=>b.top-a.top)[0];
-  if(ob){en=ob.top;sl=ob.bottom-(ob.top-ob.bottom)*.2;}else{en=price*.998;sl=price*.99;}
+  if(ob){
+   // cohérence premium/discount : le haut de l'OB doit être sous l'équilibre (discount)
+   if(pd&&pd.eq!=null&&ob.top>pd.eq){inval=true;}
+   en=ob.top;sl=ob.bottom-(ob.top-ob.bottom)*.2;
+  }else{en=price*.998;sl=price*.99;}
   tp=entry.st.lastHigh?Math.max(entry.st.lastHigh.price,en+(en-sl)*2):en+(en-sl)*2;
  }else if(syn.signal==='VENTE'){
+  // VENTE : l'OB doit être en zone premium (haut de range).
   const ob=obs.filter(o=>o.type==='bear'&&o.bottom>price).sort((a,b)=>a.bottom-b.bottom)[0];
-  if(ob){en=ob.bottom;sl=ob.top+(ob.top-ob.bottom)*.2;}else{en=price*1.002;sl=price*1.01;}
+  if(ob){
+   if(pd&&pd.eq!=null&&ob.bottom<pd.eq){inval=true;}
+   en=ob.bottom;sl=ob.top+(ob.top-ob.bottom)*.2;
+  }else{en=price*1.002;sl=price*1.01;}
   tp=entry.st.lastLow?Math.min(entry.st.lastLow.price,en-(sl-en)*2):en-(sl-en)*2;
  }else{en=price;sl=price*.99;tp=price*1.01;}
  const rr=Math.abs(en-sl)>0?'1:'+(Math.abs(tp-en)/Math.abs(en-sl)).toFixed(2):'—';
- return{en,sl,tp,rr,rrNum:Math.abs(en-sl)>0?Math.abs(tp-en)/Math.abs(en-sl):0};
+ return{en,sl,tp,rr,rrNum:Math.abs(en-sl)>0?Math.abs(tp-en)/Math.abs(en-sl):0,inval:!!inval};
 }
 
 /* ═══════════════ ANALYSE ═══════════════ */
@@ -830,7 +841,9 @@ async function runAnalysis(){
   const lv=levels(res,syn,price);
   const minRR=+$('an-rr').value||2;
   const _dec=window.SMC_DECIDE?window.SMC_DECIDE.decide(res,syn,price,window.SMC_DECIDE.settings({mtf:mode,minRR:minRR,minConf:(+$('an-conf').value||0)})):null;
-  const why=_dec?(_dec.ok?null:_dec.reason):(syn.signal==='ATTENDRE'?null:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR));
+  // Bug 8 : OB incohérent avec la zone (achat au sommet d'une premium) -> signal annulé
+  const zoneWhy=lv.inval?'Order Block en zone opposée (premium pour un achat / discount pour une vente)':null;
+  const why=zoneWhy||(_dec?(_dec.ok?null:_dec.reason):(syn.signal==='ATTENDRE'?null:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR)));
   const ok=!why;
   if(!ok)toast(why+' : signal annulé','warn',4500);
   const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
@@ -2167,6 +2180,11 @@ const CAL={spec:null,lastSymbol:null,timer:null};
 
 function calNum(id){const e=$(id);if(!e)return NaN;const v=parseFloat(String(e.value).replace(',','.'));return Number.isFinite(v)?v:NaN;}
 
+/* Résolution du nom de symbole : le pont MT5 fait la conversion réelle
+   (via /resolve et resolve_symbol). Côté frontend, on ne devine plus un nom
+   "MT5" — on laisse le pont résoudre à chaque appel. */
+function mt5Sym(s){ return String(s||'').trim(); }
+
 /* Taille de position théorique.
    risque en devise / (distance au SL en prix / tickSize * tickValue) = lots */
 function calCompute(spec,capital,riskPct,entry,sl,tp,dir){
@@ -2243,6 +2261,52 @@ function calRenderContract(spec){
     '</table></div>';
 }
 
+/* Rendu du résultat du Risk Engine natif MT5 (source de vérité unique).
+   Corrige : unités de "points", arrondi tick, coût de spread négatif, double signe. */
+function renderRiskResult(risk,spec){
+  const card=$('cal-result-card'),box=$('cal-result');
+  if(!card||!box)return;
+  card.hidden=false;
+  if(risk.error){box.innerHTML='<div class="empty down">'+esc(risk.error)+'</div>';return;}
+  const warn=[];
+  if(risk.capped)warn.push('Volume plafonné : '+(risk.rawVolume<risk.minVolume?'lot minimum imposé (risque réel supérieur au risque cible)':'lot maximum du broker'));
+  if(risk.warnings&&risk.warnings.length)risk.warnings.forEach(w=>warn.push(w));
+  if(risk.rr!=null&&risk.rr<2)warn.push('R/R = 1:'+risk.rr.toFixed(2)+' : sous le minimum de 2.');
+  if(risk.margin==null)warn.push('Marge non calculable.');
+
+  const vol = risk.volume;
+  const riskMoney = risk.riskMoney;
+  const actualRisk = risk.actualRisk;
+  const gain = risk.gainNative;
+  const profitCur = risk.currency||spec.currencyProfit||'';
+  const gainTxt = (gain!=null && isFinite(gain)) ? (gain<0?'-':'+') + Math.abs(gain).toFixed(2) + ' ' + profitCur : '—';
+
+  box.innerHTML=
+   '<div class="grid3">'+
+    '<div class="field"><label>Volume à ouvrir</label><b class="mono" style="font-size:20px">'+vol.toFixed(2)+' lot</b></div>'+
+    '<div class="field"><label>Risque réel</label><b class="mono '+(actualRisk<=riskMoney*1.02?'up':'down')+'">'+actualRisk.toFixed(2)+' '+profitCur+' ('+risk.actualRiskPct.toFixed(2)+' %)</b></div>'+
+    '<div class="field"><label>Risque cible</label><b class="mono">'+riskMoney.toFixed(2)+' '+profitCur+'</b></div>'+
+   '</div>'+
+   '<div class="grid3">'+
+    '<div class="field"><label>Gain potentiel au TP</label><b class="mono '+(gain>=0?'up':'down')+'">'+gainTxt+'</b></div>'+
+    '<div class="field"><label>Ratio R/R</label><b class="mono">'+(risk.rr!=null?'1 : '+risk.rr.toFixed(2):'—')+'</b></div>'+
+    '<div class="field"><label>Marge estimée</label><b class="mono">'+(risk.margin!=null?risk.margin.toFixed(2)+' '+profitCur:'—')+'</b></div>'+
+   '</div>'+
+   '<div class="grid3">'+
+    '<div class="field"><label>Distance au SL</label><b class="mono">'+risk.stopDistance.toFixed(4)+'</b></div>'+
+    '<div class="field"><label>Perte par lot au SL</label><b class="mono down">-'+risk.perLotRisk.toFixed(2)+' '+profitCur+'</b></div>'+
+    '<div class="field"><label>Base</label><b class="mono">'+risk.equity+' '+profitCur+' (equity)</b></div>'+
+   '</div>'+
+   (warn.length?'<div style="margin-top:10px">'+warn.map(w=>'<p class="hint down">⚠️ '+esc(w)+'</p>').join('')+'</div>':'');
+
+  const adv=document.createElement('div');
+  adv.style.marginTop='10px';
+  adv.innerHTML='<button class="btn ok" id="cal-send">📤 Envoyer cet ordre à MT5</button>';
+  box.appendChild(adv);
+  const b=$('cal-send');
+  if(b)b.onclick=()=>calSend(spec);
+}
+
 function calRenderResult(r,spec,capital){
   const card=$('cal-result-card'),box=$('cal-result');
   if(!card||!box)return;
@@ -2283,17 +2347,25 @@ function calRenderResult(r,spec,capital){
 
 async function calSend(spec){
   try{
-    const dir=$('cal-dir').value, entry=calNum('cal-entry'), sl=calNum('cal-sl'), tp=calNum('cal-tp');
-    const capital=calNum('cal-bal'), riskPct=calNum('cal-risk');
-    // PHASE 6 : le volume d'exécution vient du Risk Engine natif MT5
-    // (base equity, risque 0,5 % par défaut). Le calcul frontend calCompute()
-    // ne sert plus qu'à l'AFFICHAGE ; jamais à l'exécution.
+    const dir=$('cal-dir').value;
+    const roundTick=(v)=>spec.digits!=null ? +v.toFixed(Math.max(0,spec.digits)) : v;
+    const entry=roundTick(calNum('cal-entry'));
+    const sl=roundTick(calNum('cal-sl'));
+    const tp=roundTick(calNum('cal-tp'));
+    const riskPct=calNum('cal-risk');
+    // MÊME source que l'affichage : le Risk Engine natif MT5.
     const risk=await MT.call('/risk/calculate',{method:'POST',body:{
       symbol:spec.name, entry, sl, tp, side:dir, riskPct,
     }});
     if(!risk||!risk.volume)return toast('Risk Engine : volume indisponible','warn');
     const lots=risk.volume;
-    if(!confirm('Envoyer '+spec.name+' '+dir.toUpperCase()+' '+lots+' lot ?\n\nPerte au SL : '+fmtMoney(risk.actualRisk)+' ('+risk.actualRiskPct+' %)\nGain au TP : '+(risk.gainNative!=null?'+'+fmtMoney(risk.gainNative):'—')+'\n\nOK = position au marché avec SL/TP\nAnnuler = ordre en attente sur l\'entrée')){
+    const gain=risk.gainNative;
+    const gainTxt=(gain!=null&&isFinite(gain))?(gain<0?'-':'+')+Math.abs(gain).toFixed(2)+' '+(risk.currency||spec.currencyProfit||''):'—';
+    const msg='Envoyer '+spec.name+' '+dir.toUpperCase()+' '+lots.toFixed(2)+' lot ?\n\n'+
+      'Perte au SL : '+risk.actualRisk.toFixed(2)+' '+(risk.currency||'')+' ('+risk.actualRiskPct.toFixed(2)+' %)\n'+
+      'Gain au TP : '+gainTxt+'\n\n'+
+      'OK = position au marché avec SL/TP\nAnnuler = ordre en attente sur l\'entrée';
+    if(!confirm(msg)){
       const body={symbol:spec.name,side:dir,kind:'limit',price:entry,volume:lots,sl,tp};
       const rr=await MT.call('/pending',{method:'POST',body});
       toast(rr&&rr.success?'Ordre en attente placé ✓':'Refusé : '+((rr&&(rr.comment||rr.stringCode))||'?'),rr&&rr.success?'ok':'warn',5000);
@@ -2316,16 +2388,25 @@ async function calRun(){
   if(!symbol){st.textContent='Choisis un instrument.';return;}
   if(!(capital>0)){st.textContent='Capital invalide.';return;}
   if(!(riskPct>0)){st.textContent='Risque invalide.';return;}
-  st.textContent='Lecture du contrat sur MT5…';
+  st.textContent='Calcul du risque via MT5…';
   try{
     const spec=await calLoadSymbol(symbol);
-    // pré-remplissage : entrée = ask/bid courant si vide
-    if(!(entry===entry)){entry=($('cal-dir').value==='buy'?spec.ask:spec.bid);$('cal-entry').value=entry;}
+    // Pré-remplissage : entrée = ask/bid courant si vide, ARRONDIE à la taille de tick
+    const roundTick=(v)=>spec.digits!=null ? +v.toFixed(Math.max(0,spec.digits)) : v;
+    if(!(entry===entry)){entry=roundTick($('cal-dir').value==='buy'?spec.ask:spec.bid);$('cal-entry').value=entry;}
     if(!(sl===sl)){st.textContent='Renseigne le Stop Loss.';calRenderContract(spec);return;}
-    const r=calCompute(spec,capital,riskPct,entry,sl,tp,$('cal-dir').value);
+    // Arrondir entrée / SL / TP à la taille de tick (jamais 12 décimales)
+    entry=roundTick(entry); sl=roundTick(sl);
+    if(tp===tp)tp=roundTick(tp);
+    $('cal-entry').value=entry; $('cal-sl').value=sl; if(tp===tp)$('cal-tp').value=tp;
+
+    // SOURCE DE VÉRITÉ UNIQUE : le Risk Engine natif MT5 (même calcul que calSend)
+    const risk=await MT.call('/risk/calculate',{method:'POST',body:{
+      symbol:spec.name, entry, sl, tp, side:$('cal-dir').value, riskPct,
+    }});
     calRenderContract(spec);
-    calRenderResult(r,spec,capital);
-    st.textContent=r.error?('Erreur : '+r.error):('Calculé · '+spec.name+' · contrat '+spec.contractSize+' · tick '+spec.tickSize);
+    renderRiskResult(risk,spec);
+    st.textContent='Calculé (MT5) · '+spec.name+' · tick '+spec.tickSize+' · volume '+risk.volume;
   }catch(e){st.textContent='Erreur : '+e.message;}
 }
 

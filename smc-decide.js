@@ -60,6 +60,10 @@
     out.levels = lv;
     out.rr = lv.rrNum || 0;
 
+    // 1bis) cohérence de zone : un OB en zone opposée (achat en premium /
+    // vente en discount) invalide le scénario SMC.
+    if (lv.inval) { out.reason = 'Order Block en zone opposée (' + lv.inval + ')'; return out; }
+
     // 2) cohérence de sens (achat : SL < entrée < TP ; vente : inverse)
     const buy = syn.signal === 'ACHAT';
     if (buy && !(lv.sl < lv.en && lv.en < lv.tp)) { out.reason = 'niveaux incohérents (achat)'; return out; }
