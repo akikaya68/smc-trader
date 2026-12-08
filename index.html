@@ -454,7 +454,8 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <h2>SMC Multi-Timeframe</h2>
     <div class="grid2">
       <div class="field"><label for="mtf-sym">Instrument</label><select id="mtf-sym"></select></div>
-      <div class="field"><label>&nbsp;</label><button class="btn primary" id="mtf-run" style="margin:0">🧭 Analyser les 3 stratégies</button></div>
+      <div class="field"><label>&nbsp;</label><button class="btn primary" id="mtf-run" style="margin:0">🧭 Analyser les 3 stratégies</button>
+        <button class="btn" id="mtf-bt" style="margin:0 0 0 8px">📊 Backtest des 3 stratégies</button></div>
     </div>
     <p class="hint" id="mtf-state">Choisis un instrument et lance l'analyse. La hiérarchie stricte bloque toute entrée en cas de conflit ou de donnée manquante.</p>
   </div>
@@ -463,6 +464,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div id="mtf-global"></div>
   </div>
   <div id="mtf-cards"></div>
+  <div class="card"><h2>Backtest des 3 stratégies</h2><div id="mtf-bt-box"></div></div>
 </section>
 
 <div class="disc">⚠️ Outil d'analyse éducatif. Pas un conseil financier.</div>
@@ -2870,6 +2872,53 @@ function initMtf(){
   const b=$('mtf-run');if(b)b.onclick=mtfRun;
 }
 
+/* ═══════════════ BACKTEST DES 3 STRATÉGIES (Phase 8) ═══════════════ */
+async function mtfBacktest(){
+  const st=$('mtf-state'), box=$('mtf-bt-box');
+  const sym=$('mtf-sym').value;
+  if(!sym){st.textContent='Choisis un instrument.';return;}
+  if(!window.SMC_MTF_BT){box.innerHTML='<div class="empty">Moteur de backtest non chargé</div>';return;}
+  box.innerHTML='<div class="empty">Backtest des 3 stratégies sur '+esc(sym)+'… (peut prendre quelques minutes)</div>';
+  st.textContent='Backtest '+sym+'…';
+  try{
+    if(useDeriv()){ if(!await derivConnect()) throw new Error('Connexion Deriv impossible'); }
+    else if(!await tdConnect()) throw new Error('Clé Twelve Data invalide');
+  }catch(e){st.textContent='Erreur données : '+e.message;return;}
+
+  try{
+    const r=await window.SMC_MTF_BT.backtestAll(sym,{bars:400,capital:1000,riskPct:0.5});
+    const keys=['SCALPING','INTRADAY','SWING'];
+    const rows=keys.map(k=>{
+      const s=r.strategies[k];
+      if(!s||s.error)return '<tr><td>'+k+'</td><td colspan="6" class="hint">'+esc(s&&s.error||'non disponible')+'</td></tr>';
+      const m=s.metrics;
+      if(!m||!m.n)return '<tr><td>'+k+'</td><td colspan="6" class="hint">Aucun trade sur la fenêtre</td></tr>';
+      return '<tr><td><b>'+k+'</b></td>'+
+        '<td class="mono">'+m.n+'</td>'+
+        '<td class="mono">'+m.winRate.toFixed(0)+'%</td>'+
+        '<td class="mono '+(m.profitFactor>=1?'up':'down')+'">'+m.profitFactor.toFixed(2)+'</td>'+
+        '<td class="mono '+(m.expectancy>=0?'up':'down')+'">'+(m.expectancy>=0?'+':'')+m.expectancy.toFixed(2)+'R</td>'+
+        '<td class="mono down">'+m.maxDD.toFixed(1)+'%</td>'+
+        '<td class="mono">'+(m.avgRR>=0?'+':'')+m.avgRR.toFixed(2)+'R</td></tr>';
+    }).join('');
+    const c=r.combined;
+    box.innerHTML=
+      '<div class="scroll"><table class="tbl">'+
+      '<tr><th>Stratégie</th><th>Trades</th><th>Win rate</th><th>Profit factor</th><th>Expectancy</th><th>Max DD</th><th>Avg RR</th></tr>'+
+      rows+'</table></div>'+
+      '<p class="hint" style="margin-top:8px">Combiné (3 stratégies) : '+c.n+' trades · expectancy '+(c.expectancy>=0?'+':'')+c.expectancy.toFixed(2)+'R · winrate '+c.winRate.toFixed(0)+'%</p>'+
+      '<p class="hint">Simulation hors exécution réelle (spread/slippage non comptés). Ne pas considérer ces résultats comme une performance réelle.</p>';
+    st.textContent='Backtest terminé sur '+sym;
+  }catch(e){
+    box.innerHTML='<div class="empty down">Erreur : '+esc(e.message)+'</div>';
+    st.textContent='Backtest échoué';
+  }
+}
+
+function initMtfBt(){
+  const b=$('mtf-bt');if(b)b.onclick=mtfBacktest;
+}
+
 async function init(){
  await registerSW();
  initTheme();initTabs();
@@ -2880,6 +2929,7 @@ async function init(){
  try{initCalc();}catch(e){console.warn('calc',e);}
  try{initPfScan();}catch(e){console.warn('pfscan',e);}
  try{initMtf();}catch(e){console.warn('mtf',e);}
+ try{initMtfBt();}catch(e){console.warn('mtfbt',e);}
  $('diag-sym').onclick=diagDerivSymbols;
  const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
  $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistré sur cet appareil ✓');};
@@ -2928,6 +2978,7 @@ init();
 <script src="smc-journal-honest.js"></script>
 <script src="smc-fixes.js"></script>
 <script src="smc-mtf-engine.js"></script>
+  <script src="smc-mtf-backtest.js"></script>
   <script src="smc-propf-scan.js"></script>
   <script src="smc-backtest-mtf.js"></script>
 </body>
