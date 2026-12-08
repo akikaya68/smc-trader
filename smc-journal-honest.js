@@ -41,7 +41,7 @@
       id: Date.now() + Math.random(),
       instrument: data.sym,
       direction: data.direction || (String(data.signal).indexOf('ACHAT') >= 0 ? 'buy' : 'sell'),
-      entry: +(data.entry || 0),
+      entry: +(data.entry || data.en || 0),
       sl: +(data.sl || 0),
       tp: +(data.tp || 0),
       capital: +load('smc_paper_cap', 1000),
