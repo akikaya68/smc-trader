@@ -107,6 +107,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 <nav>
   <button class="on" data-p="analyze">🔍 Analyse</button>
   <button data-p="backtest">🎯 Backtest</button>
+  <button data-p="mtf">🧭 Multi-TF</button>
   <button data-p="journal">📓 Journal</button>
   <button data-p="stats">📊 Stats</button>
   <button data-p="mt5">🔗 MT5</button>
@@ -445,6 +446,23 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <h2>Caractéristiques du contrat (MT5)</h2>
     <div id="cal-contract"></div>
   </div>
+</section>
+
+<!-- ════════ SMC MULTI-TIMEFRAME ════════ -->
+<section class="panel" id="p-mtf">
+  <div class="card">
+    <h2>SMC Multi-Timeframe</h2>
+    <div class="grid2">
+      <div class="field"><label for="mtf-sym">Instrument</label><select id="mtf-sym"></select></div>
+      <div class="field"><label>&nbsp;</label><button class="btn primary" id="mtf-run" style="margin:0">🧭 Analyser les 3 stratégies</button></div>
+    </div>
+    <p class="hint" id="mtf-state">Choisis un instrument et lance l'analyse. La hiérarchie stricte bloque toute entrée en cas de conflit ou de donnée manquante.</p>
+  </div>
+  <div class="card">
+    <h2>Vue globale (comparaison des 3 stratégies)</h2>
+    <div id="mtf-global"></div>
+  </div>
+  <div id="mtf-cards"></div>
 </section>
 
 <div class="disc">⚠️ Outil d'analyse éducatif. Pas un conseil financier.</div>
@@ -2776,6 +2794,82 @@ function initPfScan(){
   if(b)b.onclick=pfScanRun;
 }
 
+/* ═══════════════ SMC MULTI-TIMEFRAME (dashboard) ═══════════════ */
+function mtfAllSymbols(){ return Object.values(SYMBOLS).reduce((a,b)=>a.concat(b),[]); }
+
+function mtfStateColor(st){
+  return { BULLISH:'#1f9d63', BEARISH:'#d64545', NEUTRAL:'#6b7280',
+    WAITING_CONFIRMATION:'#d9a21b', CONFLICT:'#d9a21b', INVALIDATED:'#d64545',
+    NO_DATA:'#6b7280' }[st] || '#6b7280';
+}
+
+async function mtfRun(){
+  const st=$('mtf-state'), boxes=$('mtf-cards'), glob=$('mtf-global');
+  const sym=$('mtf-sym').value;
+  if(!sym){st.textContent='Choisis un instrument.';return;}
+  st.textContent='Analyse multi-timeframe de '+sym+'…';
+  try{
+    if(useDeriv()){ if(!await derivConnect()) throw new Error('Connexion Deriv impossible'); }
+    else if(!await tdConnect()) throw new Error('Clé Twelve Data invalide');
+  }catch(e){st.textContent='Erreur données : '+e.message;return;}
+
+  const keys=['SCALPING','INTRADAY','SWING'];
+  const results={};
+  const cards=[];
+  for(const k of keys){
+    try{
+      const r=await window.SMC_MTF.analyzeStrategy(sym,k,200);
+      results[k]=r;
+      const c=window.SMC_MTF.STRATEGIES[k];
+      const tfs=[c.macroTimeframe||(k==='SCALPING'?c.trend:null), c.biasTimeframe, c.structureTimeframe, c.confirmationTimeframe, c.entry].filter(Boolean);
+      cards.push(
+        '<div class="card"><h2>'+c.label+' <span style="font-size:12px;color:#888">'+tfs.join(' / ')+'</span></h2>'+
+        '<div class="grid3">'+
+          '<div class="field"><label>Biais ('+c.biasTimeframe+')</label><b style="color:'+mtfStateColor(r.bias)+'">'+r.bias+'</b></div>'+
+          '<div class="field"><label>Structure ('+c.structureTimeframe+')</label><b style="color:'+mtfStateColor(r.structure)+'">'+r.structure+'</b></div>'+
+          '<div class="field"><label>Confirmation ('+c.confirmationTimeframe+')</label><b style="color:'+mtfStateColor(r.confirmation)+'">'+r.confirmation+'</b></div>'+
+        '</div>'+
+        '<div class="grid2">'+
+          '<div class="field"><label>État final</label><b style="color:'+mtfStateColor(r.state)+'">'+r.state+'</b></div>'+
+          '<div class="field"><label>Confluence</label><b class="mono">'+r.confluence.score+'/'+r.confluence.max+'</b></div>'+
+        '</div>'+
+        '<p class="hint">'+esc(r.explanation)+'</p>'+
+        '<div class="hint">OB : '+r.zones.map(z=>z.type).join(', ')+' · FVG : '+r.fvgs.length+'</div>'+
+        '</div>');
+    }catch(e){
+      results[k]={state:'NO_DATA',error:e.message};
+      cards.push('<div class="card"><h2>'+k+'</h2><div class="empty down">'+esc(e.message)+'</div></div>');
+    }
+  }
+  boxes.innerHTML=cards.join('');
+
+  // vue globale comparative
+  const okStrategy = keys.filter(k=>results[k] && results[k].state);
+  glob.innerHTML = okStrategy.length
+    ?'<div class="scroll"><table class="tbl"><tr><th>Stratégie</th><th>Biais</th><th>Structure</th><th>Confirmation</th><th>État</th><th>Confluence</th></tr>'+
+     okStrategy.map(k=>{const r=results[k];return '<tr><td>'+k+'</td>'+
+       '<td style="color:'+mtfStateColor(r.bias)+'">'+r.bias+'</td>'+
+       '<td style="color:'+mtfStateColor(r.structure)+'">'+r.structure+'</td>'+
+       '<td style="color:'+mtfStateColor(r.confirmation)+'">'+r.confirmation+'</td>'+
+       '<td style="color:'+mtfStateColor(r.state)+'"><b>'+r.state+'</b></td>'+
+       '<td class="mono">'+(r.confluence?r.confluence.score+'/'+r.confluence.max:'—')+'</td></tr>';}).join('')+
+     '</table></div>'
+    :'<div class="empty">Aucun résultat</div>';
+
+  const passed=okStrategy.filter(k=>results[k].state!=='CONFLICT'&&results[k].state!=='NO_DATA').length;
+  st.textContent='Terminé · '+passed+'/'+keys.length+' stratégies opérationnelles sur '+sym;
+}
+
+function initMtf(){
+  const sel=$('mtf-sym');
+  if(sel){
+    sel.innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>
+      '<optgroup label="'+esc(cat)+'">'+list.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('')+'</optgroup>'
+    ).join('');
+  }
+  const b=$('mtf-run');if(b)b.onclick=mtfRun;
+}
+
 async function init(){
  await registerSW();
  initTheme();initTabs();
@@ -2785,6 +2879,7 @@ async function init(){
  initAnalysisExtras();
  try{initCalc();}catch(e){console.warn('calc',e);}
  try{initPfScan();}catch(e){console.warn('pfscan',e);}
+ try{initMtf();}catch(e){console.warn('mtf',e);}
  $('diag-sym').onclick=diagDerivSymbols;
  const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
  $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistré sur cet appareil ✓');};
@@ -2832,7 +2927,8 @@ init();
 <script src="smc-levels.js"></script>
 <script src="smc-journal-honest.js"></script>
 <script src="smc-fixes.js"></script>
-<script src="smc-propf-scan.js"></script>
+<script src="smc-mtf-engine.js"></script>
+  <script src="smc-propf-scan.js"></script>
   <script src="smc-backtest-mtf.js"></script>
 </body>
 </html>
