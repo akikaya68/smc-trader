@@ -99,9 +99,9 @@
       </div>
       <div class="grid3">
         <div class="field"><label for="mk-max">Positions MT5 max</label><input id="mk-max" type="number" value="3" min="1" max="50" step="1"></div>
-        <div class="field"><label for="mk-vol">Volume (si calcul impossible)</label><input id="mk-vol" type="number" value="0.01" min="0.01" step="0.01"></div>
         <div class="field"><label for="mk-scope">Limite par scan</label><input id="mk-scope" type="number" value="120" min="5" step="5"></div>
       </div>
+      <p class="hint">L'envoi automatique est bloqué si le pont MT5 ne peut pas confirmer le volume, le risque réel et le R/R.</p>
       <div class="grid2">
         <label class="chip"><input type="checkbox" id="mk-atr"> Exiger une volatilité minimale</label>
         <label class="chip"><input type="checkbox" id="mk-week"> Week-ends fermés</label>
@@ -143,7 +143,7 @@
     const set = (id, v) => { const e = $(id); if (e) e.value = v; };
     set('mk-mode', cfg.mode); set('mk-every', cfg.every); set('mk-mtf', cfg.mtf);
     set('mk-rr', cfg.rr); set('mk-conf', cfg.conf); set('mk-auto', cfg.auto);
-    set('mk-entry', cfg.entry); set('mk-max', cfg.maxPos); set('mk-vol', cfg.vol); set('mk-scope', cfg.scopeLimit);
+    set('mk-entry', cfg.entry); set('mk-max', cfg.maxPos); set('mk-scope', cfg.scopeLimit);
     $('mk-atr').checked = !!cfg.filterATR; $('mk-week').checked = !!cfg.weekdaysOnly;
 
     const toggleBlocks = () => {
@@ -152,7 +152,7 @@
     };
     toggleBlocks();
     $('mk-mode').onchange = () => { toggleBlocks(); if ($('mk-mode').value === 'selection') renderSymbols(); M.saveCfg(read()); };
-    ['mk-every', 'mk-mtf', 'mk-rr', 'mk-conf', 'mk-auto', 'mk-entry', 'mk-max', 'mk-vol', 'mk-scope'].forEach((id) => {
+    ['mk-every', 'mk-mtf', 'mk-rr', 'mk-conf', 'mk-auto', 'mk-entry', 'mk-max', 'mk-scope'].forEach((id) => {
       $(id).onchange = () => { M.saveCfg(read()); };
     });
     ['mk-atr', 'mk-week'].forEach((id) => { $(id).onchange = () => { M.saveCfg(read()); }; });
@@ -187,7 +187,7 @@
       mode: $('mk-mode').value, every: +$('mk-every').value, mtf: $('mk-mtf').value,
       rr: +$('mk-rr').value || 2, conf: +$('mk-conf').value || 55,
       auto: $('mk-auto').value, entry: $('mk-entry').value,
-      maxPos: +$('mk-max').value || 3, vol: +$('mk-vol').value || 0.01,
+      maxPos: +$('mk-max').value || 3,
       scopeLimit: +$('mk-scope').value || 120,
       filterATR: $('mk-atr').checked, weekdaysOnly: $('mk-week').checked,
       families: [...document.querySelectorAll('.mk-fam:checked')].map((c) => c.value),

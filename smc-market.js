@@ -25,6 +25,8 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
   };
+  const escapeHtml = (value) => String(value == null ? '' : value)
+    .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtMoney = (v) => (v >= 0 ? '+' : '') + Number(v || 0).toFixed(2) + '$';
   const num = (v, d) => (v == null || isNaN(v) ? '—' : (+v).toFixed(d == null ? 5 : d));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -73,7 +75,7 @@
   /* ─────────────────────────── Configuration ───────────────────────────── */
   const CFG = () => Object.assign({
     mode: 'market', families: [], symbols: [],
-    mtf: 'h1m15', rr: 2, conf: 55, vol: 0.01, entry: 'market', auto: 'both',
+    mtf: 'h1m15', rr: 2, conf: 55, entry: 'market', auto: 'both',
     every: 15, maxPos: 3, filterATR: false, weekdaysOnly: true, hoursOnly: false,
     sessions: [7, 22], scopeLimit: 120,
   }, LS.get('smc_market_cfg', {}));
@@ -136,31 +138,38 @@
   }
 
   /* ─────────────────────────── Taille de position MT5 ───────────────────── */
-  async function volumeFor(symbol, entry, sl, cfg) {
-    // SOURCE DE VÉRITÉ : le pont MT5 (/size) — il connaît tick value, taille de tick,
-    // minimums du broker et le solde. Avant, tickValue n'était jamais fourni : le
-    // calcul échouait toujours et retombait sur le volume fixe (0.01).
-    try {
-      const r = await MT5Link.api('/size', {
-        method: 'POST',
-        body: { symbol, entry, sl, tp: cfg.tp || 0, riskPct: riskPct() },
-      });
-      if (r && r.volume > 0) {
-        return { vol: r.volume, info: r };
-      }
-    } catch (e) { /* repli ci-dessous */ }
-    return { vol: +cfg.vol, info: null };
+  async function volumeFor(symbol, entry, sl, tp, side, cfg) {
+    const r = await MT5Link.api('/risk/calculate', {
+      method: 'POST',
+      body: { symbol, entry, sl, tp, side, riskPct: riskPct() },
+    });
+    const volume = Number(r && r.volume);
+    const actualRisk = Number(r && r.actualRisk);
+    const riskMoney = Number(r && r.riskMoney);
+    const rr = Number(r && r.rr);
+    if (!(Number.isFinite(volume) && volume > 0
+      && Number.isFinite(actualRisk) && actualRisk > 0
+      && Number.isFinite(riskMoney) && riskMoney > 0
+      && Number.isFinite(rr))) {
+      throw new Error('Réponse incomplète du calculateur de risque MT5');
+    }
+    if (actualRisk > riskMoney * 1.02) throw new Error('Lot minimum du broker supérieur au risque autorisé');
+    if (rr < cfg.rr) throw new Error('R/R calculé ' + rr.toFixed(2) + ' inférieur au minimum ' + cfg.rr);
+    return { vol: volume, info: r };
   }
 
   /* Risque unique du site : « Gestion du risque » (Réglages) fait foi.
      L'ancien scanner lisait smc_market_risk, une clé que PERSONNE n'écrivait. */
   function riskPct() {
-    try {
-      const r = JSON.parse(localStorage.getItem('smc_risk') || '{}');
-      const v = +r.risk;
-      if (v > 0 && v <= 10) return v;
-    } catch (e) { }
-    return 1;
+    const stored = localStorage.getItem('smc_risk');
+    let r = { risk: 1 };
+    if (stored) {
+      try { r = JSON.parse(stored); }
+      catch (e) { throw new Error('Réglage de risque invalide'); }
+    }
+    const value = Number(r && r.risk);
+    if (!(Number.isFinite(value) && value > 0 && value <= 10)) throw new Error('Risque configuré invalide (attendu : 0–10 %)');
+    return value;
   }
 
   /* ─────────────────────────── Envoi MT5 ─────────────────────────────────── */
@@ -174,38 +183,42 @@
     // positions + ordres en cours côté MT5
     let positions = [], orders = [];
     try { positions = await MT5Link.positions(); orders = await MT5Link.orders(); } catch (e) { return { ok: false, why: 'MT5 injoignable' }; }
-    const mt5name = positions.concat(orders).map((x) => x.symbol);
     if (positions.some((p) => p.symbol === sym) || orders.some((o) => o.symbol === sym)) return { ok: false, why: 'symbole déjà en cours' };
-    if (positions.length >= cfg.maxPos) return { ok: false, why: 'plafond de ' + cfg.maxPos + ' positions' };
+    if (positions.length + orders.length >= cfg.maxPos) return { ok: false, why: 'plafond de ' + cfg.maxPos + ' positions / ordres' };
     if (cfg.auto === 'none' || cfg.auto === 'journal') return { ok: false, why: 'envoi MT5 désactivé' };
 
-    const volRes = await volumeFor(sym, r.entry, r.sl, Object.assign({ tp: r.tp }, cfg));
+    let volRes;
+    try { volRes = await volumeFor(sym, r.entry, r.sl, r.tp, side, cfg); }
+    catch (e) { return { ok: false, why: 'calcul du risque impossible, ordre bloqué : ' + (e.message || e) }; }
     const vol = volRes.vol;
-    // GARDE-FOU : le pont peut recadrer un SL trop proche (distance minimale broker).
-    // On vérifie le R/R réel une fois les stops normalisés, avant d'envoyer.
-    if (volRes.info && volRes.info.rr != null && volRes.info.rr < Math.max(1, cfg.rr * 0.6)) {
-      return { ok: false, why: 'R/R réel ' + volRes.info.rr + ' après recadrage broker < ' + cfg.rr };
-    }
     let out;
     // ENTREE SMC : le prix ne se poursuit pas. Si le signal vient d'un retest
     // OB/FVG, on place systématiquement un ordre LIMIT sur la zone, quel que
     // soit le réglage « entrée instantanée » (le marché immédiat sortirait de la zone).
     const useLimit = cfg.entry === 'limit' || r.needRetest === true;
+    sent[key] = now;
+    LS.set(LS_SENT, sent);
     try {
       if (useLimit) {
         out = await MT5Link.pending({ symbol: sym, side, kind: 'limit', price: r.entry, volume: vol, sl: r.sl, tp: r.tp, comment: 'SMC Scan' });
       } else {
         out = await MT5Link.market({ symbol: sym, side, volume: vol, sl: r.sl, tp: r.tp, comment: 'SMC Scan' });
       }
-    } catch (e) { return { ok: false, why: e.message || 'erreur MT5' }; }
-    if (out && out.success) {
-      sent[key] = now; LS.set(LS_SENT, sent);
+    } catch (e) {
+      return { ok: false, ambiguous: true, why: 'résultat MT5 indéterminé; nouvel essai bloqué 4 h : ' + (e.message || e) };
+    }
+    if (out && out.success === true) {
       return {
-        ok: true, ticket: out.ticket, volume: vol, price: out.price,
+        ok: true, ticket: out.ticket, volume: vol, price: out.price, pending: useLimit,
         text: (useLimit ? '⏳ RETEST LIMIT placé' : '✅ Position ouverte') + ' ' + sym + ' ' + vol + ' lot',
       };
     }
-    return { ok: false, why: (out && (out.message || out.stringCode)) || 'refusé' };
+    if (out && out.success === false) {
+      delete sent[key];
+      LS.set(LS_SENT, sent);
+      return { ok: false, why: (out.message || out.stringCode) || 'refusé' };
+    }
+    return { ok: false, ambiguous: true, why: 'réponse MT5 indéterminée; nouvel essai bloqué 4 h' };
   }
 
   /* ─────────────────────────── Journal MT5 intégré ───────────────────────── */
@@ -353,7 +366,8 @@
                     source: 'scan',
                     sendResult: {
                       ok: !!s.ok, why: s.why, volume: s.volume, ticket: s.ticket,
-                      price: s.price, pending: (cfg.entry === 'limit' || o.needRetest === true),
+                      price: s.price, ambiguous: !!s.ambiguous,
+                      pending: (cfg.entry === 'limit' || o.needRetest === true),
                     },
                   });
                 } catch (e) { }
@@ -477,10 +491,10 @@
       const rows = S.results.slice(0, 40);
       L.innerHTML = rows.length ? rows.map((r) => {
         const tag = r.signal === 'ACHAT' ? 'bull' : r.signal === 'VENTE' ? 'bear' : '';
-        const sent = r.sent ? (r.sent.ok ? ' · <b class="up">MT5 ✓</b>' : ' · <span class="down">' + (r.sent.why || 'refus') + '</span>') : (r.ok ? ' · <b>validé</b>' : (r.reason ? ' · <span style="opacity:.6">' + r.reason + '</span>' : ''));
-        const src = (r.srcEntry ? 'E:' + r.srcEntry + ' SL:' + (r.srcSL || '—') + ' TP:' + (r.srcTP || '—') : '');
+        const sent = r.sent ? (r.sent.ok ? ' · <b class="up">MT5 ✓</b>' : ' · <span class="down">' + escapeHtml(r.sent.why || 'refus') + '</span>') : (r.ok ? ' · <b>validé</b>' : (r.reason ? ' · <span style="opacity:.6">' + escapeHtml(r.reason) + '</span>' : ''));
+        const src = (r.srcEntry ? 'E:' + escapeHtml(r.srcEntry) + ' SL:' + escapeHtml(r.srcSL || '—') + ' TP:' + escapeHtml(r.srcTP || '—') : '');
         const slInfo = (r.stopDist != null || src) ? '<br><span style="font-size:11px;opacity:.7">' + (r.stopDist != null ? 'SL ' + Number(r.stopDist).toPrecision(3) + (r.stopFloor ? ' / plancher ' + Number(r.stopFloor).toPrecision(3) : '') : '') + (r.atr ? ' · ATR ' + (+r.atr).toFixed(2) + '%' : '') + (src ? ' · ' + src : '') + '</span>' : '';
-        return '<div class="row"><span><span class="tag ' + tag + '">' + (r.signal || '—') + '</span>' + r.symbol + ' · ' + r.conf + '%' + sent + slInfo + '</span>' +
+        return '<div class="row"><span><span class="tag ' + tag + '">' + escapeHtml(r.signal || '—') + '</span>' + escapeHtml(r.symbol) + ' · ' + escapeHtml(r.conf) + '%' + sent + slInfo + '</span>' +
           '<span class="mono">' + num(r.entry) + ' → ' + num(r.tp) + ' · ' + (r.rr || 0).toFixed(2) + '</span></div>';
       }).join('') : '<div class="empty">Aucun signal</div>';
     }

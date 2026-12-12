@@ -79,6 +79,14 @@
         reason: data.reason || 'refusé par MT5',
         label: 'MT5 · refusé',
       });
+    } else if (kind === 'unknown') {
+      Object.assign(base, {
+        status: 'unknown',
+        size: '—',
+        mtOrder: data.ticket ? String(data.ticket) : null,
+        reason: data.reason || 'résultat MT5 indéterminé — vérifier le terminal avant tout nouvel envoi',
+        label: 'MT5 · résultat indéterminé',
+      });
     } else {
       Object.assign(base, {
         status: 'signal',           // signal seul : PAS une position
@@ -101,6 +109,9 @@
     if (!st) {
       // aucun envoi tenté : on trace le signal sans prétendre qu'il est ouvert
       return journalAdd('signal', { ...sig, source: context.source, reason: 'envoi MT5 désactivé' });
+    }
+    if (st.ambiguous) {
+      return journalAdd('unknown', { ...sig, ticket: st.ticket, source: context.source, reason: st.why });
     }
     if (st.ok) {
       if (st.pending) return journalAdd('pending', { ...sig, volume: st.volume, ticket: st.ticket, source: context.source });
@@ -128,7 +139,7 @@
     add: journalAdd,
     openCount: () => trades().filter((t) => t.status === 'open').length,
     pendingCount: () => trades().filter((t) => t.status === 'pending').length,
-    signalCount: () => trades().filter((t) => t.status === 'signal' || t.status === 'refused').length,
+    signalCount: () => trades().filter((t) => t.status === 'signal' || t.status === 'refused' || t.status === 'unknown').length,
     trades,
   };
 

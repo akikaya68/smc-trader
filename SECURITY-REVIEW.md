@@ -1,0 +1,35 @@
+# Audit sécurité et trading — SMC Trader
+
+## Périmètre et méthode
+
+Audit statique du dépôt tel qu'il est disponible dans ce worktree : interface web, calculs de risque, envoi d'ordres côté client, journal, simulateurs et intégration visible du pont MT5. Les constats ci-dessous décrivent le code client uniquement. Le service distant MT5, son authentification, ses contrôles d'autorisation, son CORS et son comportement d'exécution ne sont pas présents dans le dépôt et n'ont pas pu être vérifiés.
+
+Aucun ordre n'a été envoyé et aucun compte, clé ou service de trading n'a été utilisé. L'audit ne constitue ni une validation de stratégie rentable, ni une recommandation d'investissement. Le dépôt ne contient pas de suite de tests automatisée dédiée; les vérifications sont locales et simulées.
+
+## Constats corrigés
+
+| ID | Gravité | Constat | Correction |
+|---|---|---|---|
+| A1 | ÉLEVÉE | Le scanner pouvait calculer la taille d'un ordre avec une valeur de repli ou des paramètres de risque non fiables. | `smc-market.js:141-177` exige une réponse complète de `/risk/calculate`, vérifie volume, risque et R/R, refuse un lot dont le risque dépasse le budget et bloque l'ordre si le calcul échoue. |
+| A2 | ÉLEVÉE | Un timeout ou une réponse ambiguë après soumission pouvait conduire à une nouvelle tentative; le plafond du scanner ne comptait pas les ordres en attente. | `smc-market.js:180-222` compte positions et ordres, réserve la clé anti-doublon avant l'envoi, la conserve si le résultat est ambigu et ne la libère que sur refus explicite. |
+| A3 | ÉLEVÉE | Les ordres LIMIT acceptés pouvaient être journalisés comme positions déjà ouvertes. | `smc-market.js:212` transmet l'état `pending`; `smc-journal-honest.js:74-112` distingue les positions, ordres en attente, refus et résultats indéterminés. |
+| A4 | ÉLEVÉE | La limite de perte journalière pouvait se baser sur le journal local, qui n'est pas une source fiable de l'état réel du compte. | `index.html:1256-1284, 1653-1659` calcule le P&L depuis le snapshot MT5 (transactions clôturées, frais et P&L flottant); une donnée incomplète ou invalide bloque l'envoi. |
+| A5 | ÉLEVÉE | Le prototype de backtest « 3 stratégies » affichait des résultats qui n'étaient pas produits par un rejeu historique fidèle. | `smc-mtf-backtest.js:14-22` désactive le prototype et expose une raison explicite; `index.html:2905-2915` affiche l'indisponibilité au lieu de statistiques synthétiques. |
+| A6 | ÉLEVÉE | L'évaluateur prop-firm pouvait annoncer PASS sans equity flottante intrajournalière; son panneau référençait aussi des compteurs non définis, ce qui pouvait interrompre son rendu. | `smc-backtest-mtf.js:399-475, 515-551` ne déclare plus PASS sans données adéquates, expose `UNVERIFIED`/« NON VÉRIFIABLE » et calcule les compteurs avant le rendu. Le scanner présente également les résultats non vérifiables explicitement (`index.html:2789-2827`). |
+| A7 | MOYENNE | L'alignement multi-timeframe risquait d'utiliser une bougie supérieure avant que sa clôture ne soit connue; la dernière bougie chargée pouvait être incomplète. | `smc-backtest-mtf.js:53-94, 135-148` exclut la dernière bougie potentiellement ouverte et ne consomme que des bougies dont l'heure de clôture est antérieure au signal. |
+| A8 | MOYENNE | Le backtest principal affichait un Sharpe annualisé à partir de rendements par trade, sans série quotidienne; les coûts d'exécution absents n'étaient pas signalés. | `index.html:967-1020, 1000-1050` retire cette valeur non défendable et affiche les limites dans l'interface et l'export texte. |
+| A9 | MOYENNE | Le client du pont acceptait des transports HTTP distants et des redirections, et l'absence de confirmation UI ne devait pas autoriser les actions sensibles. | `mt5-link.js:44-55, 87-115, 325-328` impose HTTPS distant (HTTP loopback seulement), refuse les redirections et échoue de façon fermée si la confirmation n'est pas disponible ou acceptée. |
+| A10 | MOYENNE | Des symboles ou erreurs externes pouvaient être interpolés dans le DOM sans échappement à certains points d'affichage. | Les affichages concernés échappent les valeurs externes (`mt5-link.js:373-395, 412-457`; `smc-backtest-mtf.js:543-550`). Aucune XSS exploitable n'a été confirmée pendant cet audit. |
+
+## Risques résiduels et limites
+
+- **Serveur MT5 non auditable ici — non vérifié.** Les contrôles côté client ne remplacent pas une validation serveur. Le pont doit vérifier l'authentification, les droits, les symboles, les volumes, les stops, les limites de risque et l'idempotence de chaque ordre.
+- **Identifiants dans `localStorage` — risque moyen.** Les clés du pont et d'autres réglages sont conservés dans le navigateur (`mt5-link.js:10-34`). Tout script exécuté sur la même origine peut potentiellement les lire. Aucune vulnérabilité XSS exploitable n'a été établie; une politique CSP stricte, la réduction des scripts tiers et une gestion de secrets côté serveur sont à étudier.
+- **Perte journalière approximative pour les positions reportées.** Le P&L flottant du snapshot représente le P&L courant, pas nécessairement la variation depuis l'equity au début de la journée pour une position ouverte la veille. Une limite stricte doit être appliquée côté serveur à partir d'une equity de référence journalière et couvrir les positions ouvertes.
+- **Backtests non représentatifs des coûts réels.** Spread historique, slippage, commissions et swap ne sont pas modélisés. Les bougies OHLC ne donnent pas l'ordre exact des mouvements intrabougie; le code choisit le stop en cas d'ambiguïté, mais cela ne modélise pas les écarts de prix ni l'exécution réelle. Les résultats restent exploratoires et ne prouvent pas de rentabilité.
+- **Aucune preuve de robustesse hors échantillon.** Pas de jeu de données figé, de séparation entraînement/test documentée, de validation walk-forward ni de comparaison à une référence indépendante constatés dans le dépôt.
+- **Calculs instrumentaires.** Les tailles de contrat de certains actifs non-FX restent des hypothèses locales dans l'interface. Pour l'exécution, le calcul du pont MT5 est désormais requis; vérifier tout de même les spécifications du broker et la devise du compte.
+
+## Vérifications effectuées
+
+Contrôle syntaxique des scripts JavaScript modifiés et du JavaScript intégré à `index.html`, `git diff --check`, ainsi que tests Node ciblés avec dépendances simulées pour les chemins de risque, les doublons après timeout, les états d'ordre, les protections de transport et les données de backtest. Ces tests ne remplacent ni un test d'intégration au pont MT5, ni une vérification d'exécution sur un compte — aucun de ces essais n'a été fait.

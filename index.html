@@ -920,7 +920,7 @@ function finalize(en,ex){
  return{direction:en.direction,entry:en.entry,sl:en.sl,tp:en.tp,exit:ex.price,entryTime:en.entryTime,exitTime:ex.time,result:ex.type,pnl:+pnl.toFixed(2),rr:en.rr,conf:en.conf};
 }
 async function backtestOne(symbol,tf,count,minConf,bal0,riskPct,minRR=2){
- const candles=await derivCandles(symbol,tf,count);
+ const candles=(await getCandles(symbol,tf,count)).slice(0,-1);
  if(candles.length<80)throw new Error('Pas assez de bougies ('+candles.length+')');
  const trades=[],eq=[bal0];let bal=bal0,pending=null,open=null;
  for(let i=50;i<candles.length;i++){
@@ -959,13 +959,11 @@ function statsOf(trades,bal0,final,eqArr){
  let peak=eqArr[0]||0,dd=0,ddp=0;
  for(const b of eqArr){if(b>peak)peak=b;const d=peak-b;if(d>dd){dd=d;ddp=peak>0?d/peak*100:0;}}
  const net=final-bal0;
- let sh=0;
- if(n>=2){const r=trades.map(t=>t.pnl/bal0),m=sum(r)/n,v=sum(r.map(x=>(x-m)**2))/(n-1),sd=Math.sqrt(v);if(sd>0)sh=m/sd*Math.sqrt(252);}
  let mcw=0,mcl=0,cw=0,cl=0;
  for(const t of trades){if(t.pnl>0){cw++;cl=0;}else if(t.pnl<0){cl++;cw=0;}else{cw=cl=0;}mcw=Math.max(mcw,cw);mcl=Math.max(mcl,cl);}
  const longs=trades.filter(t=>t.direction==='buy'),shorts=trades.filter(t=>t.direction==='sell');
  return{n,wins:W.length,losses:L.length,winrate:(W.length+L.length)?W.length/(W.length+L.length)*100:0,avgRR:n?sum(trades.map(t=>t.rr))/n:0,expired:trades.filter(t=>t.result==='expired').length,expPnl:sum(trades.filter(t=>t.result==='expired').map(t=>t.pnl)),gp,gl,net,pf:gl>0?gp/gl:(gp>0?Infinity:0),
-  expectancy:n?net/n:0,recovery:dd>0?net/dd:0,sharpe:sh,dd,ddp,final,bal0,
+  expectancy:n?net/n:0,recovery:dd>0?net/dd:0,dd,ddp,final,bal0,
   longs:longs.length,longWR:longs.length?longs.filter(t=>t.pnl>0).length/longs.length*100:0,
   shorts:shorts.length,shortWR:shorts.length?shorts.filter(t=>t.pnl>0).length/shorts.length*100:0,
   best:W.length?Math.max(...W.map(t=>t.pnl)):0,worst:L.length?Math.min(...L.map(t=>t.pnl)):0,mcw,mcl};
@@ -973,7 +971,8 @@ function statsOf(trades,bal0,final,eqArr){
 async function runBacktest(){
  const btn=$('bt-run');btn.disabled=true;btn.textContent='⏳ En cours…';
  try{
-  if(!await derivConnect())throw new Error('Connexion Deriv impossible');
+  if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
+  else if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
   const mode=$('bt-mode').value;
   const list=mode==='single'?[$('bt-symbol').value]:mode==='family'?(SYMBOLS[$('bt-family').value]||[]):[...document.querySelectorAll('.bt-cb:checked')].map(c=>c.value);
   if(!list.length)throw new Error('Aucun instrument sélectionné');
@@ -1011,13 +1010,13 @@ function renderBacktest(results,o){
   ${stat('Profit factor',fv(cst.pf),cst.pf>=1?'up':'down')}
   ${stat('Espérance',fmtMoney(cst.expectancy),cls(cst.expectancy))}
   ${stat('Drawdown max',"-"+cst.dd.toFixed(2)+'€ ('+cst.ddp.toFixed(1)+'%)','down')}
-  ${stat('Sharpe',fv(cst.sharpe),cst.sharpe>=1?'up':'down')}
   ${stat('Recovery',fv(cst.recovery),cst.recovery>=1?'up':'down')}
   ${stat('Solde final',(totalBal0+cum).toFixed(2)+'€',cls(cum))}
   ${stat('Longs',cst.longs+' · '+cst.longWR.toFixed(0)+'%')}
   ${stat('Shorts',cst.shorts+' · '+cst.shortWR.toFixed(0)+'%')}
   ${stat('Max pertes suite',cst.mcl)}
  </div></div>`;
+ h+=`<div class="card hint">Simulation indicative uniquement : spread, slippage, commissions et swap historiques ne sont pas modélisés. Les bougies OHLC ne révèlent pas l’ordre réel des mouvements intrabougie (le stop est prioritaire en cas d’ambiguïté). Ces résultats ne démontrent pas la rentabilité.</div>`;
  h+=`<div class="card"><h2>${single?'Courbe d’équité':'Courbe d’équité combinée (P&L cumulé)'}</h2><div class="chart"><canvas id="bt-chart"></canvas></div></div>`;
  if(!single){
   h+=`<div class="card"><h2>Détail par instrument</h2><div class="scroll"><table class="tbl"><tr><th>Instrument</th><th>Trades</th><th>Win %</th><th>PF</th><th>Net</th><th>DD</th><th>Solde</th></tr>`;
@@ -1040,7 +1039,7 @@ function renderBacktest(results,o){
  $('bt-txt').onclick=()=>{
   const L='─'.repeat(56);let s='SMC TRADER PRO — BACKTEST\n'+L+'\n';
   s+=`Mode ${o.mode} · TF ${o.tf} · ${o.n} bougies · conf ${o.minC}% · risque ${o.rk}% · R/R ${o.minRR} à ${load('smc_quality',{maxRR:5.1}).maxRR} · balance ${o.bal}€\nDate ${new Date().toLocaleString('fr-FR')}\n\n`;
-  s+=`Profit net      ${fmtMoney(cst.net)}\nTrades         ${cst.n}\nWinrate        ${cst.winrate.toFixed(1)}%\nProfit factor  ${fv(cst.pf)}\nDrawdown max   -${cst.dd.toFixed(2)}€\nSharpe         ${fv(cst.sharpe)}\n\n${L}\n`;
+  s+=`LIMITES : spread, slippage, commissions et swap historiques non modélisés. Les bougies OHLC ne révèlent pas l'ordre intrabougie; stop prioritaire en cas d'ambiguïté. Résultats indicatifs, sans preuve de rentabilité.\n\nProfit net      ${fmtMoney(cst.net)}\nTrades         ${cst.n}\nWinrate        ${cst.winrate.toFixed(1)}%\nProfit factor  ${fv(cst.pf)}\nDrawdown max   -${cst.dd.toFixed(2)}€\n\n${L}\n`;
   for(const r of per)s+=`${r.symbol.padEnd(22)} trades ${String(r.st.n).padStart(3)}  win ${r.st.winrate.toFixed(0).padStart(3)}%  net ${fmtMoney(r.st.net)}\n`;
   download(s,'backtest-'+Date.now()+'.txt','text/plain');
  };
@@ -1157,7 +1156,7 @@ function renderJournal(){
  const open=all.filter(t=>t.status==='open');
  const pending=all.filter(t=>t.status==='pending');
  const signals=all.filter(t=>t.status==='signal').slice(0,60);
- const refused=all.filter(t=>t.status==='refused').slice(0,30);
+ const refused=all.filter(t=>t.status==='refused'||t.status==='unknown').slice(0,30);
  const closed=all.filter(t=>t.status==='closed').slice(0,50);
  const setN=(id,n)=>{const e=$(id);if(e)e.textContent=n?'('+n+')':'';};
  setN('n-open',open.length);setN('n-pending',pending.length);setN('n-signal',signals.length);
@@ -1176,7 +1175,7 @@ function renderJournal(){
   '<button class="btn bad" onclick="jDropSignal(\''+esc(String(t.id))+'\')">🗑 Retirer</button></div></div>').join(''):'<div class="empty">Aucun signal en attente de décision</div>';
  /* --- refusés --- */
  if($('refused-list'))$('refused-list').innerHTML=refused.length?refused.map(t=>
-  '<div class="trade sl"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTag('REFUSÉ','#d64545')+'</div>'+jLevels(t)+
+  '<div class="trade '+(t.status==='unknown'?'be':'sl')+'"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTag(t.status==='unknown'?'À VÉRIFIER':'REFUSÉ',t.status==='unknown'?'#d9a21b':'#d64545')+'</div>'+jLevels(t)+
   '<div class="hint down">'+esc(t.reason||'refusé par MT5')+'</div></div>').join(''):'<div class="empty">Aucun refus</div>';
  $('open-list').innerHTML=open.length?open.map(t=>{
   const cur=t.currentPrice||t.entry,p=pnlOf(t,cur);
@@ -1239,34 +1238,42 @@ function contractSize(sym){
  if(/^[A-Z]{6}$/.test(sym))return 100000;   // paires forex
  return 1;                                   // indices, synthétiques, crypto : à vérifier
 }
-async function calcVolume(sym,en,sl){
- // PHASE 6 : le volume vient désormais du Risk Engine natif MT5 (/risk/calculate),
- // base = EQUITY réelle, risque par défaut 0,5 %. Le frontend ne recalcule plus.
+async function calcVolume(sym,en,sl,tp,side,minRR){
  const rk=load('smc_risk',{risk:0.5,dailyMaxPct:2});
- try{
-  const r=await MT.call('/risk/calculate',{method:'POST',body:{
-   symbol:sym, entry:en, sl:sl, side:'buy', riskPct:rk.risk,
-  }});
-  const acc=await MT.call('/account-information');
-  if(!r||!r.volume)throw new Error('Risk Engine : volume indisponible');
-  return {vol:r.volume, acc, risk:r};
- }catch(e){
-  // repli : ancien calcul simple (jamais silencieusement faux — on signale)
-  console.warn('Risk Engine indisponible, repli local :', e.message);
-  const acc=await MT.call('/account-information');
-  const dist=Math.abs(en-sl);
-  if(!dist)throw new Error('distance du stop nulle');
-  let vol=acc.balance*rk.risk/100/(dist*contractSize(sym));
-  vol=Math.floor(vol*100)/100;
-  if(vol<0.01)throw new Error('volume < 0,01 : risque insuffisant pour ce stop');
-  if(vol>5)vol=5;
-  return {vol,acc};
- }
+ const riskPct=+rk.risk;
+ if(!(riskPct>0&&riskPct<=10))throw new Error('Pourcentage de risque invalide');
+ const r=await MT.call('/risk/calculate',{method:'POST',body:{
+  symbol:sym, entry:en, sl:sl, tp:tp, side:side, riskPct,
+ }});
+ const vol=Number(r&&r.volume),actualRisk=Number(r&&r.actualRisk),riskMoney=Number(r&&r.riskMoney),rr=Number(r&&r.rr);
+ if(!(Number.isFinite(vol)&&vol>0&&Number.isFinite(actualRisk)&&actualRisk>0&&
+      Number.isFinite(riskMoney)&&riskMoney>0&&Number.isFinite(rr)))
+  throw new Error('Réponse incomplète du calculateur de risque MT5');
+ if(actualRisk>riskMoney*1.02)throw new Error('Lot minimum du broker supérieur au risque autorisé');
+ if(rr<minRR)throw new Error('R/R calculé '+rr.toFixed(2)+' inférieur au minimum '+minRR);
+ return {vol,risk:r};
 }
-function todayPnl(){
- const d0=new Date();d0.setHours(0,0,0,0);
- return trades().filter(t=>t.status==='closed'&&(t.closedAt||0)>=d0.getTime())
-   .reduce((s,t)=>s+(t.pnl?.dollars||0),0);
+async function mt5TodayPnl(){
+ const dayStart=new Date();dayStart.setHours(0,0,0,0);
+ const snap=await MT.call('/snapshot?since='+Math.floor(dayStart.getTime()/1000));
+ if(!snap||!snap.account||!Array.isArray(snap.deals)||!Array.isArray(snap.positions))
+  throw new Error('Historique MT5 incomplet : contrôle de perte journalière impossible');
+ const closed=snap.deals.filter(d=>Number(d.entry)===1).filter(d=>{
+  const timestamp=Number(d.time);
+  if(!Number.isFinite(timestamp))throw new Error('Horodatage MT5 invalide dans l’historique');
+  return timestamp*1000>=dayStart.getTime();
+ });
+ const realized=closed.reduce((sum,d)=>{
+  const amounts=['profit','swap','commission','fee'].map(k=>Number(d[k]||0));
+  if(amounts.some(v=>!Number.isFinite(v)))throw new Error('P&L MT5 invalide dans l’historique');
+  return sum+amounts.reduce((a,v)=>a+v,0);
+ },0);
+ const floating=snap.positions.reduce((sum,p)=>{
+  const value=Number(p.profit||0);
+  if(!Number.isFinite(value))throw new Error('P&L MT5 invalide dans les positions ouvertes');
+  return sum+value;
+ },0);
+ return {pnl:realized+floating,balance:Number(snap.account.balance)};
 }
 /* ═══════════════ SIGNAUX VALIDES → JOURNAL (scan et analyse) ═══════════════ */
 async function sigToJournal(s,source){
@@ -1626,10 +1633,14 @@ function renderDetailed(all){
  setTimeout(()=>drawLine($('st-eq'),curve,0),30);
 }
 const ORDER_EXPIRY_MIN=480;
+const AUTO_SEND_IN_FLIGHT=new Set();
 async function autoSend(s){
  const sent=load('smc_sent',{}),now=Date.now();
  const dupKey=s.sym+'|'+s.signal;
  if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return;
+ if(AUTO_SEND_IN_FLIGHT.has(dupKey))return;
+ AUTO_SEND_IN_FLIGHT.add(dupKey);
+ let submitted=false;
  try{
   const sym=mt5Sym(s.sym),buy=s.signal==='ACHAT',isLimit=load('smc_entry_mode','market')==='limit';
   const open=await MT.call('/positions');
@@ -1637,20 +1648,36 @@ async function autoSend(s){
   if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return;
   if(orders.some(o=>o.symbol===sym&&/BUY/.test(o.type)===buy))return;
   if(open.length+orders.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions/ordres atteinte','warn',4000);return;}
-  const {vol,acc}=await calcVolume(sym,s.en,s.sl);
-  if(todayPnl()<=-(acc.balance*load('smc_risk',{dailyMaxPct:2}).dailyMaxPct/100)){toast('Auto MT5 : perte journalière maximale atteinte, envoi bloqué','err',5000);return;}
+  const minRR=+($('an-rr')||{}).value||2;
+  const {vol}=await calcVolume(sym,s.en,s.sl,s.tp,buy?'buy':'sell',minRR);
+  const dailyMaxPct=Number(load('smc_risk',{dailyMaxPct:2}).dailyMaxPct);
+  if(!(Number.isFinite(dailyMaxPct)&&dailyMaxPct>0)){toast('Auto MT5 : limite de perte journalière invalide','err',5000);return;}
+  const daily=await mt5TodayPnl();
+  if(!(Number.isFinite(daily.balance)&&daily.balance>0&&Number.isFinite(daily.pnl)))
+   throw new Error('Solde ou P&L quotidien MT5 indisponible');
+  if(daily.pnl<=-(daily.balance*dailyMaxPct/100)){toast('Auto MT5 : perte journalière maximale atteinte, envoi bloqué','err',5000);return;}
   const payload={actionType:isLimit?(buy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT'):(buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL'),symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp};
   if(isLimit){payload.price=s.en;payload.expiryMin=ORDER_EXPIRY_MIN;}
+  sent[dupKey]=now;store('smc_sent',sent);submitted=true;
   const r=await MT.call('/trade',{method:'POST',body:JSON.stringify(payload)});
   if(r&&r.stringCode==='TRADE_RETCODE_DONE')mtJournalAdd({sym,direction:buy?'buy':'sell',pending:isLimit,en:s.en,price:r.price,sl:s.sl,tp:s.tp,vol,orderId:r.orderId});
   const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
-  if(done){sent[dupKey]=now;store('smc_sent',sent);}
+  if(!done&&r&&r.stringCode){delete sent[dupKey];store('smc_sent',sent);submitted=false;}
+  if(!done&&!(r&&r.stringCode)){
+   if(window.SMC_JOURNAL)window.SMC_JOURNAL.record(s,{source:'analyse',sendResult:{ok:false,ambiguous:true,why:'réponse MT5 indéterminée; vérifier le terminal avant tout nouvel envoi'}});
+   toast('Auto MT5 : réponse indéterminée; nouvel essai bloqué 4 h','err',4500);
+   return;
+  }
   const txt=(done?'✅ ':'⚠️ ')+(isLimit?'Limit ':'Marché ')+sym+' '+s.signal+' '+vol+' lot · entrée '+fmt(s.en)+' · SL '+fmt(s.sl)+' · TP '+fmt(s.tp)+(done?'':' · refusé : '+(r&&r.comment||r&&r.stringCode||'?'));
   toast(done?(isLimit?'Ordre limit placé ✓':'Position ouverte ✓'):'Ordre refusé',done?'ok':'warn',4500);
   notify('MT5 auto',txt);
   tgSend(txt);
   mtOrdersRender();
- }catch(e){toast('Auto MT5 : '+e.message,'err',4500);}
+ }catch(e){
+  if(submitted&&window.SMC_JOURNAL)window.SMC_JOURNAL.record(s,{source:'analyse',sendResult:{ok:false,ambiguous:true,why:'résultat indéterminé; vérifier MT5 avant tout nouvel envoi'}});
+  toast(submitted?'Auto MT5 : résultat indéterminé; nouvel essai bloqué 4 h — '+e.message:'Auto MT5 : '+e.message,'err',4500);
+ }
+ finally{AUTO_SEND_IN_FLIGHT.delete(dupKey);}
 }
 async function mtOrdersRender(){
  const box=$('mt-orders');if(!box)return;
@@ -2759,8 +2786,9 @@ async function pfScanRun(){
   const r=out.results||[];
   const pass=r.filter(x=>x.status==='PASS');
   const fail=r.filter(x=>x.status==='FAIL');
+  const unverified=r.filter(x=>x.status==='UNVERIFIED');
   const err=r.filter(x=>x.status==='ERROR');
-  st.textContent='Terminé en '+Math.round((S.finishedAt-S.startedAt)/1000)+' s : '+pass.length+' PASS · '+fail.length+' FAIL · '+err.length+' erreur(s)';
+  st.textContent='Terminé en '+Math.round((S.finishedAt-S.startedAt)/1000)+' s : '+pass.length+' PASS · '+fail.length+' FAIL · '+unverified.length+' non vérifiable(s) · '+err.length+' erreur(s)';
 
   const rows=r.map(x=>{
     if(x.status==='PASS'){
@@ -2777,6 +2805,13 @@ async function pfScanRun(){
         '<td class="mono down">-'+(x.worstDaily!=null?x.worstDaily.toFixed(1):'—')+'%</td>'+
         '<td class="mono">—</td><td class="mono">'+(x.tradesTotal||0)+'</td>'+
         '<td class="hint">'+esc((x.risks||[]).join(' · ').slice(0,70))+'</td></tr>';
+    }else if(x.status==='UNVERIFIED'){
+      return '<tr><td>'+esc(x.symbol)+'</td><td><b>NON VÉRIFIABLE</b></td>'+
+        '<td class="mono">'+(x.profitPct!=null?(x.profitPct>=0?'+':'')+x.profitPct.toFixed(1):'—')+'%</td>'+
+        '<td class="mono">'+(x.days||0)+'</td>'+
+        '<td class="mono">-'+(x.worstDaily!=null?x.worstDaily.toFixed(1):'—')+'%</td>'+
+        '<td class="mono">—</td><td class="mono">'+(x.tradesTotal||0)+'</td>'+
+        '<td class="hint">'+esc((x.risks||[]).join(' · ').slice(0,70))+'</td></tr>';
     }else{
       return '<tr><td>'+esc(x.symbol)+'</td><td>⚠️</td><td colspan="3" class="hint">'+esc((x.risks||['erreur']).join(' · ').slice(0,90))+'</td></tr>';
     }
@@ -2785,7 +2820,7 @@ async function pfScanRun(){
   box.innerHTML=
     '<div class="card"><h2>Résultat du scanner prop firm</h2>'+
     '<div class="hint">Règles par défaut : objectif +10 %, perte journalière max. 5 %, drawdown total max. 10 %, minimum 3 jours. '+
-    'Mode : H4+H1, entrée au bord (edge). Trié : PASS d\'abord (par marge de drawdown).</div>'+
+    'Mode : H4+H1, entrée au bord (edge). Aucun PASS n’est confirmé : coûts d’exécution et equity flottante intrajournalière absents.</div>'+
     '<div class="scroll" style="margin-top:8px"><table class="tbl">'+
     '<tr><th>Instrument</th><th>Verdict</th><th>Profit</th><th>Jours</th><th>Pire journée</th><th>Marge DD</th><th>Trades</th><th></th></tr>'+
     rows+'</table></div></div>';
@@ -2878,6 +2913,11 @@ async function mtfBacktest(){
   const sym=$('mtf-sym').value;
   if(!sym){st.textContent='Choisis un instrument.';return;}
   if(!window.SMC_MTF_BT){box.innerHTML='<div class="empty">Moteur de backtest non chargé</div>';return;}
+  if(!window.SMC_MTF_BT.available){
+    box.innerHTML='<div class="empty down">'+esc(window.SMC_MTF_BT.unavailableReason||'Backtest indisponible : moteur non validé.')+'</div>';
+    st.textContent='Backtest indisponible';
+    return;
+  }
   box.innerHTML='<div class="empty">Backtest des 3 stratégies sur '+esc(sym)+'… (peut prendre quelques minutes)</div>';
   st.textContent='Backtest '+sym+'…';
   try{

@@ -23,7 +23,7 @@
   window.__SMC_BT_MTF__ = true;
 
   const $ = (id) => document.getElementById(id);
-  const TF_MIN = { M5: 300, M15: 900, H1: 3600, H4: 14400, D1: 86400 };
+  const TF_SECONDS = { M5: 300, M15: 900, H1: 3600, H4: 14400, D1: 86400 };
   const TF_OF = {
     h4h1: ['H4', 'H1'],
     h1m15: ['H1', 'M15'],
@@ -68,11 +68,13 @@
 
   function windowAt(aligned, tf, tBase, bars) {
     const s = aligned.series[tf];
-    if (!s) return [];
-    // dernière bougie de ce TF dont le temps est <= tBase, puis on remonte `bars`
+    const duration = TF_SECONDS[tf];
+    if (!s || !duration) return [];
+    // En backtest, time est l'ouverture de la bougie. N'utiliser que les barres
+    // dont la clôture est connue au moment du signal.
     let best = -1;
     for (let i = 0; i < s.arr.length; i++) {
-      if (s.arr[i].time <= tBase) best = i;
+      if (s.arr[i].time + duration <= tBase) best = i;
       else break;
     }
     if (best < 0) return [];
@@ -80,11 +82,13 @@
   }
 
   async function loadSeries(symbol, tfs, count) {
+    const unsupported = tfs.filter((tf) => !TF_SECONDS[tf]);
+    if (unsupported.length) throw new Error('Timeframe non pris en charge par le backtest : ' + unsupported.join(', '));
     const out = {};
     for (const tf of tfs) {
       // le TF de base (le plus fin) porte le décompte ; les TF supérieurs ont besoin de moins de bougies
-      const need = tf === tfs[tfs.length - 1] ? count : Math.max(60, Math.round(count * (TF_MIN[tfs[tfs.length - 1]] / TF_MIN[tf]) * 3));
-      out[tf] = await getCandles(symbol, tf, Math.min(5000, need));
+      const need = tf === tfs[tfs.length - 1] ? count : Math.max(60, Math.round(count * (TF_SECONDS[tfs[tfs.length - 1]] / TF_SECONDS[tf]) * 3));
+      out[tf] = (await getCandles(symbol, tf, Math.min(5000, need))).slice(0, -1);
       await sleep(250);
     }
     return out;
@@ -93,6 +97,7 @@
   function simulateMTF(seriesByTf, mode, entryMode, opts) {
     const tfs = Object.keys(seriesByTf);
     const baseTf = tfs[tfs.length - 1];
+    if (!TF_SECONDS[baseTf]) throw new Error('Timeframe de base non pris en charge : ' + baseTf);
     const aligned = alignSeries(seriesByTf, baseTf);
     const base = aligned.base;
     const minConf = opts.minConf, minRR = opts.minRR;
@@ -133,8 +138,9 @@
       // 3) analyse multi-TF à l'instant i
       const res = {};
       let ok = true;
+      const signalTime = c.time + TF_SECONDS[baseTf];
       for (const tf of tfs) {
-        const w = windowAt(aligned, tf, c.time, 200);
+        const w = windowAt(aligned, tf, signalTime, 200);
         if (w.length < 30) { ok = false; break; }
         const r = analyzeTF(w);
         if (r) res[tf] = r;
@@ -175,7 +181,7 @@
         if (Math.abs(d.levels.sl - lv.sl) / Math.max(1e-9, lv.sl) > 0.02) continue;
       } else if (typeof qualityCheck === 'function' && qualityCheck(entry, lv.sl, lv.tp, rrComp, minRR)) continue;
       pending = { direction: syn.signal === 'ACHAT' ? 'buy' : 'sell', entry, sl: lv.sl, tp: lv.tp,
-                  slRisk: lv.sl, rrComp, riskMoney: opts.bal * opts.riskPct / 100, i, conf: syn.conf };
+                  slRisk: lv.sl, rrComp, riskMoney: bal * opts.riskPct / 100, i, conf: syn.conf };
     }
     if (open) {
       const lastPx = base[base.length - 1].close;
@@ -381,7 +387,6 @@ const PROP_DEFAULT={
   maxTotalDrawdown:10,  // drawdown total maximal en %
   minTradingDays:3,     // nombre minimal de jours de trading
   maxLosingStreak:0,    // 0 = pas de limite (certaines firmes limitent les pertes consécutives)
-  useEquityDD:true,     // drawdown calculé sur l'equity (intraday) ou sur la balance (fin de journée)
 };
 
 function dayKey(ts){
@@ -395,7 +400,7 @@ function evaluatePropFirm(trades, capital, riskPct, rules){
   const R=Object.assign({},PROP_DEFAULT,rules||{});
   if(!trades||!trades.length)return{status:'NO_DATA',reason:'aucun trade simulé'};
 
-  const riskMoney=capital*riskPct/100;
+  const riskFraction=riskPct/100;
   let bal=capital, peak=capital, worstDD=0, worstDDPct=0;
   let dayStartBal=capital, worstDaily=0, worstDailyKey=null;
   let days=new Set(), streak=0, worstStreak=0;
@@ -421,13 +426,13 @@ function evaluatePropFirm(trades, capital, riskPct, rules){
       dayStartBal=bal;
     }
 
-    const pnl=t.R*riskMoney;
+    const pnl=t.R*bal*riskFraction;
     bal+=pnl;
     if(pnl<0){streak++;if(streak>worstStreak)worstStreak=streak;}
     else streak=0;
 
-    // equity intraday : on prend le pire point
-    const eqPoint=(R.useEquityDD&&pnl<0)?bal:bal;
+    // Ce modèle ne suit que les soldes après clôture, pas l'equity flottante.
+    const eqPoint=bal;
     if(eqPoint>peak)peak=eqPoint;
     const ddPct=(peak-eqPoint)/peak*100;
     if(ddPct>worstDDPct){worstDDPct=ddPct;worstDD=peak-eqPoint;}
@@ -452,7 +457,8 @@ function evaluatePropFirm(trades, capital, riskPct, rules){
   if(targetHitAt===null)fail.push('objectif de +'+R.profitTarget+' % jamais atteint (final '+profitPct.toFixed(1)+' %)');
   if(days.size<R.minTradingDays)fail.push(days.size+' jours de trading (minimum '+R.minTradingDays+')');
 
-  const status=fail.length?'FAIL':'PASS';
+  const status=fail.length?'FAIL':'UNVERIFIED';
+  if(!fail.length)fail.push('non vérifiable : equity flottante intrajournalière et coûts d’exécution absents');
   return {
     status, risks:fail,
     profitPct, finalBal:bal, days:days.size,
@@ -474,6 +480,7 @@ try {
 function propVerdict(ev){
   if(!ev||ev.status==='NO_DATA')return{sym:'—',cls:'',txt:'—'};
   if(ev.status==='PASS')return{cls:'up',txt:'PASS (+'+ev.profitPct.toFixed(1)+' %)'};
+  if(ev.status==='UNVERIFIED')return{cls:'',txt:'NON VÉRIFIABLE'};
   return{cls:'down',txt:'FAIL'};
 }
 
@@ -490,7 +497,9 @@ function renderMTF(rows, meta) {
       const propCell = pv
         ? (pv.status === 'PASS'
             ? '<td class="mono up"><b>PASS</b> +' + pv.profitPct.toFixed(1) + '%</td>'
-            : '<td class="mono down"><b>FAIL</b> ' + (pv.risks && pv.risks[0] ? pv.risks[0].slice(0, 34) : '') + '</td>')
+            : pv.status === 'UNVERIFIED'
+              ? '<td class="mono"><b>NON VÉRIFIABLE</b></td>'
+              : '<td class="mono down"><b>FAIL</b> ' + (pv.risks && pv.risks[0] ? pv.risks[0].slice(0, 34) : '') + '</td>')
         : '<td class="mono">—</td>';
       const cells = ENTRY_MODES.map((em) => {
         const m = r.perMode[em];
@@ -503,10 +512,12 @@ function renderMTF(rows, meta) {
       const v = meta.byEntry[em];
       return '<td class="mono ' + (v.R > 0 ? 'up' : 'down') + '"><b>' + v.n + ' · ' + (v.R >= 0 ? '+' : '') + v.R.toFixed(1) + 'R</b></td>';
     }).join('');
+    const propRows = rows.filter((r) => r.prop);
+    const propTot = propRows.length;
     box.innerHTML = `
       <div class="card"><h2>Backtest multi-timeframe · ${meta.tfs.join(' + ')}</h2>
         <div class="hint">Mêmes règles que l'onglet Analyse (analyzeTF → synthesize → levels → qualityCheck).
-        Chaque cellule : trades · winrate · R cumulés.</div>
+        Chaque cellule : trades · winrate · R cumulés. Indication brute : spread, slippage, commissions et swap historiques ne sont pas modélisés.</div>
         <table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:12px">
           <thead><tr><th style="text-align:left">Instrument</th>
             <th>bord (edge)</th><th>milieu 50%</th><th>OTE 62%</th><th>Prop firm</th></tr></thead>
@@ -517,18 +528,19 @@ function renderMTF(rows, meta) {
         ${meta.errors.length ? '<p class="hint down">' + meta.errors.length + ' erreur(s) : ' + meta.errors.map((e) => e.symbol).join(', ') + '</p>' : ''}
       </div>
       <div class="card" id="prop-firm-card">
-        <h2>Compatibilité prop firm · ${propPass} / ${propTot} instruments</h2>
+        <h2>Échecs simulés prop firm · ${propRows.filter((r) => r.prop.status === 'FAIL').length} / ${propTot} instruments</h2>
         <div class="hint">Simulation jour par jour du compte avec les règles : objectif +${(meta.propRules || {}).profitTarget} %,
         perte journalière max. ${(meta.propRules || {}).maxDailyLoss} %, drawdown total max. ${(meta.propRules || {}).maxTotalDrawdown} %,
-        minimum ${(meta.propRules || {}).minTradingDays} jours${(meta.propRules || {}).maxLosingStreak ? ', ' + meta.propRules.maxLosingStreak + ' pertes consécutives max.' : ''}.</div>
+        minimum ${(meta.propRules || {}).minTradingDays} jours${(meta.propRules || {}).maxLosingStreak ? ', ' + meta.propRules.maxLosingStreak + ' pertes consécutives max.' : ''}.
+        Un PASS n’est pas émis : les données ne contiennent ni equity flottante intrajournalière ni coûts d’exécution.</div>
         <div class="scroll" style="margin-top:8px"><table class="tbl">
-          <tr><th>Instrument</th><th>Verdict</th><th>Profit final</th><th>Jours</th><th>Pire journée</th><th>Marge journalière</th><th>Pire drawdown</th><th>Marge DD</th><th>Motif d'échec</th></tr>
+          <tr><th>Instrument</th><th>Verdict</th><th>Profit final</th><th>Jours</th><th>Pire journée</th><th>Marge journalière</th><th>Pire drawdown</th><th>Marge DD</th><th>Motif / limite</th></tr>
           ${rows.map((r) => {
             const p = r.prop;
             if (!p) return '';
-            const ok = p.status === 'PASS';
+            const verdictClass = p.status === 'PASS' ? 'up' : p.status === 'FAIL' ? 'down' : '';
             return '<tr><td>' + esc(r.symbol) + '</td>' +
-              '<td><b class="' + (ok ? 'up' : 'down') + '">' + p.status + '</b></td>' +
+              '<td><b class="' + verdictClass + '">' + p.status + '</b></td>' +
               '<td class="mono ' + (p.profitPct >= 0 ? 'up' : 'down') + '">' + (p.profitPct >= 0 ? '+' : '') + p.profitPct.toFixed(1) + ' %</td>' +
               '<td class="mono">' + p.days + '</td>' +
               '<td class="mono ' + (p.worstDaily > ((meta.propRules || {}).maxDailyLoss || 5) ? 'down' : 'up') + '">-' + p.worstDaily.toFixed(1) + ' %</td>' +

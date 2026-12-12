@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    SMC Trader Pro · SCANNEUR PROPFIRM EN ARRIÈRE-PLAN
    ---------------------------------------------------------------------------
-   Identifie, parmi toutes les paires/indices, celles qui passent les règles
+   Classe, parmi toutes les paires/indices, les résultats simulés contre les règles
    PROPFIRM avec les PARAMÈTRES PAR DÉFAUT (objectif +10 %, perte journalière
    max 5 %, drawdown total max 10 %, 3 jours minimum).
 
@@ -9,7 +9,7 @@
      1. récupère la liste des symboles (SYMBOLS du site)
      2. pour chacun, charge H4+H1 et rejoue simulateMTF (mode edge)
      3. évalue contre les règles prop firm (evaluatePropFirm)
-     4. classe les instruments : PASS d'abord (par marge de drawdown), puis FAIL
+     4. classe les verdicts confirmés avant les résultats non vérifiables
 
    Réutilise exactement les mêmes fonctions que le backtest manuel :
    simulateMTF, evaluatePropFirm, loadSeries, getCandles.
@@ -91,7 +91,7 @@
       await sleep(50);   // laisse respirer l'UI
     }
 
-    // classement : PASS d'abord (par marge de DD décroissante), puis FAIL, puis ERROR
+    // classement indicatif : les verdicts confirmés précèdent les non vérifiables
     S.results.sort((a, b) => {
       const rank = (x) => (x.status === 'PASS' ? 0 : (x.status === 'FAIL' ? 1 : 2));
       if (rank(a) !== rank(b)) return rank(a) - rank(b);

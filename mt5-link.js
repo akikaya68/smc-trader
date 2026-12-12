@@ -41,6 +41,17 @@
     return s.replace(/\/+$/, '');
   }
 
+  function assertSecureUrl(raw) {
+    let url;
+    try { url = new URL(raw); }
+    catch (e) { throw new Error('URL du pont MT5 invalide'); }
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+      throw new Error('Le pont MT5 distant doit utiliser HTTPS pour protéger la clé API');
+    }
+    if (url.username || url.password) throw new Error('Ne place pas d’identifiants dans l’URL du pont MT5');
+  }
+
   function parseEndpoint(raw) {
     // Accepte : https://pont   |  https://pont#clé  |  https://pont?key=clé
     let url = String(raw || '').trim();
@@ -81,12 +92,14 @@
     opts = opts || {};
     const c = cfg();
     if (!c.url || !c.key) throw new Error('MT5 non configuré : renseigne l\'URL du pont et la clé dans « Réglages MT5 ».');
+    assertSecureUrl(c.url);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), opts.timeout || 20000);
     let r;
     try {
       r = await fetch(c.url + path, {
         method: opts.method || 'GET',
+        redirect: 'error',
         headers: {
           'X-API-Key': c.key,
           'Content-Type': 'application/json',
@@ -132,6 +145,7 @@
       const k = (key || parsed.key || cfg().key || '').trim();
       if (!url) throw new Error('URL du pont manquante');
       if (!k) throw new Error('Clé API manquante');
+      assertSecureUrl(url);
       saveCfg({ url, key: k });
       const h = await api('/health', { timeout: 15000 });
       saveCfg({ name: (h.account && (h.account.server + ' · ' + h.account.login)) || '' });
@@ -286,7 +300,7 @@
   /* ───────────────────────── Utilitaires UI ───────────────────────── */
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const money = (v, cur) => (v == null ? '—' : (v >= 0 ? '' : '-') + Math.abs(v).toFixed(2) + ' ' + (cur || ''));
+  const money = (v, cur) => (v == null ? '—' : (v >= 0 ? '' : '-') + Math.abs(v).toFixed(2) + (cur ? ' ' + esc(cur) : ''));
   const num = (v, d) => (v == null || v === '' || isNaN(+v) ? '—' : (+v).toFixed(d == null ? 2 : d));
 
   function toast(msg, type) {
@@ -309,8 +323,8 @@
   }
 
   function confirmDialog(message) {
-    if (typeof window.confirm === 'function') { try { return window.confirm(message); } catch (e) { } }
-    return true;
+    if (typeof window.confirm !== 'function') return false;
+    try { return window.confirm(message) === true; } catch (e) { return false; }
   }
 
   /* ───────────────────────── État interne ───────────────────────── */
@@ -375,7 +389,7 @@
       + '<div><span>Equity</span><b>' + money(a.equity, cur) + '</b></div>'
       + '<div><span>Flottant</span><b class="' + (a.profit >= 0 ? 'mtl-up' : 'mtl-down') + '">' + (a.profit >= 0 ? '+' : '') + money(a.profit, cur) + '</b></div>'
       + '<div><span>Marge libre</span><b>' + money(a.margin_free, cur) + '</b></div>'
-      + '<div><span>Levier</span><b>1:' + (a.leverage || '—') + '</b></div>'
+      + '<div><span>Levier</span><b>1:' + esc(a.leverage || '—') + '</b></div>'
       + '<div><span>Marge / niveau</span><b>' + money(a.margin, '') + ' / ' + (a.margin_level ? a.margin_level.toFixed(0) + '%' : '—') + '</b></div>'
       + '</div>'
       + '<div class="mtl-meta">' + esc(a.name || '') + ' · #' + esc(a.login) + ' · ' + esc(a.server)
@@ -391,19 +405,21 @@
     if (!_pos.length) { box.innerHTML = '<div class="mtl-empty">Aucune position ouverte sur MT5</div>'; return; }
     const cur = (_acct && _acct.currency) || '';
     box.innerHTML = _pos.map(p => {
+      const ticketValue = Number(p.ticket);
+      const ticket = Number.isSafeInteger(ticketValue) && ticketValue > 0 ? ticketValue : 0;
       const buy = p.type === 'BUY';
       return '<div class="mtl-trade">'
         + '<div class="mtl-t1"><span>' + esc(p.symbol) + ' · ' + esc(p.volume) + ' lot</span>' + dirTag(buy ? 'ACHAT' : 'VENTE', buy) + '</div>'
         + '<div class="mtl-grid4"><div>Ouverture<b>' + num(p.openPrice, 5) + '</b></div><div>Actuel<b>' + num(p.currentPrice, 5) + '</b></div><div>SL<b>' + (p.stopLoss ? num(p.stopLoss, 5) : '—') + '</b></div><div>TP<b>' + (p.takeProfit ? num(p.takeProfit, 5) : '—') + '</b></div></div>'
         + '<div class="mtl-row-pnl"><span>P&amp;L</span>' + profitBadge(p.profit, cur) + '</div>'
         + positionBar(p.openPrice, p.stopLoss, p.takeProfit, p.currentPrice, p.direction)
-        + '<div class="mtl-cfg"><label>SL<input class="mtl-in" type="number" step="any" id="mtl-sl-' + p.ticket + '" value="' + (p.stopLoss || '') + '" placeholder="—"></label>'
-        + '<label>TP<input class="mtl-in" type="number" step="any" id="mtl-tp-' + p.ticket + '" value="' + (p.takeProfit || '') + '" placeholder="—"></label>'
-        + '<button class="mtl-btn" data-act="modsl" data-ticket="' + p.ticket + '">💾 Appliquer SL/TP</button>'
-        + '<button class="mtl-btn" data-act="be" data-ticket="' + p.ticket + '">🛡 Point mort</button>'
-        + '<button class="mtl-btn" data-act="trail" data-ticket="' + p.ticket + '">🎚 Suivi auto</button>'
-        + '<button class="mtl-btn" data-act="half" data-ticket="' + p.ticket + '">½ Fermer</button>'
-        + '<button class="mtl-btn mtl-btn-bad" data-act="close" data-ticket="' + p.ticket + '">✖ Fermer</button></div>'
+        + (ticket ? '<div class="mtl-cfg"><label>SL<input class="mtl-in" type="number" step="any" id="mtl-sl-' + ticket + '" value="' + num(p.stopLoss, 5) + '" placeholder="—"></label>'
+        + '<label>TP<input class="mtl-in" type="number" step="any" id="mtl-tp-' + ticket + '" value="' + num(p.takeProfit, 5) + '" placeholder="—"></label>'
+        + '<button class="mtl-btn" data-act="modsl" data-ticket="' + ticket + '">💾 Appliquer SL/TP</button>'
+        + '<button class="mtl-btn" data-act="be" data-ticket="' + ticket + '">🛡 Point mort</button>'
+        + '<button class="mtl-btn" data-act="trail" data-ticket="' + ticket + '">🎚 Suivi auto</button>'
+        + '<button class="mtl-btn" data-act="half" data-ticket="' + ticket + '">½ Fermer</button>'
+        + '<button class="mtl-btn mtl-btn-bad" data-act="close" data-ticket="' + ticket + '">✖ Fermer</button></div>' : '<div class="mtl-hint">Ticket MT5 invalide : actions désactivées</div>')
         + '</div>';
     }).join('');
   }
@@ -414,15 +430,17 @@
     if (!_ord.length) { box.innerHTML = '<div class="mtl-empty">Aucun ordre en attente</div>'; return; }
     const labels = { BUY_LIMIT: 'LIMIT ACHAT', SELL_LIMIT: 'LIMIT VENTE', BUY_STOP: 'STOP ACHAT', SELL_STOP: 'STOP VENTE' };
     box.innerHTML = _ord.map(o => {
+      const ticketValue = Number(o.ticket);
+      const ticket = Number.isSafeInteger(ticketValue) && ticketValue > 0 ? ticketValue : 0;
       const buy = /BUY/.test(o.type);
       return '<div class="mtl-trade">'
         + '<div class="mtl-t1"><span>' + esc(o.symbol) + ' · ' + esc(o.volume) + ' lot</span>' + dirTag(labels[o.type] || o.type, buy) + '</div>'
         + '<div class="mtl-grid4"><div>Entrée<b>' + num(o.price, 5) + '</b></div><div>Actuel<b>' + num(o.priceCurrent, 5) + '</b></div><div>SL<b>' + (o.sl ? num(o.sl, 5) : '—') + '</b></div><div>TP<b>' + (o.tp ? num(o.tp, 5) : '—') + '</b></div></div>'
-        + '<div class="mtl-cfg"><label>Prix<input class="mtl-in" type="number" step="any" id="mtl-px-' + o.ticket + '" value="' + o.price + '"></label>'
-        + '<label>SL<input class="mtl-in" type="number" step="any" id="mtl-osl-' + o.ticket + '" value="' + (o.sl || '') + '"></label>'
-        + '<label>TP<input class="mtl-in" type="number" step="any" id="mtl-otp-' + o.ticket + '" value="' + (o.tp || '') + '"></label>'
-        + '<button class="mtl-btn" data-act="modord" data-ticket="' + o.ticket + '" data-symbol="' + esc(o.symbol) + '">💾 Appliquer</button>'
-        + '<button class="mtl-btn mtl-btn-bad" data-act="cancel" data-ticket="' + o.ticket + '">✖ Annuler</button></div>'
+        + (ticket ? '<div class="mtl-cfg"><label>Prix<input class="mtl-in" type="number" step="any" id="mtl-px-' + ticket + '" value="' + num(o.price, 5) + '"></label>'
+        + '<label>SL<input class="mtl-in" type="number" step="any" id="mtl-osl-' + ticket + '" value="' + num(o.sl, 5) + '"></label>'
+        + '<label>TP<input class="mtl-in" type="number" step="any" id="mtl-otp-' + ticket + '" value="' + num(o.tp, 5) + '"></label>'
+        + '<button class="mtl-btn" data-act="modord" data-ticket="' + ticket + '" data-symbol="' + esc(o.symbol) + '">💾 Appliquer</button>'
+        + '<button class="mtl-btn mtl-btn-bad" data-act="cancel" data-ticket="' + ticket + '">✖ Annuler</button></div>' : '<div class="mtl-hint">Ticket MT5 invalide : actions désactivées</div>')
         + '</div>';
     }).join('');
   }
@@ -749,21 +767,24 @@
     $('mtl-refresh').onclick = () => refresh(true);
     $('mtl-send').onclick = sendOrder;
     $('mtl-send2').onclick = async () => {
+      const btn = $('mtl-send2');
+      if (btn.disabled) return;
+      btn.disabled = true;
       const d = {
         symbol: ($('mtl-sym2').value || '').trim(), side: $('mtl-dir2').value, kind: $('mtl-kind2').value,
         volume: +$('mtl-vol2').value || 0, price: +$('mtl-price2').value || 0,
         sl: +$('mtl-sl2').value || 0, tp: +$('mtl-tp2').value || 0,
         expiryMin: +$('mtl-exp2').value || 0, comment: 'SMC Web Pending',
       };
-      if (!d.symbol) return toast('Symbole requis', 'warn');
-      if (!(d.price > 0)) return toast('Prix d\'entrée requis', 'warn');
-      if (!(d.volume > 0)) return toast('Volume invalide', 'warn');
-      if (!confirmDialog('Placer un ordre ' + d.kind.toUpperCase() + ' ' + d.side.toUpperCase() + '\n\n' + d.symbol + ' @ ' + d.price + ' — ' + d.volume + ' lot\nSL : ' + (d.sl || 'aucun') + ' · TP : ' + (d.tp || 'aucun'))) return;
       try {
+        if (!d.symbol) return toast('Symbole requis', 'warn');
+        if (!(d.price > 0)) return toast('Prix d\'entrée requis', 'warn');
+        if (!(d.volume > 0)) return toast('Volume invalide', 'warn');
+        if (!confirmDialog('Placer un ordre ' + d.kind.toUpperCase() + ' ' + d.side.toUpperCase() + '\n\n' + d.symbol + ' @ ' + d.price + ' — ' + d.volume + ' lot\nSL : ' + (d.sl || 'aucun') + ' · TP : ' + (d.tp || 'aucun'))) return;
         const r = await MT5Link.pending(d);
         showResult(r, 'Ordre en attente placé ✓');
       } catch (e) { toast(e.message || String(e), 'err'); }
-      await refresh(true);
+      finally { btn.disabled = false; await refresh(true); }
     };
     $('mtl-pre').onclick = () => {
       const a = window.lastAnalysis;
@@ -780,9 +801,10 @@
 
     root.addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-act]');
-      if (!b) return;
+      if (!b || b.disabled) return;
       ev.preventDefault();
-      act(b.dataset.act, b);
+      b.disabled = true;
+      act(b.dataset.act, b).finally(() => { b.disabled = false; });
     });
 
     renderConn(); renderAccount(); renderPositions(); renderOrders(); renderHistory();
