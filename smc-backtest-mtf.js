@@ -218,11 +218,9 @@
         try {
           const series = await loadSeries(list[i], tfs, n);
           const perMode = {};
-          const lastSim = {};
           for (const em of ENTRY_MODES) {
             const r = simulateMTF(series, mode === 'single' ? 'h1m15' : mode, em,
               { minConf: minC, minRR, bal, riskPct: risk });
-            lastSim[em] = r.trades.slice(-400);   // garde-fou mémoire
             const wins = r.trades.filter((t) => t.R > 0);
             const gp = wins.reduce((s, t) => s + t.R, 0);
             const gl = -r.trades.filter((t) => t.R <= 0).reduce((s, t) => s + t.R, 0);
@@ -236,9 +234,7 @@
             byEntry[em].n += perMode[em].n;
             byEntry[em].R += perMode[em].R;
           }
-          // évaluation prop firm sur le meilleur mode (calculé après la boucle)
-          rows.push({ symbol: list[i], perMode, tfs, tradesRaw: {
-            edge: lastSim.edge, mid: lastSim.mid, ote: lastSim.ote } });
+          rows.push({ symbol: list[i], perMode, tfs });
         } catch (e) { errors.push({ symbol: list[i], error: e.message }); }
         if (i < list.length - 1) await sleep(120);
       }
@@ -247,19 +243,7 @@
       try { real = await loadMT5Reality(Math.max(30, Math.round(n / 4))); } catch (e) { real = null; }
       let bestMode = 'edge', bestR2 = -Infinity;
       for (const em of ENTRY_MODES) if (byEntry[em].R > bestR2) { bestR2 = byEntry[em].R; bestMode = em; }
-      // ── évaluation PROPFIRM sur le meilleur mode d'entrée
-      const propRules = {
-        profitTarget: +($('pf-target') || {}).value || 10,
-        maxDailyLoss: +($('pf-daily') || {}).value || 5,
-        maxTotalDrawdown: +($('pf-dd') || {}).value || 10,
-        minTradingDays: +($('pf-days') || {}).value || 3,
-        maxLosingStreak: +($('pf-streak') || {}).value || 0,
-      };
-      for (const r of rows) {
-        const tr = (r.tradesRaw && r.tradesRaw[bestMode]) || [];
-        r.prop = evaluatePropFirm(tr, bal, risk, propRules);
-      }
-      renderMTF(rows, { tfs, mode, minC, minRR, bal, risk, errors, expected: list.length, byEntry, best: bestMode, real, propRules });
+      renderMTF(rows, { tfs, mode, minC, minRR, bal, risk, errors, expected: list.length, byEntry, best: bestMode, real });
       toast('Backtest multi-TF terminé ✓ (' + rows.length + ' instrument' + (rows.length > 1 ? 's' : '') + ')');
     } catch (e) { toast('Erreur : ' + e.message, 'err', 5000); }
     finally { status(null); btn.disabled = false; btn.textContent = '▶️ Lancer le backtest'; }
@@ -375,115 +359,6 @@ function renderRealityBox(box, real, simRows, meta) {
   </div>`;
 }
 
-/* ═══════════════ RÈGLES PROPFIRM ═══════════════════════════════
-   Un instrument peut être rentable en R et échouer en prop firm :
-   - une seule journée à -5 % et le compte est perdu
-   - un drawdown de 12 % alors que la limite est 10 %
-   - l'objectif atteint trop tard (jours de trading minimum)
-   On simule donc le compte jour par jour, exactement comme une prop firm. */
-const PROP_DEFAULT={
-  profitTarget:10,      // objectif de profit en % du capital initial
-  maxDailyLoss:5,       // perte journalière maximale en %
-  maxTotalDrawdown:10,  // drawdown total maximal en %
-  minTradingDays:3,     // nombre minimal de jours de trading
-  maxLosingStreak:0,    // 0 = pas de limite (certaines firmes limitent les pertes consécutives)
-};
-
-function dayKey(ts){
-  const d=new Date(ts*1000);
-  return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');
-}
-
-/* Évalue un jeu de trades contre les règles prop firm.
-   trades : [{R, time, result}], capital initial, risque par trade en % */
-function evaluatePropFirm(trades, capital, riskPct, rules){
-  const R=Object.assign({},PROP_DEFAULT,rules||{});
-  if(!trades||!trades.length)return{status:'NO_DATA',reason:'aucun trade simulé'};
-
-  const riskFraction=riskPct/100;
-  let bal=capital, peak=capital, worstDD=0, worstDDPct=0;
-  let dayStartBal=capital, worstDaily=0, worstDailyKey=null;
-  let days=new Set(), streak=0, worstStreak=0;
-  let breachedDaily=null, breachedTotal=null;
-  let targetHitAt=null;
-
-  // regrouper les trades par jour dans l'ordre chronologique
-  const sorted=trades.slice().sort((a,b)=>a.time-b.time);
-
-  for(const t of sorted){
-    const k=dayKey(t.time);
-    days.add(k);
-    if(k!==worstDailyKey){ /* nouveau jour */ }
-    if(dayStartBal===undefined)dayStartBal=bal;
-
-    // un nouveau jour remet le compteur journalier à zéro
-    if(worstDailyKey!==k){
-      if(worstDailyKey!==null){
-        const ddl=(dayStartBal-bal)/capital*100;
-        if(ddl>worstDaily)worstDaily=ddl;
-      }
-      worstDailyKey=k;
-      dayStartBal=bal;
-    }
-
-    const pnl=t.R*bal*riskFraction;
-    bal+=pnl;
-    if(pnl<0){streak++;if(streak>worstStreak)worstStreak=streak;}
-    else streak=0;
-
-    // Ce modèle ne suit que les soldes après clôture, pas l'equity flottante.
-    const eqPoint=bal;
-    if(eqPoint>peak)peak=eqPoint;
-    const ddPct=(peak-eqPoint)/peak*100;
-    if(ddPct>worstDDPct){worstDDPct=ddPct;worstDD=peak-eqPoint;}
-
-    // franchissement des limites
-    const dailyLossPct=(dayStartBal-bal)/capital*100;
-    if(breachedDaily===null&&dailyLossPct>R.maxDailyLoss)breachedDaily=k;
-    if(breachedTotal===null&&worstDDPct>R.maxTotalDrawdown)breachedTotal=k;
-    if(targetHitAt===null&&(bal-capital)/capital*100>=R.profitTarget)targetHitAt=k;
-  }
-  // dernière journée
-  if(worstDailyKey!==null){
-    const ddl=(dayStartBal-bal)/capital*100;
-    if(ddl>worstDaily)worstDaily=ddl;
-  }
-
-  const profitPct=(bal-capital)/capital*100;
-  const fail=[];
-  if(breachedDaily)fail.push('perte journalière > '+R.maxDailyLoss+' % le '+breachedDaily);
-  if(breachedTotal)fail.push('drawdown total > '+R.maxTotalDrawdown+' % (max atteint '+worstDDPct.toFixed(1)+' %) le '+breachedTotal);
-  if(R.maxLosingStreak>0&&worstStreak>R.maxLosingStreak)fail.push(worstStreak+' pertes consécutives (limite '+R.maxLosingStreak+')');
-  if(targetHitAt===null)fail.push('objectif de +'+R.profitTarget+' % jamais atteint (final '+profitPct.toFixed(1)+' %)');
-  if(days.size<R.minTradingDays)fail.push(days.size+' jours de trading (minimum '+R.minTradingDays+')');
-
-  const status=fail.length?'FAIL':'UNVERIFIED';
-  if(!fail.length)fail.push('non vérifiable : equity flottante intrajournalière et coûts d’exécution absents');
-  return {
-    status, risks:fail,
-    profitPct, finalBal:bal, days:days.size,
-    worstDaily:worstDaily, worstTotalDD:worstDDPct,
-    worstStreak, targetHitAt,
-    headroomDaily:R.maxDailyLoss-worstDaily,
-    headroomTotal:R.maxTotalDrawdown-worstDDPct,
-    rules:R,
-  };
-}
-
-/* Évaluation rapide pour l'affichage : verdict court */
-/* exposition globale (module IIFE) pour les tests et les autres modules */
-try {
-  window.evaluatePropFirm = evaluatePropFirm;
-  window.propVerdict = propVerdict;
-} catch (e) {}
-
-function propVerdict(ev){
-  if(!ev||ev.status==='NO_DATA')return{sym:'—',cls:'',txt:'—'};
-  if(ev.status==='PASS')return{cls:'up',txt:'PASS (+'+ev.profitPct.toFixed(1)+' %)'};
-  if(ev.status==='UNVERIFIED')return{cls:'',txt:'NON VÉRIFIABLE'};
-  return{cls:'down',txt:'FAIL'};
-}
-
 function renderMTF(rows, meta) {
     // Le conteneur du site s'appelle 'bt-results' (et il est masqué à l'origine)
     const box = $('bt-results') || $('bt-res');
@@ -492,64 +367,29 @@ function renderMTF(rows, meta) {
     let best = 'edge', bestR = -Infinity;
     for (const em of ENTRY_MODES) if (meta.byEntry[em].R > bestR) { bestR = meta.byEntry[em].R; best = em; }
     const rowHtml = rows.map((r) => {
-      // verdict prop firm
-      const pv = r.prop ? r.prop : null;
-      const propCell = pv
-        ? (pv.status === 'PASS'
-            ? '<td class="mono up"><b>PASS</b> +' + pv.profitPct.toFixed(1) + '%</td>'
-            : pv.status === 'UNVERIFIED'
-              ? '<td class="mono"><b>NON VÉRIFIABLE</b></td>'
-              : '<td class="mono down"><b>FAIL</b> ' + (pv.risks && pv.risks[0] ? pv.risks[0].slice(0, 34) : '') + '</td>')
-        : '<td class="mono">—</td>';
       const cells = ENTRY_MODES.map((em) => {
         const m = r.perMode[em];
         const cls = m.R > 0 ? 'up' : 'down';
         return '<td class="mono ' + cls + '">' + m.n + ' · ' + m.wr.toFixed(0) + '% · ' + (m.R >= 0 ? '+' : '') + m.R.toFixed(1) + 'R</td>';
       }).join('');
-      return '<tr><td>' + r.symbol + '</td>' + cells + propCell + '</tr>';
+      return '<tr><td>' + r.symbol + '</td>' + cells + '</tr>';
     }).join('');
     const tot = ENTRY_MODES.map((em) => {
       const v = meta.byEntry[em];
       return '<td class="mono ' + (v.R > 0 ? 'up' : 'down') + '"><b>' + v.n + ' · ' + (v.R >= 0 ? '+' : '') + v.R.toFixed(1) + 'R</b></td>';
     }).join('');
-    const propRows = rows.filter((r) => r.prop);
-    const propTot = propRows.length;
     box.innerHTML = `
       <div class="card"><h2>Backtest multi-timeframe · ${meta.tfs.join(' + ')}</h2>
         <div class="hint">Mêmes règles que l'onglet Analyse (analyzeTF → synthesize → levels → qualityCheck).
         Chaque cellule : trades · winrate · R cumulés. Indication brute : spread, slippage, commissions et swap historiques ne sont pas modélisés.</div>
         <table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:12px">
           <thead><tr><th style="text-align:left">Instrument</th>
-            <th>bord (edge)</th><th>milieu 50%</th><th>OTE 62%</th><th>Prop firm</th></tr></thead>
-          <tbody>${rowHtml || '<tr><td colspan="5" class="empty">aucun résultat</td></tr>'}</tbody>
+            <th>bord (edge)</th><th>milieu 50%</th><th>OTE 62%</th></tr></thead>
+          <tbody>${rowHtml || '<tr><td colspan="4" class="empty">aucun résultat</td></tr>'}</tbody>
           <tfoot><tr style="border-top:2px solid var(--line)"><td><b>TOTAL</b></td>${tot}</tr></tfoot>
         </table>
         <p class="hint">Meilleur mode d'entrée sur cet échantillon : <b>${best}</b> (${bestR >= 0 ? '+' : ''}${bestR.toFixed(1)}R).</p>
         ${meta.errors.length ? '<p class="hint down">' + meta.errors.length + ' erreur(s) : ' + meta.errors.map((e) => e.symbol).join(', ') + '</p>' : ''}
-      </div>
-      <div class="card" id="prop-firm-card">
-        <h2>Échecs simulés prop firm · ${propRows.filter((r) => r.prop.status === 'FAIL').length} / ${propTot} instruments</h2>
-        <div class="hint">Simulation jour par jour du compte avec les règles : objectif +${(meta.propRules || {}).profitTarget} %,
-        perte journalière max. ${(meta.propRules || {}).maxDailyLoss} %, drawdown total max. ${(meta.propRules || {}).maxTotalDrawdown} %,
-        minimum ${(meta.propRules || {}).minTradingDays} jours${(meta.propRules || {}).maxLosingStreak ? ', ' + meta.propRules.maxLosingStreak + ' pertes consécutives max.' : ''}.
-        Un PASS n’est pas émis : les données ne contiennent ni equity flottante intrajournalière ni coûts d’exécution.</div>
-        <div class="scroll" style="margin-top:8px"><table class="tbl">
-          <tr><th>Instrument</th><th>Verdict</th><th>Profit final</th><th>Jours</th><th>Pire journée</th><th>Marge journalière</th><th>Pire drawdown</th><th>Marge DD</th><th>Motif / limite</th></tr>
-          ${rows.map((r) => {
-            const p = r.prop;
-            if (!p) return '';
-            const verdictClass = p.status === 'PASS' ? 'up' : p.status === 'FAIL' ? 'down' : '';
-            return '<tr><td>' + esc(r.symbol) + '</td>' +
-              '<td><b class="' + verdictClass + '">' + p.status + '</b></td>' +
-              '<td class="mono ' + (p.profitPct >= 0 ? 'up' : 'down') + '">' + (p.profitPct >= 0 ? '+' : '') + p.profitPct.toFixed(1) + ' %</td>' +
-              '<td class="mono">' + p.days + '</td>' +
-              '<td class="mono ' + (p.worstDaily > ((meta.propRules || {}).maxDailyLoss || 5) ? 'down' : 'up') + '">-' + p.worstDaily.toFixed(1) + ' %</td>' +
-              '<td class="mono ' + (p.headroomDaily >= 0 ? 'up' : 'down') + '">' + p.headroomDaily.toFixed(1) + ' %</td>' +
-              '<td class="mono ' + (p.worstTotalDD > ((meta.propRules || {}).maxTotalDrawdown || 10) ? 'down' : 'up') + '">' + p.worstTotalDD.toFixed(1) + ' %</td>' +
-              '<td class="mono ' + (p.headroomTotal >= 0 ? 'up' : 'down') + '">' + p.headroomTotal.toFixed(1) + ' %</td>' +
-              '<td class="hint">' + esc((p.risks || []).join(' · ').slice(0, 110)) + '</td></tr>';
-          }).join('')}
-        </table></div>
       </div>`;
     // comparaison avec les trades réels du compte MT5
     try {
