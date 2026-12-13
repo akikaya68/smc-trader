@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="État vérifié et feuille de route de professionnalisation de SMC PRO TRADER.">
+  <meta name="theme-color" content="#101820">
+  <title>Feuille de route · SMC PRO TRADER</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101820;--card:#18232d;--line:#2b3a46;--text:#e8eef2;--muted:#a9bac6;--accent:#69c7a2;--warn:#ffd27a}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+    main{max-width:920px;margin:0 auto;padding:32px 20px 56px}
+    header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:24px}
+    h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1;margin:8px 0}
+    h2{font-size:1.25rem;margin:0 0 10px}
+    h3{font-size:1.05rem;margin:0 0 6px}
+    p{margin:8px 0}
+    .eyebrow,.muted{color:var(--muted)}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:16px 0}
+    .status{color:var(--accent);font-weight:700}
+    .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--warn);font-size:.82rem}
+    ul{padding-left:22px;margin:8px 0}
+    li+li{margin-top:7px}
+    a{color:var(--accent)}
+    .back{display:inline-block;margin-top:8px}
+    footer{border-top:1px solid var(--line);margin-top:28px;padding-top:16px;color:var(--muted);font-size:.9rem}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">ÉTAT DU PROJET · 13 DÉCEMBRE 2026</div>
+    <h1>SMC PRO TRADER</h1>
+    <p class="muted">Feuille de route pour renforcer la fiabilité, la sécurité et la crédibilité des analyses.</p>
+    <a class="back" href="./index.html">← Retour à l’application</a>
+  </header>
+
+  <section class="card" aria-labelledby="current">
+    <h2 id="current">État actuel vérifié</h2>
+    <ul>
+      <li><span class="status">En place :</span> sizing automatisé qui exige le calcul de risque MT5 et bloque si la réponse est invalide ou dépasse le budget prévu.</li>
+      <li><span class="status">En place :</span> gestion des résultats d’ordres ambigus sans nouvel essai automatique immédiat.</li>
+      <li><span class="status">En place :</span> reconnexion du flux Deriv qui rejette les requêtes pendantes et rétablit les souscriptions de ticks.</li>
+      <li><span class="status">Garde-fou :</span> le prototype de backtest multi-stratégie non validé est désactivé; les backtests disponibles restent indicatifs.</li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="limits">
+    <h2 id="limits">Limites connues à traiter</h2>
+    <ul>
+      <li>Le serveur du pont MT5 n’est pas livré avec ce dépôt : son authentification, ses contrôles d’accès, son idempotence et l’application réelle des limites n’ont pas été audités.</li>
+      <li>Des clés et jetons sont conservés dans le stockage local du navigateur; un script exécuté sur la même origine pourrait y accéder.</li>
+      <li>La limite journalière côté client ne reconstitue pas parfaitement l’equity de début de journée pour une position reportée.</li>
+      <li>Les simulations ne modélisent pas complètement spread historique, slippage, commissions, swap et exécution intrabougie.</li>
+      <li>Les tests automatisés sont ciblés et ne remplacent pas une suite d’intégration couvrant tous les parcours de l’application.</li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="priorities">
+    <h2 id="priorities">Priorités proposées</h2>
+    <h3>1. Sécuriser l’exécution</h3>
+    <p>Auditer et renforcer le pont MT5 côté serveur : authentification, autorisation, validation des paramètres, idempotence, limites de risque et journal d’audit. Réduire l’exposition des secrets côté navigateur.</p>
+    <h3>2. Fiabiliser les données et le suivi</h3>
+    <p>Détecter explicitement les données périmées, les bougies manquantes, les symboles non pris en charge et les divergences entre ordre demandé, ordre accepté et position réellement ouverte.</p>
+    <h3>3. Rendre les backtests plus représentatifs</h3>
+    <p>Ajouter coûts et hypothèses d’exécution configurables, jeux de données reproductibles, séparation hors échantillon et validation walk-forward. Ne pas annoncer de rentabilité sur la seule base d’un résultat historique.</p>
+    <h3>4. Élargir la validation automatisée</h3>
+    <p>Tester les règles de risque, refus et timeouts d’ordres, synchronisation du journal, reconnectivité et principaux parcours UI; exécuter ces contrôles automatiquement avant chaque publication.</p>
+    <h3>5. Améliorer la maintenance et l’expérience</h3>
+    <p>Découper progressivement le code monolithique, documenter l’installation et la récupération, distinguer clairement les environnements démo/réel et vérifier l’accessibilité mobile.</p>
+  </section>
+
+  <section class="card" aria-labelledby="principle">
+    <h2 id="principle">Principe de publication</h2>
+    <p>Cette feuille de route décrit les écarts identifiés et les travaux proposés; elle ne certifie pas la sécurité du serveur de trading, la qualité d’exécution ni la rentabilité d’une stratégie. Toute fonctionnalité doit être démontrée par des tests et ne jamais envoyer d’ordre réel sans action explicite de l’utilisateur.</p>
+  </section>
+
+  <footer>
+    <span class="tag">Document d’orientation</span>
+    <p>Dernière mise à jour : 13 décembre 2026. Les éléments marqués « en place » concernent le code client visible dans le dépôt.</p>
+  </footer>
+</main>
+</body>
+</html>

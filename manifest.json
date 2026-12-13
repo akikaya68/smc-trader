@@ -1,7 +1,7 @@
 {
-  "name": "SMC Trader Pro",
-  "short_name": "SMC Trader",
-  "description": "Trading automatisé Deriv + MT5 · 41 indices · 5 stratégies SMC",
+  "name": "SMC PRO TRADER",
+  "short_name": "SMC PRO",
+  "description": "Analyse multi-timeframe SMC et outils de gestion du risque",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>SMC Trader Pro</title>
+<title>SMC PRO TRADER</title>
 <meta name="theme-color" content="#0e1116">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="SMC Trader">
@@ -97,7 +97,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 </head>
 <body>
 <header>
-  <div><h1>SMC Trader Pro</h1><div class="sub">Smart Money Concepts · Forex · Métaux · Indices · Crypto · Synthetics</div></div>
+  <div><h1>SMC PRO TRADER</h1><div class="sub">Analyse multi-timeframe · Forex · Métaux · Indices · Crypto · Synthétiques</div></div>
   <div style="display:flex;gap:8px;align-items:center">
     <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">Prêt</span></div>
     <button class="iconbtn" id="theme" aria-label="Changer le thème">🌙</button>
@@ -299,6 +299,10 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 
 <!-- ════════ RÉGLAGES ════════ -->
 <section class="panel" id="p-settings">
+  <div class="card"><h2>SMC PRO TRADER — feuille de route</h2>
+    <p class="hint">Consulte l’état actuel du projet, ses limites connues et les priorités proposées pour renforcer sa fiabilité.</p>
+    <a class="btn" href="./ROADMAP.html" target="_blank" rel="noopener">Voir la feuille de route professionnelle</a>
+  </div>
   <div class="card"><h2>Source de données</h2>
     <div class="field"><label for="src">Fournisseur (analyse en direct)</label>
       <select id="src"><option value="deriv">Deriv WebSocket (public, sans clé)</option><option value="twelvedata">Twelve Data (clé requise)</option></select></div>
@@ -1039,7 +1043,7 @@ function renderBacktest(results,o){
  $('bt-clr').onclick=()=>{box.hidden=true;box.innerHTML='';};
  $('bt-json').onclick=()=>download(JSON.stringify({mode:o.mode,date:new Date().toISOString(),results:per.map(r=>({symbol:r.symbol,stats:r.st,trades:r.trades})),errors:o.errors},null,2),'backtest-'+Date.now()+'.json','application/json');
  $('bt-txt').onclick=()=>{
-  const L='─'.repeat(56);let s='SMC TRADER PRO — BACKTEST\n'+L+'\n';
+  const L='─'.repeat(56);let s='SMC PRO TRADER — BACKTEST\n'+L+'\n';
   s+=`Mode ${o.mode} · TF ${o.tf} · ${o.n} bougies · conf ${o.minC}% · risque ${o.rk}% · R/R ${o.minRR} à ${load('smc_quality',{maxRR:5.1}).maxRR} · balance ${o.bal}€\nDate ${new Date().toLocaleString('fr-FR')}\n\n`;
   s+=`LIMITES : spread, slippage, commissions et swap historiques non modélisés. Les bougies OHLC ne révèlent pas l'ordre intrabougie; stop prioritaire en cas d'ambiguïté. Résultats indicatifs, sans preuve de rentabilité.\n\nProfit net      ${fmtMoney(cst.net)}\nTrades         ${cst.n}\nWinrate        ${cst.winrate.toFixed(1)}%\nProfit factor  ${fv(cst.pf)}\nDrawdown max   -${cst.dd.toFixed(2)}€\n\n${L}\n`;
   for(const r of per)s+=`${r.symbol.padEnd(22)} trades ${String(r.st.n).padStart(3)}  win ${r.st.winrate.toFixed(0).padStart(3)}%  net ${fmtMoney(r.st.net)}\n`;
@@ -1939,7 +1943,7 @@ function initSettings(){
  $('td-save').onclick=async()=>{const v=$('td-key').value.trim();store(LS.td,v);if(!v)return toast('Clé supprimée','warn');toast(await tdConnect()?'Clé valide ✓':'Clé invalide','ok');};
  const tg=tgCfg();$('tg-token').value=tg.token||'';$('tg-chat').value=tg.chatId||'';
  $('tg-save').onclick=()=>{store(LS.tg,{token:$('tg-token').value.trim(),chatId:$('tg-chat').value.trim()});toast('Telegram enregistré ✓');};
- $('tg-test').onclick=async()=>{const ok=await tgSend('🧠 *SMC Trader Pro* — test ✅');toast(ok?'Message envoyé ✓':'Échec : vérifie token et chat ID',ok?'ok':'err');};
+ $('tg-test').onclick=async()=>{const ok=await tgSend('🧠 *SMC PRO TRADER* — test ✅');toast(ok?'Message envoyé ✓':'Échec : vérifie token et chat ID',ok?'ok':'err');};
  $('push-on').onclick=async()=>{if(!('Notification'in window))return toast('Non supporté','warn');const p=await Notification.requestPermission();$('push-status').textContent='Statut : '+p;toast(p==='granted'?'Notifications activées ✓':'Refusées',p==='granted'?'ok':'warn');};
  $('push-test').onclick=async()=>{toast(await notify('SMC Trader','Les notifications fonctionnent ✅')?'Notification envoyée ✓':'Active d’abord les notifications','ok');};
  $('clear').onclick=()=>{if(!confirm('Effacer toutes les positions ?'))return;store(LS.trades,[]);renderJournal();renderStats();toast('Positions effacées','warn');};
