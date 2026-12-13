@@ -20,6 +20,7 @@ Aucun ordre n'a été envoyé et aucun compte, clé ou service de trading n'a é
 | A8 | MOYENNE | Le backtest principal affichait un Sharpe annualisé à partir de rendements par trade, sans série quotidienne; les coûts d'exécution absents n'étaient pas signalés. | `index.html:967-1020, 1000-1050` retire cette valeur non défendable et affiche les limites dans l'interface et l'export texte. |
 | A9 | MOYENNE | Le client du pont acceptait des transports HTTP distants et des redirections, et l'absence de confirmation UI ne devait pas autoriser les actions sensibles. | `mt5-link.js:44-55, 87-115, 325-328` impose HTTPS distant (HTTP loopback seulement), refuse les redirections et échoue de façon fermée si la confirmation n'est pas disponible ou acceptée. |
 | A10 | MOYENNE | Des symboles ou erreurs externes pouvaient être interpolés dans le DOM sans échappement à certains points d'affichage. | Les affichages concernés échappent les valeurs externes (`mt5-link.js:373-395, 412-457`; `smc-backtest-mtf.js:543-550`). Aucune XSS exploitable n'a été confirmée pendant cet audit. |
+| A11 | MOYENNE | Après une fermeture du WebSocket Deriv, les requêtes en vol restaient en attente jusqu'au timeout et les souscriptions de ticks n'étaient pas restaurées après reconnexion. | `index.html:536-582, 1965-1972` rejette immédiatement les requêtes de la connexion fermée, nettoie leur état et resouscrit les ticks actifs à la reconnexion. Régression couverte par `tests/deriv-websocket.test.js`. |
 
 ## Risques résiduels et limites
 
@@ -32,4 +33,4 @@ Aucun ordre n'a été envoyé et aucun compte, clé ou service de trading n'a é
 
 ## Vérifications effectuées
 
-Contrôle syntaxique des scripts JavaScript modifiés et du JavaScript intégré à `index.html`, `git diff --check`, ainsi que tests Node ciblés avec dépendances simulées pour les chemins de risque, les doublons après timeout, les états d'ordre, les protections de transport et les données de backtest. Ces tests ne remplacent ni un test d'intégration au pont MT5, ni une vérification d'exécution sur un compte — aucun de ces essais n'a été fait.
+Contrôle syntaxique de tous les scripts JavaScript et du JavaScript intégré à `index.html`, vérification du manifeste et des références aux scripts locaux, `git diff --check`, et tests Node avec dépendances simulées pour la reconnexion WebSocket Deriv, les états de journal et les verdicts prop-firm. Des tests ciblés antérieurs couvraient aussi les chemins de risque, doublons après timeout et protections de transport. Ces tests ne remplacent pas un test avec le service Deriv réel ou le pont MT5; aucun jeton ni ordre n'a été utilisé.

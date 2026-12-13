@@ -536,7 +536,7 @@ async function tgSend(text){
 }
 
 /* ═══════════════ DERIV WS ═══════════════ */
-const D={ws:null,open:false,connecting:false,seq:0,pending:new Map(),ticks:new Map(),timer:null};
+const D={ws:null,open:false,connecting:false,seq:0,pending:new Map(),ticks:new Map(),subscribed:new Set(),subscribing:new Set(),timer:null};
 function derivConnect(){
  if(D.open)return Promise.resolve(true);
  if(D.connecting)return new Promise(r=>{const i=setInterval(()=>{if(!D.connecting){clearInterval(i);r(D.open);}},200);});
@@ -545,15 +545,21 @@ function derivConnect(){
   let ws;
   try{ws=new WebSocket(DERIV_WS);}catch(e){D.connecting=false;conn('err','Erreur Deriv');return resolve(false);}
   D.ws=ws;
-  ws.onopen=()=>{D.open=true;D.connecting=false;conn('ok','Deriv · prêt');resolve(true);loadDerivSymbols();};
+  ws.onopen=()=>{if(D.ws!==ws)return;D.open=true;D.connecting=false;conn('ok','Deriv · prêt');resolve(true);loadDerivSymbols();subscribeDerivTicks();};
   ws.onmessage=ev=>{
    let m;try{m=JSON.parse(ev.data);}catch(e){return;}
    if(m.req_id&&D.pending.has(m.req_id)){const p=D.pending.get(m.req_id);D.pending.delete(m.req_id);m.error?p.rej(new Error(m.error.message)):p.res(m);}
    if(m.msg_type==='tick'&&m.tick&&D.ticks.has(m.tick.symbol))D.ticks.get(m.tick.symbol)(parseFloat(m.tick.quote));
   };
-  ws.onerror=()=>{D.connecting=false;conn('err','Erreur Deriv');resolve(false);};
-  ws.onclose=()=>{D.open=false;D.connecting=false;conn('err','Deriv déconnecté');clearTimeout(D.timer);D.timer=setTimeout(()=>derivConnect(),5000);};
+  ws.onerror=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();rejectDerivRequests('Connexion Deriv interrompue');conn('err','Erreur Deriv');resolve(false);};
+  ws.onclose=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();rejectDerivRequests('Connexion Deriv interrompue');conn('err','Deriv déconnecté');clearTimeout(D.timer);D.timer=setTimeout(()=>derivConnect(),5000);resolve(false);};
  });
+}
+function rejectDerivRequests(message){
+ const error=new Error(message);
+ const pending=[...D.pending.values()];
+ D.pending.clear();
+ pending.forEach(p=>p.rej(error));
 }
 async function derivReq(payload,timeout=25000){
  if(!D.open){const ok=await derivConnect();if(!ok)throw new Error('Connexion Deriv impossible');}
@@ -561,8 +567,20 @@ async function derivReq(payload,timeout=25000){
   const id=++D.seq;
   const t=setTimeout(()=>{D.pending.delete(id);rej(new Error('Timeout Deriv'));},timeout);
   D.pending.set(id,{res:v=>{clearTimeout(t);res(v);},rej:e=>{clearTimeout(t);rej(e);}});
-  D.ws.send(JSON.stringify({...payload,req_id:id}));
+  try{D.ws.send(JSON.stringify({...payload,req_id:id}));}
+  catch(e){clearTimeout(t);D.pending.delete(id);rej(e);}
  });
+}
+function subscribeDerivTick(symbol){
+ if(!D.open||D.subscribed.has(symbol)||D.subscribing.has(symbol))return;
+ D.subscribing.add(symbol);
+ derivReq({ticks:symbol,subscribe:1}).then(()=>{
+  if(D.open)D.subscribed.add(symbol);
+ }).catch(e=>console.warn('Souscription Deriv '+symbol+' : '+e.message))
+  .finally(()=>D.subscribing.delete(symbol));
+}
+function subscribeDerivTicks(){
+ for(const symbol of D.ticks.keys())subscribeDerivTick(symbol);
 }
 /* ═══════════════ SMC_DERIV_GUARD : respect du débit Deriv ═══════════════
    Deriv limite le nombre d'appels ticks_history. Sans ce garde-fou, un
@@ -1950,7 +1968,7 @@ function startTicker(){
  const show=p=>{if(!p)return;const prev=+$('price').dataset.v||null;$('price').textContent=fmt(p);$('price').dataset.v=p;
   if(prev!=null){const d=p-prev;$('pchg').textContent=(d>=0?'▲ +':'▼ ')+fmt(Math.abs(d));$('pchg').className='mono '+(d>=0?'up':'down');}};
  getPrice(sym).then(show);
- if(useDeriv()){D.ticks.set(DERIV_MAP[sym]||sym,show);derivReq({ticks:DERIV_MAP[sym]||sym,subscribe:1}).catch(()=>{});}
+ if(useDeriv()){const code=DERIV_MAP[sym]||sym;D.ticks.set(code,show);if(D.open)subscribeDerivTick(code);else derivConnect().then(ok=>{if(ok)subscribeDerivTick(code);});}
  else tickTimer=setInterval(async()=>show(await getPrice(sym)),15000);
 }
 function initTabs(){
