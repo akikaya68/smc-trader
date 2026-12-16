@@ -282,7 +282,7 @@
       o.reason = d.ok ? '' : d.reason;
       if (cfg.filterATR && ap < 0.05 && o.ok) { o.ok = false; o.reason = 'volatilité trop faible (ATR ' + ap.toFixed(3) + '%)'; }
     } else if (syn.signal === 'ATTENDRE') o.reason = 'ATTENDRE';
-    else if (syn.conf <= cfg.conf) o.reason = 'confiance ' + syn.conf + '% ≤ ' + cfg.conf + '%';
+    else if (syn.conf < cfg.conf) o.reason = 'confiance ' + syn.conf + '% < ' + cfg.conf + '%';
     else if (!(lv.rrNum >= cfg.rr)) o.reason = 'R/R ' + lv.rrNum.toFixed(2) + ' < ' + cfg.rr;
     else if (stopDist < floor) o.reason = 'SL trop serré (' + stopDist.toPrecision(4) + ' < plancher broker ' + floor.toPrecision(4) + ')';
     else if (cfg.filterATR && ap < 0.05) o.reason = 'volatilité trop faible (ATR ' + ap.toFixed(3) + '%)';

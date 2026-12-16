@@ -133,7 +133,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="field"><label for="an-rr">R/R minimum accepté</label>
       <input id="an-rr" type="number" value="2" min="0.5" max="20" step="0.1"></div>
       <div class="field"><label for="an-conf">Confiance minimum (%)</label>
-        <input id="an-conf" type="number" value="0" min="0" max="95" step="5"></div>
+        <input id="an-conf" type="number" value="60" min="0" max="95" step="5"></div>
     <p class="hint">Tape le ratio que tu exiges : 2 = 1:2, 2.5 = 1:2,5, 3 = 1:3. Si le setup est inférieur, le signal devient ATTENDRE.</p>
   </div>
   <div class="card">
@@ -516,14 +516,88 @@ async function notify(title,body){
  try{const reg=await navigator.serviceWorker.ready;await reg.showNotification(title,{body,vibrate:[200,100,200],tag:'smc-'+Date.now()});return true;}catch(e){return false;}
 }
 
-/* ═══════════════ TELEGRAM ═══════════════ */
+/* ═══════════════ TELEGRAM : SIGNAL → VALIDATION → RISQUE → MT5 ═══════════════ */
 const tgCfg=()=>load(LS.tg,{});
-async function tgSend(text){
- const c=tgCfg();if(!c.token||!c.chatId)return false;
- try{const r=await fetch('https://api.telegram.org/bot'+c.token+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:c.chatId,text,parse_mode:'Markdown'})});return (await r.json()).ok;}catch(e){return false;}
+async function tgApi(method,payload={}){
+ const c=tgCfg();if(!c.token||!c.chatId)throw new Error('Telegram non configuré');
+ const r=await fetch('https://api.telegram.org/bot'+c.token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ const j=await r.json();if(!j.ok)throw new Error(j.description||'Erreur Telegram');return j.result;
 }
-
-/* ═══════════════ DERIV WS ═══════════════ */
+async function tgSend(text){try{await tgApi('sendMessage',{chat_id:tgCfg().chatId,text,parse_mode:'Markdown'});return true;}catch(e){return false;}}
+const TG_STATE_KEY='smc_tg_exec_states',TG_ACTIVE_KEY='smc_tg_active_signal',TG_OFFSET_KEY='smc_tg_update_offset';
+let tgPolling=false,tgPollTimer=null;
+const tgStates=()=>load(TG_STATE_KEY,{});
+function tgSaveState(id,v){const all=tgStates();all[id]=v;store(TG_STATE_KEY,all);}
+function tgGetState(id){return tgStates()[id]||null;}
+function tgExpire(st){return !st||Date.now()>Number(st.expiresAt||0);}
+function tgKeyboard(rows){return {inline_keyboard:rows.map(r=>r.map(b=>({text:b.text,callback_data:b.data}))) };}
+function tgSignalText(s){
+ const corr=s.correlation||s.correlationResult||s.correlationConfirmation||null;
+ let corrText='Non disponible — confirmation statistique non fournie par le moteur';
+ if(corr){const v=typeof corr==='string'?corr:(corr.label||corr.status||corr.summary||'Résultat disponible');corrText=String(v);}
+ return '🧠 *SMC PRO TRADER — SIGNAL*\n'+s.sym+' · *'+s.signal+'*\n\nEntrée : `'+fmt(s.en)+'`\nStop Loss : `'+fmt(s.sl)+'`\nTake Profit : `'+fmt(s.tp)+'`\nRisk/Reward : `1:'+Number(s.rr||0).toFixed(2)+'`\n\nConfirmation SMC : '+(s.conf!=null?String(s.conf)+'/100':'disponible')+'\nConfirmation de corrélation : '+corrText+'\n\nSouhaites-tu envoyer cet ordre sur MT5 ?';
+}
+async function tgSendSignal(s,source='analyse'){
+ const id=String(Date.now())+'_'+Math.random().toString(36).slice(2,7);
+ const st={id,signal:{sym:s.sym,signal:s.signal,en:+s.en,sl:+s.sl,tp:+s.tp,conf:s.conf,rr:s.rr,source},stage:'pending',createdAt:Date.now(),expiresAt:Date.now()+20*60*1000};
+ tgSaveState(id,st);
+ try{await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:tgSignalText(s),parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'✅ OUI, continuer',data:'smc_yes_'+id},{text:'❌ NON',data:'smc_no_'+id}]])});return true;}
+ catch(e){toast('Telegram : '+e.message,'err',5000);return false;}
+}
+async function tgAskRiskMode(st){
+ const snap=await mt5TodayPnl();const currency=String(snap.currency||'devise du compte');
+ st.stage='choose_mode';st.accountCurrency=currency;tgSaveState(st.id,st);store(TG_ACTIVE_KEY,st.id);
+ await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:'Quel type de risque souhaites-tu définir pour '+st.signal.sym+' ?\nDevise du compte MT5 : *'+currency+'*\n\nChoisis le mode, puis envoie la valeur numérique.',parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'Montant fixe ('+currency+')',data:'smc_fixed_'+st.id}],[{text:'Pourcentage du capital (%)',data:'smc_pct_'+st.id}]])});
+}
+function tgParseAmount(txt){const v=Number(String(txt||'').trim().replace(',','.').replace(/[^0-9.]/g,''));return Number.isFinite(v)&&v>0?v:NaN;}
+async function tgPrepareRisk(st,value){
+ if(tgExpire(st)){await tgSend('⌛ Ce signal a expiré. Aucun ordre ne sera envoyé.');return;}
+ const mode=st.riskMode,req={mode,value};
+ const s=st.signal,buy=s.signal==='ACHAT';
+ const minRR=+($('an-rr')||{}).value||2;
+ const result=await calcVolume(mt5Sym(s.sym),s.en,s.sl,s.tp,buy?'buy':'sell',minRR,req);
+ st.stage='await_confirm';st.riskRequest=req;st.preview={vol:result.vol,risk:result.risk};tgSaveState(st.id,st);
+ const r=result.risk,cur=st.accountCurrency||r.currency||'compte';
+ const txt='📋 *RÉCAPITULATIF AVANT EXÉCUTION*\n'+s.sym+' · '+s.signal+'\nEntrée : `'+fmt(s.en)+'`\nSL : `'+fmt(s.sl)+'` · TP : `'+fmt(s.tp)+'`\nMode de risque : '+(mode==='fixed'?'Montant fixe':'Pourcentage')+'\nValeur demandée : '+value+(mode==='fixed'?' '+cur:' %')+'\nLot calculé : *'+result.vol+'*\nPerte estimée au SL : *'+Number(r.actualRisk).toFixed(2)+' '+cur+'*\nGain estimé au TP : '+(Number.isFinite(Number(r.reward))?Number(r.reward).toFixed(2)+' '+cur:'non disponible')+'\n\nConfirmer l’envoi sur MT5 ?';
+ await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:txt,parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'✅ CONFIRMER L’ORDRE',data:'smc_confirm_'+st.id},{text:'❌ ANNULER',data:'smc_cancel_'+st.id}]])});
+}
+async function tgHandleCallback(q){
+ const c=tgCfg(),chat=q.message&&q.message.chat;
+ try{await tgApi('answerCallbackQuery',{callback_query_id:q.id});}catch(e){}
+ if(!chat||String(chat.id)!==String(c.chatId)||chat.type!=='private'||String(q.from&&q.from.id)!==String(c.chatId))return;
+ const data=String(q.data||''),m=data.match(/^smc_(yes|no|fixed|pct|confirm|cancel)_(.+)$/);if(!m)return;
+ const action=m[1],id=m[2],st=tgGetState(id);if(!st)return;
+ if(tgExpire(st)){st.stage='expired';tgSaveState(id,st);await tgSend('⌛ Signal expiré (20 minutes). Exécution refusée.');return;}
+ if(action==='no'||action==='cancel'){st.stage='refused';tgSaveState(id,st);if(load(TG_ACTIVE_KEY,'')===id)store(TG_ACTIVE_KEY,'');await tgSend('❌ Signal annulé. Aucun ordre envoyé sur MT5.');return;}
+ if(action==='yes'&&st.stage==='pending'){try{await tgAskRiskMode(st);}catch(e){await tgSend('Impossible de lire le compte MT5 : '+e.message+'. Aucun ordre envoyé.');}return;}
+ if((action==='fixed'||action==='pct')&&st.stage==='choose_mode'){
+  st.riskMode=action==='fixed'?'fixed':'percent';st.stage='await_value';tgSaveState(id,st);store(TG_ACTIVE_KEY,id);
+  await tgSend(action==='fixed'?'Envoie le montant à risquer dans la devise du compte MT5 (ex. 10).':'Envoie le pourcentage du capital à risquer (ex. 1 ou 0,5).');return;
+ }
+ if(action==='confirm'&&st.stage==='await_confirm'){
+  st.stage='processing';tgSaveState(id,st);
+  try{await autoSend({...st.signal,riskRequest:st.riskRequest,telegramApproved:true});st.stage='done';tgSaveState(id,st);store(TG_ACTIVE_KEY,'');}
+  catch(e){st.stage='error';tgSaveState(id,st);await tgSend('❌ Exécution non effectuée : '+e.message);}
+ }
+}
+async function tgHandleMessage(msg){
+ const c=tgCfg();if(!msg.chat||String(msg.chat.id)!==String(c.chatId)||msg.chat.type!=='private'||String(msg.from&&msg.from.id)!==String(c.chatId))return;
+ const id=load(TG_ACTIVE_KEY,'');if(!id)return;const st=tgGetState(id);if(!st||st.stage!=='await_value')return;
+ if(tgExpire(st)){st.stage='expired';tgSaveState(id,st);store(TG_ACTIVE_KEY,'');await tgSend('⌛ Signal expiré. Aucun ordre envoyé.');return;}
+ const value=tgParseAmount(msg.text);if(!Number.isFinite(value)){await tgSend('Valeur invalide. Envoie uniquement un nombre positif, par exemple 10 ou 1,5.');return;}
+ try{await tgPrepareRisk(st,value);}catch(e){await tgSend('❌ Calcul impossible : '+e.message+'. Aucun ordre envoyé.');st.stage='error';tgSaveState(id,st);store(TG_ACTIVE_KEY,'');}
+}
+async function tgPoll(){
+ if(tgPolling)return;const c=tgCfg();if(!c.token||!c.chatId)return;tgPolling=true;
+ try{
+  const offset=Number(load(TG_OFFSET_KEY,0))||0;
+  const result=await tgApi('getUpdates',{offset,timeout:0,allowed_updates:['message','callback_query']});
+  for(const u of result||[]){store(TG_OFFSET_KEY,Number(u.update_id)+1);if(u.callback_query)await tgHandleCallback(u.callback_query);else if(u.message)await tgHandleMessage(u.message);}
+ }catch(e){if(/webhook|409/i.test(e.message))console.warn('Telegram polling indisponible : un webhook est peut-être actif.',e.message);else console.warn('Telegram polling:',e.message);}
+ finally{tgPolling=false;}
+}
+function tgStartPolling(){if(tgPollTimer)clearInterval(tgPollTimer);if(!tgCfg().token||!tgCfg().chatId)return;tgPoll();tgPollTimer=setInterval(()=>{if(document.visibilityState==='visible')tgPoll();},10000);}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tgPoll();});/* ═══════════════ DERIV WS ═══════════════ */
 const D={ws:null,open:false,connecting:false,seq:0,pending:new Map(),ticks:new Map(),subscribed:new Set(),subscribing:new Set(),timer:null};
 function derivConnect(){
  if(D.open)return Promise.resolve(true);
@@ -1244,20 +1318,28 @@ function contractSize(sym){
  if(/^[A-Z]{6}$/.test(sym))return 100000;   // paires forex
  return 1;                                   // indices, synthétiques, crypto : à vérifier
 }
-async function calcVolume(sym,en,sl,tp,side,minRR){
+async function calcVolume(sym,en,sl,tp,side,minRR,riskRequest=null){
  const rk=load('smc_risk',{risk:0.5,dailyMaxPct:2});
- const riskPct=+rk.risk;
- if(!(riskPct>0&&riskPct<=10))throw new Error('Pourcentage de risque invalide');
- const r=await MT.call('/risk/calculate',{method:'POST',body:{
-  symbol:sym, entry:en, sl:sl, tp:tp, side:side, riskPct,
- }});
+ let riskPct=+rk.risk,targetRisk=null,account=null;
+ if(riskRequest){
+  if(!(Number(riskRequest.value)>0))throw new Error('Montant ou pourcentage de risque invalide');
+  const snap=await mt5TodayPnl();account=snap;
+  if(riskRequest.mode==='fixed'){
+   if(!(Number.isFinite(snap.balance)&&snap.balance>0))throw new Error('Solde MT5 indisponible');
+   targetRisk=Number(riskRequest.value);riskPct=targetRisk/snap.balance*100;
+  }else if(riskRequest.mode==='percent'){
+   riskPct=Number(riskRequest.value);targetRisk=snap.balance*riskPct/100;
+  }else throw new Error('Mode de risque inconnu');
+ }
+ if(!(riskPct>0&&riskPct<=10))throw new Error('Risque invalide : le moteur accepte un maximum de 10 % du solde');
+ const r=await MT.call('/risk/calculate',{method:'POST',body:{symbol:sym,entry:en,sl:sl,tp:tp,side:side,riskPct}});
  const vol=Number(r&&r.volume),actualRisk=Number(r&&r.actualRisk),riskMoney=Number(r&&r.riskMoney),rr=Number(r&&r.rr);
- if(!(Number.isFinite(vol)&&vol>0&&Number.isFinite(actualRisk)&&actualRisk>0&&
-      Number.isFinite(riskMoney)&&riskMoney>0&&Number.isFinite(rr)))
+ if(!(Number.isFinite(vol)&&vol>0&&Number.isFinite(actualRisk)&&actualRisk>0&&Number.isFinite(riskMoney)&&riskMoney>0&&Number.isFinite(rr)))
   throw new Error('Réponse incomplète du calculateur de risque MT5');
+ if(targetRisk!==null&&Math.abs(riskMoney-targetRisk)>Math.max(0.02,targetRisk*0.03))throw new Error('Le calculateur MT5 ne confirme pas le risque demandé dans la devise du compte');
  if(actualRisk>riskMoney*1.02)throw new Error('Lot minimum du broker supérieur au risque autorisé');
  if(rr<minRR)throw new Error('R/R calculé '+rr.toFixed(2)+' inférieur au minimum '+minRR);
- return {vol,risk:r};
+ return {vol,risk:r,riskPct,targetRisk,currency:account&&account.currency};
 }
 async function mt5TodayPnl(){
  const dayStart=new Date();dayStart.setHours(0,0,0,0);
@@ -1279,7 +1361,7 @@ async function mt5TodayPnl(){
   if(!Number.isFinite(value))throw new Error('P&L MT5 invalide dans les positions ouvertes');
   return sum+value;
  },0);
- return {pnl:realized+floating,balance:Number(snap.account.balance)};
+ return {pnl:realized+floating,balance:Number(snap.account.balance),currency:String(snap.account.currency||snap.account.currencyCode||'')};
 }
 /* ═══════════════ SIGNAUX VALIDES → JOURNAL (scan et analyse) ═══════════════ */
 async function sigToJournal(s,source){
@@ -1288,7 +1370,12 @@ async function sigToJournal(s,source){
  if(sent[key]&&now-sent[key]<DUP_MS)return;           // même setup récent : rien d'ajouté
  sent[key]=now;store('smc_jsent',sent);
  cloudSignal(s,source).catch(()=>{});
- if(load('smc_auto_send',false)){                       // envoi MT5 activé : l'ordre entre au journal s'il passe
+ if(tgCfg().token&&tgCfg().chatId){
+  const ok=await tgSendSignal(s,source);
+  if(ok)toast('Signal envoyé sur Telegram : validation et risque requis avant MT5 ✓','ok',4500);
+  return; // aucun ordre n'est envoyé avant validation Telegram et saisie du risque
+ }
+ if(load('smc_auto_send',false)){                       // comportement historique si Telegram n'est pas configuré
   await autoSend({sym:s.sym,signal:s.signal,en:s.en,sl:s.sl,tp:s.tp,conf:s.conf,rr:s.rr});
   return;
  }
@@ -1655,7 +1742,7 @@ async function autoSend(s){
   if(orders.some(o=>o.symbol===sym&&/BUY/.test(o.type)===buy))return;
   if(open.length+orders.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions/ordres atteinte','warn',4000);return;}
   const minRR=+($('an-rr')||{}).value||2;
-  const {vol}=await calcVolume(sym,s.en,s.sl,s.tp,buy?'buy':'sell',minRR);
+  const {vol,risk,currency}=await calcVolume(sym,s.en,s.sl,s.tp,buy?'buy':'sell',minRR,s.riskRequest||null);
   const dailyMaxPct=Number(load('smc_risk',{dailyMaxPct:2}).dailyMaxPct);
   if(!(Number.isFinite(dailyMaxPct)&&dailyMaxPct>0)){toast('Auto MT5 : limite de perte journalière invalide','err',5000);return;}
   const daily=await mt5TodayPnl();
@@ -1674,7 +1761,7 @@ async function autoSend(s){
    toast('Auto MT5 : réponse indéterminée; nouvel essai bloqué 4 h','err',4500);
    return;
   }
-  const txt=(done?'✅ ':'⚠️ ')+(isLimit?'Limit ':'Marché ')+sym+' '+s.signal+' '+vol+' lot · entrée '+fmt(s.en)+' · SL '+fmt(s.sl)+' · TP '+fmt(s.tp)+(done?'':' · refusé : '+(r&&r.comment||r&&r.stringCode||'?'));
+  const txt=(done?'✅ ':'⚠️ ')+(isLimit?'Limit ':'Marché ')+sym+' '+s.signal+' '+vol+' lot · risque estimé '+(risk&&risk.actualRisk?Number(risk.actualRisk).toFixed(2)+' '+(risk.currency||'devise compte'):'—')+' · entrée '+fmt(s.en)+' · SL '+fmt(s.sl)+' · TP '+fmt(s.tp)+(done?'':' · refusé : '+(r&&r.comment||r&&r.stringCode||'?'));
   toast(done?(isLimit?'Ordre limit placé ✓':'Position ouverte ✓'):'Ordre refusé',done?'ok':'warn',4500);
   notify('MT5 auto',txt);
   tgSend(txt);
@@ -1941,8 +2028,8 @@ function initSettings(){
   startTicker();toast('Source : '+(useDeriv()?'Deriv':'Twelve Data'));});
  $('td-key').value=tdKey();
  $('td-save').onclick=async()=>{const v=$('td-key').value.trim();store(LS.td,v);if(!v)return toast('Clé supprimée','warn');toast(await tdConnect()?'Clé valide ✓':'Clé invalide','ok');};
- const tg=tgCfg();$('tg-token').value=tg.token||'';$('tg-chat').value=tg.chatId||'';
- $('tg-save').onclick=()=>{store(LS.tg,{token:$('tg-token').value.trim(),chatId:$('tg-chat').value.trim()});toast('Telegram enregistré ✓');};
+ const tg=tgCfg();$('tg-token').value=tg.token||'';$('tg-chat').value=tg.chatId||'';if(tg.token&&tg.chatId)tgStartPolling();
+ $('tg-save').onclick=()=>{store(LS.tg,{token:$('tg-token').value.trim(),chatId:$('tg-chat').value.trim()});tgStartPolling();toast('Telegram enregistré ✓ · écoute des validations active tant que la page reste ouverte');};
  $('tg-test').onclick=async()=>{const ok=await tgSend('🧠 *SMC PRO TRADER* — test ✅');toast(ok?'Message envoyé ✓':'Échec : vérifie token et chat ID',ok?'ok':'err');};
  $('push-on').onclick=async()=>{if(!('Notification'in window))return toast('Non supporté','warn');const p=await Notification.requestPermission();$('push-status').textContent='Statut : '+p;toast(p==='granted'?'Notifications activées ✓':'Refusées',p==='granted'?'ok':'warn');};
  $('push-test').onclick=async()=>{toast(await notify('SMC Trader','Les notifications fonctionnent ✅')?'Notification envoyée ✓':'Active d’abord les notifications','ok');};
@@ -2932,7 +3019,7 @@ async function init(){
  $('sync').onclick=async()=>{status('Synchronisation…');await syncPrices();status(null);toast('Prix synchronisés ✓');};
  $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
  $('an-send').onclick=anSend;
- $('tg-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;tgSend('🧠 *SMC* — '+a.sym+'\nSignal : *'+a.signal+'* ('+a.conf+'%)\nEntrée : '+fmt(a.lv.en)+'\nSL : '+fmt(a.lv.sl)+'\nTP : '+fmt(a.lv.tp)).then(ok=>toast(ok?'Envoyé sur Telegram ✓':'Telegram non configuré','ok'));};
+ $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const ok=await tgSendSignal({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr},'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
  renderJournal();renderStats();
  if(useDeriv())await derivConnect();else await tdConnect();
  startTicker();
@@ -2950,6 +3037,7 @@ init();
 <script src="smc-levels.js"></script>
 <script src="smc-journal-honest.js"></script>
 <script src="smc-fixes.js"></script>
+<script src="smc-correlation.js"></script>
 <script src="smc-mtf-engine.js"></script>
   <script src="smc-mtf-backtest.js"></script>
   <script src="smc-backtest-mtf.js"></script>

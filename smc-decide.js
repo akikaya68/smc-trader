@@ -70,7 +70,8 @@
     if (!buy && !(lv.tp < lv.en && lv.en < lv.sl)) { out.reason = 'niveaux incohérents (vente)'; return out; }
 
     // 3) confiance
-    if (cfg.minConf && syn.conf <= cfg.minConf) { out.reason = 'confiance ' + syn.conf + '% ≤ ' + cfg.minConf + '%'; return out; }
+    // confiance minimum INCLUSE : 60 % accepte 60 %, refuse 59 %
+    if (cfg.minConf && syn.conf < cfg.minConf) { out.reason = 'confiance ' + syn.conf + '% < ' + cfg.minConf + '%'; return out; }
 
     // 4) R/R minimum
     if (!(out.rr >= cfg.minRR)) { out.reason = 'R/R ' + out.rr.toFixed(2) + ' < ' + cfg.minRR; return out; }

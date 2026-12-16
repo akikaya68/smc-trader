@@ -51,6 +51,12 @@
       </select>
       <p class="hint">Le backtest rejoue les bougies en ré-analysant toutes les unités de temps à chaque pas, exactement comme l'onglet Analyse.</p>`;
     anchor.closest('.grid3') ? anchor.closest('.grid3').after(wrap) : anchor.parentNode.after(wrap);
+    if (window.SMC_CORR && !$('bt-corr')) {
+      const cb = document.createElement('label');
+      cb.className = 'field'; cb.style.gridColumn = '1 / -1';
+      cb.innerHTML = '<input type="checkbox" id="bt-corr" checked> Comparer « SMC seul » et « SMC + corrélation » (calcul plus long)';
+      wrap.after(cb);
+    }
     return true;
   }
 
@@ -180,6 +186,8 @@
         if (!d.ok) continue;
         if (Math.abs(d.levels.sl - lv.sl) / Math.max(1e-9, lv.sl) > 0.02) continue;
       } else if (typeof qualityCheck === 'function' && qualityCheck(entry, lv.sl, lv.tp, rrComp, minRR)) continue;
+      // CORRÉLATION (option) : le setup n'est retenu que si la référence le confirme à cet instant
+      if (opts.corrGate && !opts.corrGate(signalTime, syn.signal === 'ACHAT' ? 1 : -1)) continue;
       pending = { direction: syn.signal === 'ACHAT' ? 'buy' : 'sell', entry, sl: lv.sl, tp: lv.tp,
                   slRisk: lv.sl, rrComp, riskMoney: bal * opts.riskPct / 100, i, conf: syn.conf };
     }
@@ -191,6 +199,31 @@
                     entry: open.entryPrice, exit: lastPx, time: base[base.length - 1].time });
     }
     return { trades, equity: eq, final: bal, bal0: opts.bal };
+  }
+
+  /* Résumé commun aux variantes « seul » et « + corrélation » */
+  function summarize(r) {
+    const wins = r.trades.filter((t) => t.R > 0);
+    const gp = wins.reduce((s, t) => s + t.R, 0);
+    const gl = -r.trades.filter((t) => t.R <= 0).reduce((s, t) => s + t.R, 0);
+    return {
+      n: r.trades.length,
+      wr: r.trades.length ? (wins.length / r.trades.length) * 100 : 0,
+      R: r.trades.reduce((s, t) => s + t.R, 0),
+      pf: gl > 0 ? gp / gl : (gp > 0 ? Infinity : 0),
+      final: r.final,
+    };
+  }
+
+  /* Références de corrélation, chargées sur la même unité de temps que l'instrument */
+  async function loadRefs(symbol, tf, n) {
+    const out = [];
+    for (const name of window.SMC_CORR.refsFor(symbol)) {
+      try { out.push({ symbol: name, bars: (await loadSeries(name, [tf], n))[tf] }); }
+      catch (e) { out.push({ symbol: name, bars: null }); }
+      await sleep(120);
+    }
+    return out;
   }
 
   async function runBacktestMTF() {
@@ -209,6 +242,8 @@
       const n = Math.min(5000, +$('bt-n').value || 2000);
       const minC = +$('bt-minconf').value || 55, bal = +$('bt-bal').value || 1000;
       const risk = +$('bt-risk').value || 1, minRR = +$('bt-rr').value || 2;
+      const modeKey = mode === 'single' ? 'h1m15' : mode;
+      const compare = !!window.SMC_CORR && (!$('bt-corr') || $('bt-corr').checked);
 
       const rows = [], errors = [];
       const byEntry = { edge: { n: 0, R: 0 }, mid: { n: 0, R: 0 }, ote: { n: 0, R: 0 } };
@@ -217,24 +252,27 @@
         btn.textContent = '⏳ ' + (i + 1) + '/' + list.length;
         try {
           const series = await loadSeries(list[i], tfs, n);
+          const baseTf = tfs[tfs.length - 1];
+          const refs = compare ? await loadRefs(list[i], baseTf, n) : [];
+          // Porte « SMC + corrélation » : seulement si au moins une référence a des données
+          const gate = refs.some((r) => r.bars)
+            ? window.SMC_CORR.gateFor({ bars: series[baseTf], dur: TF_SECONDS[baseTf], refs }) : null;
           const perMode = {};
           for (const em of ENTRY_MODES) {
-            const r = simulateMTF(series, mode === 'single' ? 'h1m15' : mode, em,
-              { minConf: minC, minRR, bal, riskPct: risk });
-            const wins = r.trades.filter((t) => t.R > 0);
-            const gp = wins.reduce((s, t) => s + t.R, 0);
-            const gl = -r.trades.filter((t) => t.R <= 0).reduce((s, t) => s + t.R, 0);
-            perMode[em] = {
-              n: r.trades.length,
-              wr: r.trades.length ? (wins.length / r.trades.length) * 100 : 0,
-              R: r.trades.reduce((s, t) => s + t.R, 0),
-              pf: gl > 0 ? gp / gl : (gp > 0 ? Infinity : 0),
-              final: r.final,
-            };
+            perMode[em] = summarize(simulateMTF(series, modeKey, em,
+              { minConf: minC, minRR, bal, riskPct: risk }));
             byEntry[em].n += perMode[em].n;
             byEntry[em].R += perMode[em].R;
+            if (gate) {
+              perMode[em].corr = summarize(simulateMTF(series, modeKey, em,
+                { minConf: minC, minRR, bal, riskPct: risk, corrGate: gate }));
+            }
           }
-          rows.push({ symbol: list[i], perMode, tfs });
+          rows.push({
+            symbol: list[i], perMode, tfs,
+            refs: refs.map((r) => ({ symbol: r.symbol, ok: !!r.bars })),
+            corrOn: !!gate,
+          });
         } catch (e) { errors.push({ symbol: list[i], error: e.message }); }
         if (i < list.length - 1) await sleep(120);
       }
@@ -243,7 +281,7 @@
       try { real = await loadMT5Reality(Math.max(30, Math.round(n / 4))); } catch (e) { real = null; }
       let bestMode = 'edge', bestR2 = -Infinity;
       for (const em of ENTRY_MODES) if (byEntry[em].R > bestR2) { bestR2 = byEntry[em].R; bestMode = em; }
-      renderMTF(rows, { tfs, mode, minC, minRR, bal, risk, errors, expected: list.length, byEntry, best: bestMode, real });
+      renderMTF(rows, { tfs, mode, minC, minRR, bal, risk, errors, expected: list.length, byEntry, best: bestMode, real, compare });
       toast('Backtest multi-TF terminé ✓ (' + rows.length + ' instrument' + (rows.length > 1 ? 's' : '') + ')');
     } catch (e) { toast('Erreur : ' + e.message, 'err', 5000); }
     finally { status(null); btn.disabled = false; btn.textContent = '▶️ Lancer le backtest'; }
@@ -359,6 +397,55 @@ function renderRealityBox(box, real, simRows, meta) {
   </div>`;
 }
 
+  const sgnR = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'R';
+  const ENTRY_LABEL = { edge: 'bord (edge)', mid: 'milieu 50%', ote: 'OTE 62%' };
+
+  /* Comparatif : mêmes instruments, mêmes bougies, deux règles d'acceptation */
+  function renderCorr(rows, meta) {
+    const on = rows.filter((r) => r.corrOn);
+    const cell = (b, c) => '<td class="mono">' + b.n + ' · ' + b.wr.toFixed(0) + '% · ' + sgnR(b.R) + '</td>' +
+      '<td class="mono">' + c.n + ' · ' + c.wr.toFixed(0) + '% · ' + sgnR(c.R) + '</td>';
+    const body = on.map((r) => {
+      const refs = r.refs.map((x) => esc(x.symbol) + (x.ok ? '' : ' (indisponible)')).join(', ') || '—';
+      return '<tr><td>' + esc(r.symbol) + '</td><td style="font-size:11px">' + refs + '</td>' +
+        ENTRY_MODES.map((em) => cell(r.perMode[em], r.perMode[em].corr)).join('') + '</tr>';
+    }).join('');
+    const tot = {};
+    for (const em of ENTRY_MODES) {
+      tot[em] = { b: { n: 0, R: 0, wins: 0 }, c: { n: 0, R: 0, wins: 0 } };
+      for (const r of on) {
+        const b = r.perMode[em], c = b.corr;
+        tot[em].b.n += b.n; tot[em].b.R += b.R; tot[em].b.wins += Math.round(b.wr * b.n / 100);
+        tot[em].c.n += c.n; tot[em].c.R += c.R; tot[em].c.wins += Math.round(c.wr * c.n / 100);
+      }
+    }
+    const totCells = ENTRY_MODES.map((em) => {
+      const t = tot[em];
+      const bw = t.b.n ? t.b.wins / t.b.n * 100 : 0, cw = t.c.n ? t.c.wins / t.c.n * 100 : 0;
+      return '<td class="mono"><b>' + t.b.n + ' · ' + bw.toFixed(0) + '% · ' + sgnR(t.b.R) + '</b></td>' +
+        '<td class="mono"><b>' + t.c.n + ' · ' + cw.toFixed(0) + '% · ' + sgnR(t.c.R) + '</b></td>';
+    }).join('');
+    const lines = ENTRY_MODES.map((em) => {
+      const d = tot[em].c.R - tot[em].b.R;
+      let msg;
+      if (tot[em].c.n < 30) msg = 'échantillon trop petit (' + tot[em].c.n + ' trades) pour conclure';
+      else if (d > 0) msg = 'la corrélation améliore le R total (' + sgnR(d) + ')';
+      else msg = 'la corrélation ne l’améliore pas (' + sgnR(d) + ')';
+      return '<p class="hint"><b>' + ENTRY_LABEL[em] + '</b> : ' + msg + '</p>';
+    }).join('');
+    return '<div class="card"><h2>SMC seul vs SMC + corrélation</h2>' +
+      '<div class="hint">Seuls les instruments dont une référence a des données sont comparés. ' +
+      'Chaque cellule : trades · winrate · R. Un signal filtré n’est pas un trade perdu : il n’est simplement pas pris.</div>' +
+      '<table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:12px"><thead><tr>' +
+      '<th style="text-align:left">Instrument</th><th style="text-align:left">Référence(s)</th>' +
+      '<th>bord seul</th><th>bord + corr.</th><th>milieu seul</th><th>milieu + corr.</th><th>OTE seul</th><th>OTE + corr.</th>' +
+      '</tr></thead><tbody>' + body + '</tbody><tfoot><tr style="border-top:2px solid var(--line)">' +
+      '<td><b>TOTAL</b></td><td></td>' + totCells + '</tr></tfoot></table>' + lines +
+      '<p class="hint">Lecture prudente : sur un échantillon limité, une amélioration peut être due au hasard. ' +
+      'Les deux variantes sont simulées séparément : filtrer un setup change l’état des suivants, donc le nombre de trades peut augmenter. '+
+      'Ne passe en mode filtre que si l’amélioration se retrouve sur plusieurs périodes et plusieurs instruments.</p></div>';
+  }
+
 function renderMTF(rows, meta) {
     // Le conteneur du site s'appelle 'bt-results' (et il est masqué à l'origine)
     const box = $('bt-results') || $('bt-res');
@@ -391,6 +478,8 @@ function renderMTF(rows, meta) {
         <p class="hint">Meilleur mode d'entrée sur cet échantillon : <b>${best}</b> (${bestR >= 0 ? '+' : ''}${bestR.toFixed(1)}R).</p>
         ${meta.errors.length ? '<p class="hint down">' + meta.errors.length + ' erreur(s) : ' + meta.errors.map((e) => e.symbol).join(', ') + '</p>' : ''}
       </div>`;
+    // comparaison « SMC seul » / « SMC + corrélation » (instruments avec référence)
+    if (rows.some((r) => r.corrOn)) box.innerHTML += renderCorr(rows, meta);
     // comparaison avec les trades réels du compte MT5
     try {
       if (typeof renderRealityBox === 'function') {
@@ -432,6 +521,7 @@ function renderMTF(rows, meta) {
     try {
       window.simulateMTF = simulateMTF;
       window.loadSeries = loadSeries;
+      window.__SMC_RENDER_MTF__ = renderMTF;   // point de test du comparatif
       window.__SMC_ENTRY_MODES__ = ENTRY_MODES;
       window.__SMC_TF_OF__ = TF_OF;
     } catch (e) { }

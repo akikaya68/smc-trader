@@ -52,6 +52,9 @@
       conf: data.conf || 0,
       rr: data.rr || 0,
       pnl: { pips: 0, dollars: 0 },
+      // verdict de corrélation structuré (statut, références, expositions) : mesurable plus tard
+      corr: data.correlation ? { status: data.correlation.status, pass: !!data.correlation.pass,
+        refs: data.correlation.refs || [], expo: data.correlation.expo || [] } : null,
     };
     if (kind === 'mt5') {
       Object.assign(base, {
@@ -120,18 +123,109 @@
     return journalAdd('refused', { ...sig, source: context.source, reason: st.why || 'refusé' });
   }
 
-  /* Remplace sigToJournal : ne crée plus de position "open" sans MT5 */
+  /* ─────────────────────────────────────────────────────────────────────────
+     ACTUALISATION (index corrigé) — Telegram et journal
+     • sigToJournal : si Telegram est configuré, le signal est ENVOYÉ SUR
+       TELEGRAM (validation OUI/NON puis saisie du risque). Aucun ordre MT5
+       n'est envoyé depuis l'analyse sans cette validation humaine.
+       Sans Telegram : comportement « alertes seules » inchangé.
+     • mtJournalAdd : un ordre LIMIT accepté est journalisé « en attente »
+       (et non « position ouverte »). syncPending() le fait passer en « open »
+       au remplissage, ou le clôt s'il est annulé ou expiré.
+     ───────────────────────────────────────────────────────────────────────── */
+  function telegramReady() {
+    try {
+      const c = (typeof tgCfg === 'function') ? tgCfg() : load('smc_telegram', {});
+      return !!(c && c.token && c.chatId);
+    } catch (e) { return false; }
+  }
+
+  /* Libellé de corrélation ajouté au journal (rempli par smc-correlation.js) */
+  function corrTxt(s) { return s.correlation && s.correlation.label ? ' · corrélation : ' + s.correlation.label : ''; }
+
+  /* Remplace sigToJournal : ne crée jamais de position « open » sans MT5 */
   window.sigToJournal = async function (s, source) {
-    // l'envoi MT5 éventuel est géré par le scanner (SMC_MARKET). Ici on trace
-    // uniquement ce qui reste : un signal non exécuté.
     const sent = load('smc_jsent', {}), now = Date.now();
     const key = s.sym + '|' + s.signal;
     if (sent[key] && now - sent[key] < 4 * 3600e3) return;
     sent[key] = now; save('smc_jsent', sent);
     if (typeof cloudSignal === 'function') { try { cloudSignal(s, source).catch(() => { }); } catch (e) { } }
-    journalAdd('signal', { ...s, source: source, reason: 'envoi MT5 désactivé (alertes seules)' });
+
+    if (telegramReady() && typeof window.tgSendSignal === 'function') {
+      // Validation humaine obligatoire : ici, seulement la demande sur Telegram.
+      let ok = false;
+      try { ok = !!(await window.tgSendSignal(s, source)); } catch (e) { ok = false; }
+      if (ok) {
+        journalAdd('signal', { ...s, source: source, reason: 'envoyé sur Telegram · en attente de ta validation (20 min)' + corrTxt(s) });
+        if (typeof toast === 'function') toast('Signal envoyé sur Telegram : validation et risque requis avant MT5 ✓', 'ok', 4500);
+        return;
+      }
+      // Échec d'envoi : on libère le verrou anti-doublon pour permettre un nouvel essai
+      delete sent[key]; save('smc_jsent', sent);
+      journalAdd('signal', { ...s, source: source, reason: 'Telegram indisponible · aucun ordre envoyé' });
+      if (typeof toast === 'function') toast('Signal non envoyé : Telegram indisponible', 'err', 4000);
+      return;
+    }
+
+    journalAdd('signal', { ...s, source: source, reason: 'envoi MT5 désactivé (alertes seules)' + corrTxt(s) });
     if (typeof toast === 'function') toast('Signal enregistré (non tradé) · ' + s.sym, 'warn', 3000);
   };
+
+  /* Ordre LIMIT accepté par MT5 : statut « en attente », jamais « position ouverte ».
+     Les ordres au marché gardent le comportement d'origine (suivi par mtTrack). */
+  const legacyMtJournalAdd = window.mtJournalAdd;
+  window.mtJournalAdd = function (p) {
+    if (!p || !p.pending) {
+      return typeof legacyMtJournalAdd === 'function' ? legacyMtJournalAdd.apply(this, arguments) : undefined;
+    }
+    journalAdd('pending', { sym: p.sym, direction: p.direction, entry: p.en, sl: p.sl, tp: p.tp, volume: p.vol, ticket: p.orderId, source: 'telegram' });
+  };
+
+  /* Suivi des ordres LIMIT en attente : même logique que mtTrack (inline), appliquée
+     au statut « pending ». Au remplissage, le trade passe en « open » et mtTrack prend
+     le relais pour la clôture. Un pont injoignable ne modifie rien. */
+  async function syncPending() {
+    const mt = window.MT;
+    if (!mt || typeof mt.call !== 'function') return { ok: false, changed: 0 };
+    const waiting = trades().filter((t) => t.status === 'pending' && t.mtOrder);
+    if (!waiting.length) return { ok: true, changed: 0 };
+    let orders, hist;
+    try {
+      const since = Math.min(...waiting.map((t) => +t.openedAt || Date.now())) - 60000;
+      [orders, hist] = await Promise.all([
+        mt.call('/orders'),
+        mt.call('/history', { method: 'POST', body: JSON.stringify({ since }) }),
+      ]);
+    } catch (e) { return { ok: false, changed: 0 }; }
+    const pendIds = new Set((orders || []).map((o) => String(o.id)));
+    const hOrd = new Map(((hist && hist.orders) || []).map((o) => [String(o.ticket), o]));
+    const deals = (hist && hist.deals) || [];
+    // Lecture et écriture SANS await entre les deux : aucune course avec mtTrack
+    const list = trades(); let changed = 0;
+    for (const t of list) {
+      if (t.status !== 'pending' || !t.mtOrder) continue;
+      if (pendIds.has(String(t.mtOrder))) continue;   // encore en attente chez MT5
+      const ho = hOrd.get(String(t.mtOrder));
+      if (!ho) continue;                              // historique pas encore à jour : on attend
+      if (ho.state === 'filled' && ho.positionId) {
+        const fill = deals.find((d) => String(d.positionId) === String(ho.positionId) && Number(d.entry) === 0);
+        t.status = 'open'; t.mtPos = String(ho.positionId); t.pending = false;
+        if (fill) t.entry = fill.price;
+        t.executedAt = Date.now(); t.label = 'MT5 · position ouverte';
+      } else {
+        t.status = 'closed'; t.result = 'cancel'; t.closedAt = Date.now(); t.pnl = { pips: 0, dollars: 0 };
+        if (typeof notify === 'function') { try { notify('Ordre non exécuté', t.instrument + ' — annulé ou expiré'); } catch (e) { } }
+      }
+      changed++;
+    }
+    if (changed) {
+      saveTrades(list);
+      if (typeof renderJournal === 'function') { try { renderJournal(); } catch (e) { } }
+    }
+    return { ok: true, changed };
+  }
+  setTimeout(() => { syncPending(); }, 8000);
+  setInterval(() => { if (document.visibilityState !== 'hidden') syncPending(); }, 60 * 1000);
 
   /* Le scanner appelle cette fonction après chaque envoi MT5 */
   window.SMC_JOURNAL = {
@@ -141,6 +235,7 @@
     pendingCount: () => trades().filter((t) => t.status === 'pending').length,
     signalCount: () => trades().filter((t) => t.status === 'signal' || t.status === 'refused' || t.status === 'unknown').length,
     trades,
+    syncPending,
   };
 
   /* Affichage : ne plus compter signals et refus comme « en cours » */
