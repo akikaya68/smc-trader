@@ -34,3 +34,26 @@ Aucun ordre n'a été envoyé et aucun compte, clé ou service de trading n'a é
 ## Vérifications effectuées
 
 Contrôle syntaxique de tous les scripts JavaScript et du JavaScript intégré à `index.html`, vérification du manifeste et des références aux scripts locaux, `git diff --check`, et tests Node avec dépendances simulées pour la reconnexion WebSocket Deriv et les états de journal. Des tests ciblés antérieurs couvraient aussi les chemins de risque, doublons après timeout et protections de transport. Ces tests ne remplacent pas un test avec le service Deriv réel ou le pont MT5; aucun jeton ni ordre n'a été utilisé.
+
+## Passe d'audit complémentaire (corrections B1–B6)
+
+Nouvelle relecture statique complète du dépôt. Constats corrigés :
+
+| ID | Gravité | Constat | Correction |
+|---|---|---|---|
+| B1 | MOYENNE | Le bouton « Lancer le backtest » portait deux gestionnaires (`addEventListener` du site + `onclick` du module multi-TF) : chaque clic lançait deux backtests simultanés, doublant les appels Deriv et épuisant le quota. | `smc-backtest-mtf.js` : garde anti-réentrée (`runBacktestMTF` refuse un lancement si le bouton est déjà occupé). |
+| B2 | MOYENNE | `startTicker()` ne retirait jamais l'abonnement de ticks de l'instrument précédent : après un changement de symbole, deux flux écrivaient tour à tour dans l'affichage du prix. | `index.html` : l'ancien callback est retiré de `D.ticks` et la souscription est libérée (`forget`) au changement d'instrument et au basculement de source. |
+| B3 | MOYENNE | `tcRun()` : la condition `!entry===entry` (toujours vraie) faisait écraser l'entrée saisie manuellement par la cotation live à chaque calcul TradeCalc. | `index.html` : pré-remplissage uniquement si l'entrée est absente (`entry !== entry`). |
+| B4 | MINEURE | `renderInvalidations()` affichait les littéraux « (%d) » dans les titres des tableaux. | `index.html` : les comptages réels sont affichés. |
+| B5 | MOYENNE | Le service worker était enregistré depuis une URL `blob:`, ce que les navigateurs refusent : `sw.js` n'était jamais actif, `notify()` restait suspendue sur `serviceWorker.ready` et le test de notification ne répondait jamais. De plus, son cache cache-first aurait figé l'application sur une version publiée. | `index.html` enregistre `./sw.js`; `sw.js` (cache v5) sert d'abord le réseau et n'utilise le cache que hors connexion, avec gestion des événements `push` et `notificationclick`. |
+| B6 | MINEURE | `applyMt5Switch()` comparait la source du calculateur à `JSON.stringify('mt5')` alors que la valeur stockée est brute : le blocage de la source MT5 ne s'appliquait jamais, et l'écriture de repli stockait `"deriv"` avec guillemets. | `mt5-link-init.js` : comparaison tolérante aux guillemets et écriture brute. |
+
+### Constats signalés sans correction (limites documentées)
+
+- **Stratégie SWING du dashboard MTF : toujours NO_DATA.** `smc-mtf-engine.js` demande des bougies W1, or l'API Deriv plafonne la granularité à 86400 s (D1). Sans source weekly (ou agrégation D1 → W1 côté client), la stratégie Swing ne peut pas produire d'état exploitable depuis Deriv ; l'affichage honnête reste NO_DATA.
+- **Perte journalière approximative pour les positions reportées** (cf. « Risques résiduels ») : inchangé, la limite stricte reste à appliquer côté serveur.
+- **Formats de réponse du pont** (`/orders` : `id` vs `ticket`, `/history` : `orders`/`deals`) supposés conformes au client `mt5-link.js` ; à valider sur le pont réel.
+
+### Vérifications de la passe
+
+`node --check` sur les 15 modules et sur le JavaScript intégré à `index.html`, `node --test tests/deriv-websocket.test.js` (2/2), `git diff --check`. Aucun ordre envoyé, aucun jeton utilisé.

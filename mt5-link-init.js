@@ -80,9 +80,11 @@
     }
     if (!on) {
       try {
-        if (localStorage.getItem('smc_calc_source') === JSON.stringify('mt5')) {
-          localStorage.setItem('smc_calc_source', JSON.stringify('deriv'));
-        }
+        // store() écrit les chaînes brutes (sans guillemets) ; l'ancienne
+        // comparaison avec JSON.stringify('mt5') ne matchait donc jamais et
+        // l'écriture de repli stockait '"deriv"', illisible pour load().
+        const src = String(localStorage.getItem('smc_calc_source') || '').replace(/"/g, '');
+        if (src === 'mt5') localStorage.setItem('smc_calc_source', 'deriv');
       } catch (e) { }
       const sel = document.getElementById('cal-source');
       const opt = sel && sel.querySelector('option[value="mt5"]');
