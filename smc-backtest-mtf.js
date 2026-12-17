@@ -107,6 +107,9 @@
     const aligned = alignSeries(seriesByTf, baseTf);
     const base = aligned.base;
     const minConf = opts.minConf, minRR = opts.minRR;
+    // Coûts d'exécution (spread/slippage en % du prix, commission en R) :
+    // sans opts.costs, comportement strictement identique à l'ancien moteur.
+    const cost = (opts.costs && window.SMC_COSTS) ? opts.costs : null;
     const trades = [];
     let pending = null, open = null, bal = opts.bal, eq = [bal];
     const START = 60;
@@ -118,7 +121,9 @@
         const buy = pending.direction === 'buy';
         if (i - pending.i > 24) pending = null;
         else if (buy ? c.low <= pending.entry : c.high >= pending.entry) {
-          open = { ...pending, entryPrice: pending.entry, entryTime: c.time };
+          const dirFill = buy ? 1 : -1;
+          const entryPx = cost ? window.SMC_COSTS.adjustEntry(pending.entry, dirFill, cost) : pending.entry;
+          open = { ...pending, entryPrice: entryPx, entryTime: c.time };
           pending = null;
         } else if (buy ? c.low <= pending.sl : c.high >= pending.sl) pending = null;
       }
@@ -129,11 +134,15 @@
         const tpHit = buy ? c.high >= open.tp : c.low <= open.tp;
         if (slHit || tpHit) {
           const res = slHit ? 'sl' : 'tp';          // pessimiste
-          const price = slHit ? open.sl : open.tp;
-          const r = (Math.abs(price - open.entryPrice) / Math.abs(open.entryPrice - open.slRisk)) *
-            (res === 'tp' ? 1 : -1);
+          const dirExit = buy ? 1 : -1;
+          const level = slHit ? open.sl : open.tp;
+          const price = cost ? window.SMC_COSTS.adjustExit(level, dirExit, cost) : level;
+          const slRef = cost ? window.SMC_COSTS.adjustExit(open.slRisk, dirExit, cost) : open.slRisk;
+          const riskDist = Math.abs(open.entryPrice - slRef);
+          const r = (riskDist > 0 ? (Math.abs(price - open.entryPrice) / riskDist) * (res === 'tp' ? 1 : -1) : 0)
+            - (cost ? (+cost.commissionR || 0) : 0);
           trades.push({ direction: open.direction, result: res, rr: open.rrComp, R: r,
-                        entry: open.entryPrice, exit: price, time: c.time });
+                        entry: open.entryPrice, exit: price, time: c.time, entryTime: open.entryTime });
           bal += r * open.riskMoney;
           eq.push(bal);
           open = null;
@@ -194,9 +203,13 @@
     if (open) {
       const lastPx = base[base.length - 1].close;
       const buy = open.direction === 'buy';
-      const r = ((buy ? lastPx - open.entryPrice : open.entryPrice - lastPx) / Math.abs(open.entryPrice - open.sl));
+      const dirExp = buy ? 1 : -1;
+      const exitPx = cost ? window.SMC_COSTS.adjustExit(lastPx, dirExp, cost) : lastPx;
+      const riskExp = Math.abs(open.entryPrice - (cost ? window.SMC_COSTS.adjustExit(open.sl, dirExp, cost) : open.sl));
+      const r = ((buy ? exitPx - open.entryPrice : open.entryPrice - exitPx) / (riskExp > 0 ? riskExp : 1))
+        - (cost ? (+cost.commissionR || 0) : 0);
       trades.push({ direction: open.direction, result: 'expired', rr: open.rrComp, R: r,
-                    entry: open.entryPrice, exit: lastPx, time: base[base.length - 1].time });
+                    entry: open.entryPrice, exit: exitPx, time: base[base.length - 1].time });
     }
     return { trades, equity: eq, final: bal, bal0: opts.bal };
   }

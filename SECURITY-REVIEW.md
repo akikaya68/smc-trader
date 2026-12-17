@@ -57,3 +57,22 @@ Nouvelle relecture statique complète du dépôt. Constats corrigés :
 ### Vérifications de la passe
 
 `node --check` sur les 15 modules et sur le JavaScript intégré à `index.html`, `node --test tests/deriv-websocket.test.js` (2/2), `git diff --check`. Aucun ordre envoyé, aucun jeton utilisé.
+
+## Chantier rentabilité (points 1–6)
+
+Refonte visant la *mesurabilité* de la rentabilité, pas sa promesse. Aucun de ces modules ne garantit un résultat : ils rendent les résultats vérifiables, coûteux à tricher et bloquants en cas de dérive.
+
+| Point | Module | Apport |
+|---|---|---|
+| 1 | `smc-dataset.js` | Jeu de données figé : gel de l'historique (bougie ouverte exclue) en stockage local, export/import JSON. Deux exécutions du backtest voient les mêmes bougies ; les comparaisons de versions deviennent valides. |
+| 2 | `smc-walkforward.js` | Validation walk-forward IS/OOS sur le jeu figé : le meilleur mode d'entrée est choisi in-sample puis appliqué tel quel à la fenêtre out-of-sample suivante. Verdict bloqué sous 100 trades OOS cumulés (« données insuffisantes »). |
+| 3 | `smc-costs.js` | Coûts d'exécution (spread, slippage, commission en R) intégrés à `simulateMTF` via `opts.costs` : fills défavorables à l'entrée comme à la sortie, commission soustraite du R. Sans `opts.costs`, comportement antérieur strictement inchangé. |
+| 4 | `smc-riskguard.js` | Garde-fous durs : drawdown total depuis le haut de compte (défaut −10 %) arrête tout envoi automatique jusqu'à reset manuel ; un signal qui double une exposition corrélée ouverte est refusé (plus un simple avertissement). |
+| 5 | `smc-reconcile.js` | Réconciliation journal ↔ serveur MT5 : détecte les positions clôturées chez MT5 mais « open » dans le journal (correction proposée avec P&L réel), les trades fantômes et les positions orphelines. Aucune suppression automatique. |
+| 6 | `smc-procmetrics.js` | Métriques de processus : slippage réel signal→exécution (moyenne, médiane, p90 en bp), taux de placement des ordres, refus par raison. 500 derniers événements, stockage local uniquement. |
+
+### Limites persistantes (à lire avant toute conclusion)
+
+- Le walk-forward reste exploratoire : le jeu figé provient de Deriv (D1 max, pas de weekly), les modèles de coûts sont des hypothèses prudentes et non l'historique réel du broker. Un verdict OOS positif n'est pas une garantie.
+- Le plafonnement du drawdown repose sur le solde remonté par le pont MT5 ; si le pont est injoignable, le contrôle saute (comportement conservateur assumé côté journal, mais l'arrêt serveur reste la seule limite absolue).
+- La réconciliation ne couvre que la fenêtre consultée (`/history` since) ; un trade plus ancien peut apparaître « fantôme » à tort.
