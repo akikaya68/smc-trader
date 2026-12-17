@@ -215,3 +215,98 @@ test('AGNES_ENGINE : analyse valide enregistrée et consultable (§12, §13.14)'
   E.clearHistory();
   assert.equal(E.analyses().length, 0);
 });
+
+/* ── Phase 5 : Performance Analyst (§5.6) ─────────────────────────────────── */
+test('AGNES_PERF : statistiques réelles du journal, données incomplètes signalées', () => {
+  const sb = loadAgnes();
+  runModule('agnes-performance.js', sb);
+  const P = sb.window.AGNES_PERF;
+  assert.ok(P, 'AGNES_PERF exposé');
+  const trades = [
+    { instrument: 'EURUSD', direction: 'buy', status: 'closed', closedAt: 1700000000000, pnl: { dollars: 25 } },
+    { instrument: 'EURUSD', direction: 'buy', status: 'closed', closedAt: 1700100000000, pnl: { dollars: -10 } },
+    { instrument: 'GOLD', direction: 'sell', status: 'closed', closedAt: 1700200000000, pnl: { dollars: 40 } },
+    { instrument: 'XAU', direction: 'sell', status: 'closed', closedAt: 1700300000000, pnl: { dollars: NaN } },
+    { instrument: 'EURUSD', direction: 'buy', status: 'open', pnl: { dollars: 0 } },
+  ];
+  const p = P.computePerformance(trades);
+  assert.equal(p.n, 3, 'seuls les trades clôturés avec P&L chiffré comptent');
+  assert.equal(p.wins, 2);
+  assert.ok(Math.abs(p.winRate - 2 / 3) < 0.01, 'winrate arrondi au centième');
+  assert.equal(p.grossProfit, 65);
+  assert.equal(p.grossLoss, 10);
+  assert.ok(Math.abs(p.profitFactor - 6.5) < 1e-9);
+  assert.ok(Math.abs(p.expectancy - 55 / 3) < 0.01);
+  assert.ok(p.maxDrawdown > 0, 'drawdown mesuré sur la courbe de P&L');
+  assert.equal(p.incompleteCount, 1);
+  assert.equal(p.openCount, 1);
+  assert.ok(p.notes.some((s) => /exclu/.test(s)) && p.notes.some((s) => /non clôturée/.test(s)));
+  assert.ok(p.notes.some((s) => /timeframe/.test(s)), 'dimension manquante signalée, pas devinée');
+  assert.equal(p.byInstrument.GOLD.n, 1);
+  assert.ok(p.byDirection.buy.n >= 2);
+  assert.equal(p.byDirection.sell.n, 1);
+  const empty = P.computePerformance([]);
+  assert.equal(empty.n, 0);
+  assert.equal(empty.profitFactor, 0);
+});
+
+/* ── Phases 5-6 : Strategy Researcher (§5.4) et Code Auditor (§5.5) ───────── */
+test('AGNES_WORKBENCH : payloads stratégie et code (règles non négociables, plafond)', () => {
+  const sb = loadAgnes();
+  runModule('agnes-workbench.js', sb);
+  const WB = sb.window.AGNES_WORKBENCH;
+  assert.ok(WB, 'AGNES_WORKBENCH exposé');
+  const payload = WB.buildStrategyPayload({
+    mtf: 'h1m15', minRR: 2, minConf: 60, riskPct: 1,
+    performance: { n: 30, winRate: 0.4, profitFactor: 1.2, expectancy: 3.5, net: 105, maxDrawdown: 40, byInstrument: {}, byDirection: {}, notes: ['x'] },
+    walkForward: { oosTrades: 120, oosTotalR: 4.2, pf: 1.4, verdict: 'Edge OOS positif' },
+  });
+  assert.equal(payload.strategy.rules_editable, false, 'les règles du moteur sont non négociables');
+  assert.equal(payload.rules.minRR, 2);
+  assert.equal(payload.walkForward.oosTrades, 120);
+  assert.ok(payload.notes.some((s) => /walk-forward/.test(s)), 'protocole de validation exigé pour toute hypothèse');
+  const bare = WB.buildStrategyPayload({});
+  assert.equal(bare.performance, null);
+  assert.equal(bare.walkForward, null, 'pas de résultat inventé en l\'absence de mesures');
+
+  const long = 'x'.repeat(WB.MAX_CODE_CHARS + 500);
+  const cp = WB.buildCodePayload('javascript', long, 'module risque; DROP TABLE');
+  assert.equal(cp.code.length, WB.MAX_CODE_CHARS, 'code plafonné avant envoi');
+  assert.equal(cp.truncated, true);
+  const cp2 = WB.buildCodePayload('mql5', 'int OnInit(){return 0;}', '');
+  assert.equal(cp2.truncated, false);
+  assert.ok(cp2.code.includes('OnInit'));
+});
+
+/* ── Phase 5-6 : bout en bout via engine.request (§13.14) ─────────────────── */
+test('AGNES_ENGINE.request : analyse Performance enregistrée et consultable', async () => {
+  const content = JSON.stringify({
+    analysis_id: 'a9', signal_id: '', assessment: 'MIXED',
+    strengths: ['Expectancy positive'], weaknesses: ['Échantillon court'],
+    contradictions: [], risk_observations: ['Drawdown concentré sur un instrument'],
+    missing_information: ['Conditions de marché'], recommendation: 'REVIEW_REQUIRED',
+    limitations: 'Statistiques transmises uniquement.',
+  });
+  const sb = loadAgnes({
+    fetch: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content } }], usage: { prompt_tokens: 60, completion_tokens: 40 } }) }),
+  });
+  runModule('agnes-engine.js', sb);
+  runModule('agnes-performance.js', sb);
+  const E = sb.window.AGNES_ENGINE;
+  sb.window.AGNES_CONFIG.setKey('sk-test');
+  const perf = sb.window.AGNES_PERF.computePerformance([
+    { instrument: 'EURUSD', direction: 'buy', status: 'closed', closedAt: 1700000000000, pnl: { dollars: 20 } },
+  ]);
+  const rec = await E.request('performance', {
+    system: sb.window.AGNES_PROMPTS.SYSTEM_PERF,
+    user: sb.window.AGNES_PROMPTS.buildPerformanceUser(perf),
+    payload: perf, instrument: 'PORTFOLIO',
+  });
+  assert.equal(rec.status, 'ok');
+  assert.equal(rec.kind, 'performance');
+  assert.equal(rec.instrument, 'PORTFOLIO');
+  assert.equal(rec.analysis.assessment, 'MIXED');
+  const list = E.analyses();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].kind, 'performance', 'consultable indépendamment du journal MT5 (§12)');
+});

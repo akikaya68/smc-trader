@@ -104,7 +104,8 @@
           return '<details style="margin:6px 0;border-bottom:1px solid var(--line);padding-bottom:6px"><summary>' + when + ' — ' + esc(r.instrument || '?') + ' · <span class="down">' + r.status + '</span></summary><div class="hint">' + esc(r.error || '') + '</div></details>';
         }
         const A = r.analysis;
-        return '<details style="margin:6px 0;border-bottom:1px solid var(--line);padding-bottom:6px"><summary>' + when + ' — ' + esc(r.instrument || '?') + ' · ' + badge(A.assessment) + ' · ' + A.recommendation + '</summary>' + assessmentCard(r) + '</details>';
+        const kindLabel = r.kind && r.kind !== 'signal_audit' ? ' · ' + esc(r.kind) : '';
+        return '<details style="margin:6px 0;border-bottom:1px solid var(--line);padding-bottom:6px"><summary>' + when + ' — ' + esc(r.instrument || '?') + kindLabel + ' · ' + badge(A.assessment) + ' · ' + A.recommendation + '</summary>' + assessmentCard(r) + '</details>';
       }).join('');
     }
     $('agn-save').addEventListener('click', () => {

@@ -116,3 +116,16 @@ Le moteur sert désormais l'onglet Analyse en arrière-plan via `smc-mtf-bg.js` 
 - le verdict alimente le champ `multi_timeframe_trend` du payload Agnes AI (second avis enrichi).
 
 Tests : `tests/rentability-core.test.js` couvre le cœur pur (alignement, opposition, conflit de hiérarchie, NO_DATA).
+
+## Agnes AI — phases 5 et 6 (cahier des charges v1.0)
+
+| Module | Exigence | Réalisation |
+|---|---|---|
+| `agnes-performance.js` | Performance Analyst (§5.6) | Statistiques calculées par la plateforme à partir du journal réel (`computePerformance`, cœur pur testé) : winrate, profit factor, expectancy, drawdown, gains/pertes moyens, par instrument, par sens, par mois. Aucune statistique inventée : trades clôturés sans P&L exclus et comptés, positions ouvertes non comptées, timeframe et conditions de marché signalés comme dimensions manquantes (jamais supposés). Le bouton refuse de lancer l'analyse sans trade clôturé chiffré. |
+| `agnes-workbench.js` | Strategy Researcher (§5.4) | Payload = règles DÉTERMINISTES du moteur (`rules_editable: false`) + résultats mesurés + verdict walk-forward s'il existe. Le prompt exige : ambiguïtés, risques de surapprentissage, hypothèses assorties d'un protocole de validation (jeu figé + walk-forward ≥ 100 trades OOS). Aucune hypothèse n'est appliquée au moteur par l'interface. |
+| `agnes-workbench.js` | Code Auditor (§5.5) | Outil développeur dans l'onglet Agnes AI : code collé (Python, JavaScript, MQL5, SQL), plafonné à 8 000 caractères, envoyé avec le prompt SYSTEM_CODE. Sortie = observations/suggestions uniquement — Agnes ne modifie jamais les fichiers de production (§16). |
+| `agnes-engine.js` | — | Nouvelle requête générique `request(kind, …)` : même chemin de validation (schéma §7), d'enregistrement (§12) et de non-blocage (§6) pour tous les modules ; le Signal Auditor l'utilise désormais aussi. Types d'analyses distingués dans l'historique. |
+
+Sécurité inchangée : clé hors code, HTTPS imposé, validation entrée/sortie, anti-injection de prompts (les payloads sont des données sérialisées, jamais des instructions), plafonds quotidiens et cache appliqués à tous les nouveaux appels.
+
+Limites : le Strategy Researcher ne voit que ce qui lui est transmis (réglages courants + statistiques du journal + dernier verdict walk-forward s'il a été exécuté dans la session) ; le Code Auditor relit le code fourni, pas le dépôt entier.

@@ -70,28 +70,26 @@
     return rec;
   }
 
-  /* Audit d'un signal (§5.1 + §6). N'échoue jamais vers l'appelant. */
-  async function auditSignal(signal, ctx) {
+  /* Requête générique validée et enregistrée (utilisée par le Signal Auditor,
+     le Performance Analyst, le Strategy Researcher et le Code Auditor).
+     N'échoue jamais vers l'appelant (§6). */
+  async function request(kind, opts) {
+    opts = opts || {};
     const CFG = W.AGNES_CONFIG, P = W.AGNES_PROMPTS, C = W.AGNES_CLIENT, S = W.AGNES_SCHEMAS;
-    const signalId = 'sig_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const signalId = opts.signalId || ('req_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const base = {
-      id: null, signal_id: signalId,
-      instrument: sanitizeSym(signal && signal.sym),
-      timeframe: (ctx && ctx.timeframe) || null,
+      id: null, kind, signal_id: signalId,
+      instrument: sanitizeSym(opts.instrument),
+      timeframe: opts.timeframe || null,
       createdAt: Date.now(), model: CFG ? CFG.cfg().model : null,
       promptVersion: P ? P.PROMPT_VERSION : null,
       status: 'error', error: null, latencyMs: null, usage: null,
-      payload: null, analysis: null,
+      payload: opts.payload || null, analysis: null,
     };
     try {
       if (!CFG || !P || !C || !S) return record(Object.assign(base, { error: 'module Agnes manquant' }));
-      const payload = buildSignalPayload(signal, ctx);
-      const rec = Object.assign(base, { payload });
-      const r = await C.callChat({
-        kind: 'signal_audit',
-        system: P.SYSTEM_AUDIT,
-        user: P.buildSignalAuditUser(payload),
-      });
+      const rec = Object.assign({}, base);
+      const r = await C.callChat({ kind, system: opts.system, user: opts.user });
       if (!r.ok) return record(Object.assign(rec, { error: r.why, status: r.code === 'GATED' ? 'skipped' : 'error' }));
       rec.latencyMs = r.latencyMs;
       rec.usage = r.usage || null;
@@ -106,6 +104,22 @@
       return record(Object.assign(rec, { status: 'ok', analysis: v.value }));
     } catch (e) {
       try { return record(Object.assign(base, { error: String(e && e.message || e) })); } catch (e2) { return null; }
+    }
+  }
+
+  /* Audit d'un signal (§5.1 + §6). N'échoue jamais vers l'appelant. */
+  async function auditSignal(signal, ctx) {
+    const CFG = W.AGNES_CONFIG, P = W.AGNES_PROMPTS;
+    const signalId = 'sig_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    try {
+      if (!CFG || !P) return null;
+      const payload = buildSignalPayload(signal, ctx);
+      return await request('signal_audit', {
+        signalId, system: P.SYSTEM_AUDIT, user: P.buildSignalAuditUser(payload),
+        payload, instrument: payload.instrument, timeframe: payload.timeframe,
+      });
+    } catch (e) {
+      try { return record({ id: null, kind: 'signal_audit', signal_id: signalId, createdAt: Date.now(), status: 'error', error: String(e && e.message || e) }); } catch (e2) { return null; }
     }
   }
 
@@ -192,6 +206,6 @@
   }
   boot();
 
-  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, auditSignal, auditCorrelation, analyses, stats, tgBlock, clearHistory };
+  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, auditSignal, auditCorrelation, request, analyses, stats, tgBlock, clearHistory };
   console.info('[AGNES] moteur consultatif prêt — aucun accès aux ordres, jamais bloquant');
 })();
