@@ -76,3 +76,30 @@ Refonte visant la *mesurabilité* de la rentabilité, pas sa promesse. Aucun de 
 - Le walk-forward reste exploratoire : le jeu figé provient de Deriv (D1 max, pas de weekly), les modèles de coûts sont des hypothèses prudentes et non l'historique réel du broker. Un verdict OOS positif n'est pas une garantie.
 - Le plafonnement du drawdown repose sur le solde remonté par le pont MT5 ; si le pont est injoignable, le contrôle saute (comportement conservateur assumé côté journal, mais l'arrêt serveur reste la seule limite absolue).
 - La réconciliation ne couvre que la fenêtre consultée (`/history` since) ; un trade plus ancien peut apparaître « fantôme » à tort.
+
+## Intégration Agnes AI (cahier des charges v1.0 — phases 1 à 4)
+
+Conformément à la feuille de route recommandée, livrent les phases 1–4 : audit, connexion API, Signal Auditor, interface et Telegram. Les phases 5–6 (Strategy Researcher, Performance Analyst, Code Auditor) restent à venir.
+
+**Adaptation issue de l'audit (Phase 1)** : SMC Trader Pro est une application 100 % statique (GitHub Pages), sans backend Python. Les modules `agnes_*.py` du cahier des charges sont donc réalisés en JavaScript (`agnes-config.js`, `agnes-schemas.js`, `agnes-prompts.js`, `agnes-client.js`, `agnes-engine.js`, `agnes-ui.js`), mêmes responsabilités, mêmes frontières.
+
+**Positionnement respecté (§3, §16)** : Agnes est consultative ; le moteur n'appelle jamais MT5 ni `autoSend`, ne modifie aucun signal et ne devient jamais un point de défaillance bloquant (l'analyse est déclenchée après l'enregistrement du signal, en tâche de fond ; toute erreur est silencieuse pour le flux de trading — testé).
+
+| Exigence | Réalisation |
+|---|---|
+| Connexion API (§4.3) | `agnes-client.js` : `POST {baseUrl}/chat/completions`, modèle configurable (`agnes-2.5-flash` par défaut), timeout `AbortController`, HTTPS imposé par la config. Seuls `model`, `messages`, `max_tokens`, `temperature` sont utilisés — aucun paramètre non documenté (§3, avertissement compatibilité OpenAI). |
+| Schéma de réponse (§7) | `agnes-schemas.js` : les 10 champs obligatoires, énumérations `assessment` et `recommendation`, réponses malformées → statut `INVALID`, jamais affichées comme un avis valide (testé). |
+| Signal Auditor (§5.1) | `agnes-engine.js` `auditSignal` : payload assaini (symbole nettoyé, données sérialisées en JSON), corrélation transmise depuis SMC_CORR si disponible. |
+| Correlation Analyst (§5.2) | `auditCorrelation` disponible ; les coefficients viennent exclusivement du moteur statistique — le prompt interdit à Agnes d'inventer ou recalculer un chiffre. |
+| Interface (§8) | Onglet « 🤖 Agnes AI » (clé, modèle, base URL, plafond, test de connexion, consommation, stats par évaluation, historique complet) + carte « SECOND OPINION — AGNES AI » visuellement distincte (bord violet) dans l'onglet Analyse, avec bouton de demande manuelle. |
+| Telegram (§9) | Après chaque analyse de signal, un message « 🤖 SECOND AVIS AGNES » séparé est envoyé si Telegram est configuré — mention explicite « ne constitue pas une autorisation d'exécution ». |
+| Sécurité (§10) | Clé jamais dans le code ni la config exposée (testé), HTTPS, validation entrée/sortie, nettoyage anti-injection de prompts (données non fiables, instructions dans les champs ignorées et signalées), timeout, plafond quotidien + intervalle minimum, journalisation console des erreurs. |
+| Coûts (§11) | Compteur appels/tokens du jour, plafond configurable, cache TTL 15 min des prompts identiques, analyse déclenchée uniquement par événement métier (signal valide ou demande manuelle), jamais sur les prix. |
+| Enregistrement (§12) | 200 dernières analyses en stockage local : signal_id, instrument, timeframe, modèle, version du prompt, latence, statut, erreurs, consommation. Consultables indépendamment du journal MT5. |
+| Tests (§13) | `tests/agnes.test.js` : 8 tests (schéma, JSON extrait de blocs markdown, anti-injection, clé/plafond/HTTPS, indisponibilité API non bloquante, réponse malformée rejetée, analyse valide enregistrée, format Telegram §9). Environnement réel : à valider avec une vraie clé en compte démo, sans ouverture de positions. |
+
+### Limites persistantes (Agnes)
+
+- **La clé API vit dans le stockage local du navigateur** : le site n'a pas de backend pour la porter côté serveur (§10 veut « aucun secret dans le JavaScript frontend » — la clé n'est pas dans le code, mais elle reste exposée à l'appareil). Ne pas utiliser une clé de production sur un appareil partagé ; une passerelle backend reste la cible à terme.
+- **Compatibilité API à confirmer** : base URL et modèle selon le cahier des charges ; le test de connexion de l'onglet Agnes AI vérifie l'authentification réelle avant tout usage métier.
+- Agnes reçoit uniquement les données du signal (§5.1) : jamais de clés, jamais d'accès au terminal MT5.

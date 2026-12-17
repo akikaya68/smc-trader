@@ -1,0 +1,197 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   SMC Trader Pro · AGNES AI — MOTEUR CONSULTATIF (cahier des charges §5, §6, §9, §12)
+   ---------------------------------------------------------------------------
+   Orchestration du deuxième avis. Règles absolues :
+   - Agnes n'a AUCUNE autorité d'exécution : ce module n'appelle jamais MT5,
+     jamais autoSend, et ne modifie jamais un signal ;
+   - Agnes n'est jamais un point de défaillance bloquant (§6) : l'analyse est
+     déclenchée APRÈS l'enregistrement du signal, en tâche de fond ; toute
+     erreur est silencieuse pour le flux de trading ;
+   - une analyse = un événement métier (signal valide ou demande manuelle),
+     jamais une mise à jour de prix (§11).
+
+   Enregistrement (§12) : chaque analyse est stockée localement (200 dernières)
+   avec signal_id, instrument, timeframe, modèle, version du prompt, latence,
+   statut, erreurs et consommation.
+
+   API : window.AGNES_ENGINE { auditSignal, analyses, stats, tgBlock, clearHistory, buildSignalPayload }
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  const W = typeof window !== 'undefined' ? window : globalThis;
+  if (W.AGNES_ENGINE) return;
+
+  const STORE = 'agnes_analyses';
+  const CAP = 200;
+
+  function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+
+  function sanitizeSym(s) { return String(s || '').replace(/[^A-Za-z0-9 _.-]/g, '').slice(0, 60); }
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+
+  /* Payload du signal (§5.1) : uniquement des données, assainies. */
+  function buildSignalPayload(signal, ctx) {
+    const s = signal || {};
+    return {
+      instrument: sanitizeSym(s.sym),
+      direction: s.signal === 'ACHAT' ? 'BUY' : s.signal === 'VENTE' ? 'SELL' : sanitizeSym(s.signal),
+      entry: num(s.en),
+      stop_loss: num(s.sl),
+      take_profit: num(s.tp),
+      risk_reward: s.rr != null ? '1:' + String(s.rr) : null,
+      confidence_pct: num(s.conf),
+      timeframe: sanitizeSym((ctx && ctx.timeframe) || (W.document && W.document.getElementById && W.document.getElementById('mtf') ? W.document.getElementById('mtf').value : null)),
+      market_structure: W.AGNES_SCHEMAS.cleanText((ctx && ctx.structure) || '', 1500),
+      mss_bos: W.AGNES_SCHEMAS.cleanList((ctx && ctx.mssBos) || [], 8),
+      order_blocks: W.AGNES_SCHEMAS.cleanList((ctx && ctx.orderBlocks) || [], 8),
+      fair_value_gaps: W.AGNES_SCHEMAS.cleanList((ctx && ctx.fvgs) || [], 8),
+      liquidity_notes: W.AGNES_SCHEMAS.cleanText((ctx && ctx.liquidity) || '', 600),
+      multi_timeframe_trend: W.AGNES_SCHEMAS.cleanText((ctx && ctx.mtfTrend) || '', 600),
+      smc_score: num(s.conf),
+      correlation_confirmation: (ctx && ctx.correlation) ? {
+        status: W.AGNES_SCHEMAS.cleanText(ctx.correlation.status || '', 60),
+        pass: !!ctx.correlation.pass,
+        refs: W.AGNES_SCHEMAS.cleanList(ctx.correlation.refs || [], 8),
+      } : null,
+      source: W.AGNES_SCHEMAS.cleanText((ctx && ctx.source) || '', 40),
+      generated_at: new Date().toISOString(),
+    };
+  }
+
+  function analyses() { return lsGet(STORE, []); }
+  function saveAnalyses(list) { lsSet(STORE, list.slice(0, CAP)); }
+
+  function record(rec) {
+    const list = analyses();
+    list.unshift(rec);
+    saveAnalyses(list);
+    try { W.dispatchEvent(new CustomEvent('agnes:analysis', { detail: rec })); } catch (e) { }
+    return rec;
+  }
+
+  /* Audit d'un signal (§5.1 + §6). N'échoue jamais vers l'appelant. */
+  async function auditSignal(signal, ctx) {
+    const CFG = W.AGNES_CONFIG, P = W.AGNES_PROMPTS, C = W.AGNES_CLIENT, S = W.AGNES_SCHEMAS;
+    const signalId = 'sig_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const base = {
+      id: null, signal_id: signalId,
+      instrument: sanitizeSym(signal && signal.sym),
+      timeframe: (ctx && ctx.timeframe) || null,
+      createdAt: Date.now(), model: CFG ? CFG.cfg().model : null,
+      promptVersion: P ? P.PROMPT_VERSION : null,
+      status: 'error', error: null, latencyMs: null, usage: null,
+      payload: null, analysis: null,
+    };
+    try {
+      if (!CFG || !P || !C || !S) return record(Object.assign(base, { error: 'module Agnes manquant' }));
+      const payload = buildSignalPayload(signal, ctx);
+      const rec = Object.assign(base, { payload });
+      const r = await C.callChat({
+        kind: 'signal_audit',
+        system: P.SYSTEM_AUDIT,
+        user: P.buildSignalAuditUser(payload),
+      });
+      if (!r.ok) return record(Object.assign(rec, { error: r.why, status: r.code === 'GATED' ? 'skipped' : 'error' }));
+      rec.latencyMs = r.latencyMs;
+      rec.usage = r.usage || null;
+      rec.model = r.model || rec.model;
+      let parsed;
+      try { parsed = S.parseJsonLoose(r.content); }
+      catch (e) { return record(Object.assign(rec, { status: 'invalid', error: 'JSON invalide : ' + e.message })); }
+      const v = S.validateAnalysis(parsed);
+      if (!v.ok) return record(Object.assign(rec, { status: 'invalid', error: 'schéma invalide : ' + v.errors.join('; ') }));
+      v.value.analysis_id = v.value.analysis_id || 'agn_' + Date.now().toString(36);
+      v.value.signal_id = v.value.signal_id || signalId;
+      return record(Object.assign(rec, { status: 'ok', analysis: v.value }));
+    } catch (e) {
+      try { return record(Object.assign(base, { error: String(e && e.message || e) })); } catch (e2) { return null; }
+    }
+  }
+
+  /* Deuxième avis corrélation (§5.2) : les coefficients viennent du moteur
+     statistique (SMC_CORR), Agnes ne les recalcule pas. */
+  async function auditCorrelation(payload) {
+    const P = W.AGNES_PROMPTS, C = W.AGNES_CLIENT;
+    if (!P || !C) return { ok: false, why: 'module Agnes manquant' };
+    const r = await C.callChat({ kind: 'correlation', system: P.SYSTEM_CORR, user: P.buildCorrelationUser(payload) });
+    if (!r.ok) return r;
+    try {
+      const v = W.AGNES_SCHEMAS.validateAnalysis(W.AGNES_SCHEMAS.parseJsonLoose(r.content));
+      return v.ok ? { ok: true, analysis: v.value, latencyMs: r.latencyMs } : { ok: false, why: v.errors.join('; ') };
+    } catch (e) { return { ok: false, why: 'JSON invalide : ' + e.message }; }
+  }
+
+  /* Rubrique Telegram (§9) : jamais présentée comme une autorisation. */
+  function tgBlock(a) {
+    if (!a || !a.analysis) return '';
+    const A = a.analysis;
+    const list = (xs) => (xs && xs.length ? '\n' + xs.map((x) => '- ' + x).join('\n') : '\n- (aucun)');
+    return 'AGNES AI — SECOND OPINION\n'
+      + 'Évaluation : ' + A.assessment + '\n'
+      + 'Points favorables :' + list(A.strengths) + '\n'
+      + 'Points à examiner :' + list(A.weaknesses) + '\n'
+      + 'Contradictions :' + list(A.contradictions) + '\n'
+      + 'Risques identifiés :' + list(A.risk_observations) + '\n'
+      + 'Recommandation : ' + A.recommendation + '\n'
+      + 'Limites : ' + (A.limitations || 'analyse fondée uniquement sur les données transmises.') + '\n'
+      + '(Avis consultatif — ne constitue pas une autorisation d\'exécution)';
+  }
+
+  function stats() {
+    const list = analyses().filter((r) => r.status === 'ok' && r.analysis);
+    const by = { SUPPORTIVE: 0, MIXED: 0, CRITICAL: 0, INSUFFICIENT_DATA: 0 };
+    let latency = 0;
+    for (const r of list) { by[r.analysis.assessment] = (by[r.analysis.assessment] || 0) + 1; latency += r.latencyMs || 0; }
+    const u = W.AGNES_CONFIG ? W.AGNES_CONFIG.usage() : null;
+    return {
+      total: analyses().length, ok: list.length,
+      by, avgLatencyMs: list.length ? Math.round(latency / list.length) : null,
+      last: list[0] || null,
+      today: u ? { count: u.count, tokensIn: u.tokensIn, tokensOut: u.tokensOut } : null,
+    };
+  }
+
+  function clearHistory() { try { localStorage.removeItem(STORE); } catch (e) { } }
+
+  /* Déclencheur : chaque signal VALIDE enregistré par le journal (scan,
+     analyse) obtient un second avis, en arrière-plan. Aucun blocage : le
+     trading continue même si Agnes est indisponible (§6). */
+  function wrapSigToJournal() {
+    if (typeof W.sigToJournal !== 'function' || W.__AGNES_WRAP__) return;
+    W.__AGNES_WRAP__ = true;
+    const legacy = W.sigToJournal;
+    W.sigToJournal = function (s, source) {
+      try {
+        const ctx = { source };
+        if (W.SMC_CORR && typeof W.SMC_CORR.liveVerdict === 'function' && s && s.sym) {
+          try { const v = W.SMC_CORR.liveVerdict(s.sym, s.signal); if (v) ctx.correlation = { status: v.status, pass: !!v.pass, refs: v.refs || [] }; } catch (e) { }
+        }
+        auditSignal(s, ctx).then((rec) => {
+          if (!rec || rec.status !== 'ok' || !W.AGNES_CONFIG) return;
+          const c = W.AGNES_CONFIG.cfg();
+          if (!c.enabled) return;
+          if (typeof W.tgCfg === 'function' && typeof W.tgSend === 'function') {
+            try {
+              const t = W.tgCfg();
+              if (t && t.token && t.chatId) {
+                const head = '🤖 SECOND AVIS AGNES — ' + (s.sym || '?') + ' ' + (s.signal || '?');
+                W.tgSend(head + '\n\n' + tgBlock(rec)).catch(() => { });
+              }
+            } catch (e) { }
+          }
+        }).catch(() => { });
+      } catch (e) { /* Agnes ne bloque jamais le flux */ }
+      return legacy.apply(this, arguments);
+    };
+  }
+
+  function boot() {
+    wrapSigToJournal();
+    if (W.AGNES_UI && typeof W.AGNES_UI.boot === 'function') W.AGNES_UI.boot();
+  }
+  boot();
+
+  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, auditSignal, auditCorrelation, analyses, stats, tgBlock, clearHistory };
+  console.info('[AGNES] moteur consultatif prêt — aucun accès aux ordres, jamais bloquant');
+})();
