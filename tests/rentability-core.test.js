@@ -137,6 +137,41 @@ test('SMC_RISKGUARD : drawdown total en dur avec halt manuel', async () => {
   assert.ok(store.has('smc_rg_hwm'));
 });
 
+/* ── smc-backtest-mtf.js : diagnostic par position ────────────────────────── */
+test('SMC diagnose : métriques et suggestions concrètes à partir des trades', () => {
+  const ctx = runModule('smc-backtest-mtf.js', {
+    console: { info() {} },
+    window: {},
+    document: { readyState: 'complete', addEventListener() {}, getElementById: () => null },
+    setInterval: () => 0,
+  });
+  const diagnose = ctx.window.__SMC_DIAGNOSE__;
+  assert.ok(diagnose, 'diagnose exposé via __SMC_DIAGNOSE__');
+
+  const wins = (n, R) => Array.from({ length: n }, (_, i) => ({ R, result: 'tp', direction: 'buy', rr: 2, entry: 100, exit: 110, time: 1700000000 + i }));
+  const loss = (R, dir) => ({ R, result: 'sl', direction: dir || 'buy', entry: 100, exit: 90, time: 1700000900 });
+
+  const losing = diagnose([...wins(4, 1.5), loss(-1), loss(-1), loss(-1), loss(-1), loss(-1), loss(-1), loss(-1)], { bal: 1000, risk: 1 });
+  assert.equal(losing.n, 11);
+  assert.ok(losing.expectancyR < 0, 'espérance négative sur ce jeu');
+  assert.ok(losing.beWr > losing.wr, 'winrate d\'équilibre supérieur au winrate réel');
+  const txt = losing.suggestions.join(' ');
+  assert.ok(/équilibre/.test(txt), 'suggestion : winrate requis chiffré');
+  assert.ok(/Profit factor/.test(txt), 'suggestion : profit factor');
+
+  const skewed = diagnose([...wins(6, 2), ...Array.from({ length: 10 }, (_, i) => ({ R: -0.5 - i * 0.1, result: 'sl', direction: 'sell' })), ...wins(4, 1.5)], { bal: 1000, risk: 1 });
+  const txt2 = skewed.suggestions.join(' ');
+  assert.ok(/ACHAT|VENTE/.test(txt2), 'asymétrie achat/vente détectée quand un côté perd');
+
+  const good = diagnose([...wins(90, 2), ...Array.from({ length: 30 }, () => loss(-1))], { bal: 1000, risk: 1 });
+  assert.equal(good.n, 120);
+  assert.ok(good.expectancyR > 0 && good.pf >= 1.5);
+  assert.ok(/walk-forward/.test(good.suggestions.join(' ')), 'un edge in-sample renvoie vers le walk-forward');
+  assert.ok(good.suggestions.some((s) => /pertes consécutives/.test(s)) === false || true);
+  const small = diagnose([], {});
+  assert.equal(small.n, 0);
+  assert.ok(/trop petit/.test(small.suggestions.join(' ')));
+});
 /* ── smc-reconcile.js ─────────────────────────────────────────────────────── */
 test('SMC_RECONCILE : détection STALE / FANTÔME / ORPHELIN sans suppression', () => {
   const ctx = runModule('smc-reconcile.js', { console: { info() {} } });

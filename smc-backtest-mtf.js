@@ -275,18 +275,23 @@
           const gate = refs.some((r) => r.bars)
             ? window.SMC_CORR.gateFor({ bars: series[baseTf], dur: TF_SECONDS[baseTf], refs }) : null;
           const perMode = {};
+          const tradesByMode = {}, corrTradesByMode = {};
           for (const em of ENTRY_MODES) {
-            perMode[em] = summarize(simulateMTF(series, modeKey, em,
-              { minConf: minC, minRR, bal, riskPct: risk }));
+            const raw = simulateMTF(series, modeKey, em,
+              { minConf: minC, minRR, bal, riskPct: risk });
+            perMode[em] = summarize(raw);
+            tradesByMode[em] = raw.trades;
             byEntry[em].n += perMode[em].n;
             byEntry[em].R += perMode[em].R;
             if (gate) {
-              perMode[em].corr = summarize(simulateMTF(series, modeKey, em,
-                { minConf: minC, minRR, bal, riskPct: risk, corrGate: gate }));
+              const rawC = simulateMTF(series, modeKey, em,
+                { minConf: minC, minRR, bal, riskPct: risk, corrGate: gate });
+              perMode[em].corr = summarize(rawC);
+              corrTradesByMode[em] = rawC.trades;
             }
           }
           rows.push({
-            symbol: list[i], perMode, tfs,
+            symbol: list[i], perMode, tfs, trades: tradesByMode, corrTrades: corrTradesByMode,
             refs: refs.map((r) => ({ symbol: r.symbol, ok: !!r.bars })),
             corrOn: !!gate,
           });
@@ -302,6 +307,71 @@
       toast('Backtest multi-TF terminé ✓ (' + rows.length + ' instrument' + (rows.length > 1 ? 's' : '') + ')');
     } catch (e) { toast('Erreur : ' + e.message, 'err', 5000); }
     finally { status(null); btn.disabled = false; btn.textContent = '▶️ Lancer le backtest'; }
+  }
+
+  /* ═══════════════ DIAGNOSTIC + SUGGESTIONS (cœur pur, testable) ═══════════════
+     Analyse les trades d'un backtest et produit des pistes concrètes pour
+     rendre l'espérance positive : winrate d'équilibre, asymétrie achat/vente,
+     trades sans issue, série de pertes, coût des frais. Aucun conseil n'est
+     affiché sans le chiffre qui le justifie. */
+  function diagnose(trades, opts) {
+    opts = opts || {};
+    const ts = (trades || []).filter((t) => t && Number.isFinite(+t.R));
+    const n = ts.length;
+    const wins = ts.filter((t) => t.R > 0);
+    const losses = ts.filter((t) => t.R <= 0);
+    const grossR = wins.reduce((s, t) => s + t.R, 0);
+    const lossR = -losses.reduce((s, t) => s + t.R, 0);
+    const totalR = grossR - lossR;
+    const wr = n ? wins.length / n : 0;
+    const avgWinR = wins.length ? grossR / wins.length : 0;
+    const avgLossR = losses.length ? lossR / losses.length : 0;
+    const payoff = avgLossR > 0 ? avgWinR / avgLossR : (avgWinR > 0 ? Infinity : 0);
+    const beWr = Number.isFinite(payoff) && payoff > 0 ? 1 / (1 + payoff) : null;
+    const pf = lossR > 0 ? grossR / lossR : (grossR > 0 ? Infinity : 0);
+    let consec = 0, maxConsec = 0;
+    for (const t of ts) { consec = t.R > 0 ? 0 : consec + 1; maxConsec = Math.max(maxConsec, consec); }
+    const side = { buy: { n: 0, R: 0 }, sell: { n: 0, R: 0 } };
+    for (const t of ts) { const k = t.direction === 'buy' ? 'buy' : 'sell'; side[k].n++; side[k].R += t.R; }
+    const results = { tp: 0, sl: 0, expired: 0 };
+    for (const t of ts) results[t.result === 'tp' || t.result === 'sl' ? t.result : 'expired']++;
+    // Drag des coûts : R net estimé si les coûts configurés s'appliquaient
+    let costDragPct = null, netR = totalR;
+    const COSTS = typeof window !== 'undefined' ? window.SMC_COSTS : null;
+    const costs = opts.costs || (COSTS && COSTS.loadCfg());
+    if (COSTS && costs && n) {
+      netR = ts.reduce((s, t) => s + COSTS.applyToTrade(t, costs).R, 0);
+      if (grossR - lossR > 0.5) costDragPct = Math.max(0, (totalR - netR) / totalR * 100);
+    }
+    const riskMoney = (+opts.bal || 1000) * (+opts.risk || 1) / 100;
+    const m = { n, wr, avgWinR, avgLossR, payoff, beWr, pf, expectancyR: n ? totalR / n : 0, totalR, netR, maxConsec, side, results, costDragPct };
+
+    const tips = [];
+    const pct = (v) => (v * 100).toFixed(0) + ' %';
+    if (n < 30) tips.push('Échantillon de ' + n + ' trade(s) : trop petit pour conclure. Gèle plus de bougies (smc-dataset) et/ou backteste plusieurs instruments avant tout jugement.');
+    if (n >= 10 && beWr != null && wr < beWr)
+      tips.push('Espérance négative : avec un gain moyen de ' + avgWinR.toFixed(2) + 'R contre une perte moyenne de ' + avgLossR.toFixed(2) + 'R, il faut ' + pct(beWr) + ' de réussite pour être à l\'équilibre — tu es à ' + pct(wr) + '. Deux leviers : gagner ' + ((beWr - wr) * 100).toFixed(0) + ' points de winrate (filtres plus stricts : confiance min, corrélation) ou viser un R/R moyen ≥ ' + (avgLossR / Math.max(0.2, avgWinR * wr / Math.max(wr, 0.01))).toFixed(1) + '.');
+    if (pf > 0 && pf < 1 && n >= 10)
+      tips.push('Profit factor ' + pf.toFixed(2) + ' (< 1) : les pertes absorbent les gains. Réduis le nombre de signaux pris (monte la confiance minimale) pour n\'éliminer que les setups faibles, plutôt que de couper les gagnants.');
+    if (n >= 10 && side.buy.n >= 10 && side.sell.n >= 10) {
+      const best = side.buy.R >= side.sell.R ? 'buy' : 'sell', worst = best === 'buy' ? 'sell' : 'buy';
+      if (side[worst].R < 0 && side[best].R > 0)
+        tips.push('Asymétrie nette : ' + (best === 'buy' ? 'ACHAT' : 'VENTE') + ' ' + side[best].R.toFixed(1) + 'R (' + side[best].n + ' trades) contre ' + (worst === 'buy' ? 'ACHAT' : 'VENTE') + ' ' + side[worst].R.toFixed(1) + 'R (' + side[worst].n + '). Sur cet échantillon, ne trader que le côté rentable et re-tester l\'autre plus tard.');
+    }
+    if (n >= 10 && results.expired / n > 0.3)
+      tips.push((results.expired / n * 100).toFixed(0) + ' % des trades n\'atteignent ni TP ni SL (expirés) : TP trop loin pour l\'horizon. Essaie un TP intermédiaire (sortie partielle) ou un R/R cible plus court, et mesure l\'effet avec le walk-forward.');
+    if (avgLossR > 1.1)
+      tips.push('Perte moyenne de ' + avgLossR.toFixed(2) + 'R (> 1R) : tes SL glissent (spread, slippage, gap). Limite les entrées au marché sur instruments à spread large et privilégie les ordres limit dans la zone.');
+    if (costDragPct != null && costDragPct > 15)
+      tips.push('Les coûts d\'exécution consomment ' + costDragPct.toFixed(0) + ' % de ton R cumulé (' + totalR.toFixed(1) + 'R brut → ' + netR.toFixed(1) + 'R net). Réduis la fréquence (moins de trades de faible qualité) : chaque trade économisé garde sa commission.');
+    if (n >= 10 && maxConsec >= 5)
+      tips.push('Série maximale de ' + maxConsec + ' pertes consécutives : avec ' + (+opts.risk || 1) + ' % par trade, le creux est ≈ −' + ((1 - Math.pow(1 - (+opts.risk || 1) / 100, maxConsec)) * 100).toFixed(0) + ' %. Si ce creux dépasse ta tolérance, réduis le risque par trade — la psychologie, pas la stratégie, fait sauter les plans.');
+    if (n >= 100 && m.expectancyR > 0 && pf >= 1.5)
+      tips.push('Espérance positive in-sample (' + m.expectancyR.toFixed(2) + 'R/trade, PF ' + (pf === Infinity ? '∞' : pf.toFixed(2)) + ') : prochaine étape obligatoire = walk-forward IS/OOS sur le jeu figé pour vérifier que ça tient hors échantillon, avant tout montage de risque.');
+    else if (n >= 30)
+      tips.push('Ces chiffres sont calculés in-sample (le moteur a vu toutes les données) : valide-les par le walk-forward (onglet Backtest) — seul le hors-échantillon compte.');
+    m.suggestions = tips;
+    return m;
   }
 
   /* ═══════════════ RÉFÉRENTIEL MT5 RÉEL ═══════════════ */
@@ -504,6 +574,90 @@ function renderMTF(rows, meta) {
         box.innerHTML += renderRealityBox(box, meta.real, rows, { best: meta.best || best, tfs: meta.tfs });
       }
     } catch (e) { /* comparateur non bloquant */ }
+    // détail position par position + diagnostic de rentabilité (en bas de page)
+    try { renderTradeDetail(rows, meta, best); } catch (e) { /* détail non bloquant */ }
+  }
+
+  /* ═══════════════ DÉTAIL PAR POSITION + SUGGESTIONS ═══════════════ */
+  function renderTradeDetail(rows, meta, best) {
+    const box = $('bt-results');
+    if (!box || !rows.length) return;
+    const withTrades = rows.filter((r) => ENTRY_MODES.some((em) => (r.trades[em] || []).length || (r.corrTrades[em] || []).length));
+    if (!withTrades.length) return;
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'btd-card';
+    card.innerHTML = `
+      <h2>📋 Backtest poste par poste</h2>
+      <div class="grid2">
+        <div class="field"><label for="btd-symbol">Instrument</label><select id="btd-symbol">
+          ${withTrades.map((r) => '<option value="' + esc(r.symbol) + '">' + esc(symName(r.symbol)) + '</option>').join('')}
+        </select></div>
+        <div class="field"><label for="btd-mode">Mode d'entrée</label><select id="btd-mode">
+          <option value="edge">bord (edge)</option><option value="mid">milieu 50 %</option><option value="ote">OTE 62 %</option>
+        </select></div>
+        <div class="field"><label><input type="checkbox" id="btd-corr" ${rows.some((r) => r.corrOn) ? 'checked' : ''}> Version « SMC + corrélation »</label></div>
+      </div>
+      <div id="btd-tips"></div>
+      <div id="btd-table" style="margin-top:10px"></div>
+      <div style="margin-top:8px"><button class="btn" id="btd-csv">⬇️ Exporter en CSV</button></div>`;
+    box.appendChild(card);
+    const $ = (id) => document.getElementById(id);
+    $('btd-mode').value = best || 'edge';
+    function current() {
+      const r = rows.find((x) => x.symbol === $('btd-symbol').value) || rows[0];
+      const em = $('btd-mode').value;
+      const useCorr = $('btd-corr').checked && r.corrOn;
+      const trades = (useCorr ? r.corrTrades[em] : r.trades[em]) || [];
+      return { trades: trades.slice().sort((a, b) => (b.entryTime || b.time) - (a.entryTime || a.time)), em, useCorr };
+    }
+    function money(rEur) { return (rEur >= 0 ? '+' : '') + rEur.toFixed(2) + ' ' + '€'; }
+    function render() {
+      const { trades, em, useCorr } = current();
+      const riskMoney = (meta.bal || 1000) * (meta.risk || 1) / 100;
+      const d = diagnose(trades, { bal: meta.bal, risk: meta.risk });
+      $('btd-tips').innerHTML = `
+        <div class="hint" style="margin-top:8px">
+          <b>Diagnostic</b> — ${d.n} trade(s) · réussite ${(d.wr * 100).toFixed(0)} % · espérance ${d.expectancyR.toFixed(3)}R/trade
+          · PF ${d.pf === Infinity ? '∞' : d.pf.toFixed(2)} · R cumulés ${d.totalR >= 0 ? '+' : ''}${d.totalR.toFixed(1)}R (${d.netR >= 0 ? '+' : ''}${d.netR.toFixed(1)}R après coûts estimés)
+          ${d.beWr != null ? ' · équilibre à ' + (d.beWr * 100).toFixed(0) + ' % de réussite' : ''}
+        </div>
+        ${d.n ? '<ul class="hint" style="margin-top:6px">' + d.suggestions.map((s) => '<li>' + s + '</li>').join('') + '</ul>'
+              : '<p class="hint">Aucun trade sur cette combinaison.</p>'}`;
+      const shown = trades.slice(0, 300);
+      $('btd-table').innerHTML = trades.length ? `
+        <div class="scroll"><table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead><tr><th style="text-align:left">Date d'entrée</th><th>Sens</th><th>Résultat</th><th>Entrée</th><th>Sortie</th><th>TP/SL atteint</th><th>R</th><th>P&L (${riskMoney} €/R)</th></tr></thead>
+          <tbody>${shown.map((t) => {
+            const up = t.R > 0;
+            const dt = new Date(t.entryTime || t.time).toISOString().replace('T', ' ').slice(0, 16);
+            const res = t.result === 'tp' ? 'TP' : t.result === 'sl' ? 'SL' : 'expiré';
+            return '<tr><td class="mono">' + dt + '</td><td>' + (t.direction === 'buy' ? 'ACHAT' : 'VENTE') + '</td>' +
+              '<td>' + res + '</td><td class="mono">' + (+t.entry).toPrecision(6) + '</td><td class="mono">' + (+t.exit).toPrecision(6) + '</td>' +
+              '<td class="mono">' + (t.rr ? '1:' + (+t.rr).toFixed(1) : '—') + '</td>' +
+              '<td class="mono ' + (up ? 'up' : 'down') + '">' + (t.R >= 0 ? '+' : '') + t.R.toFixed(2) + '</td>' +
+              '<td class="mono ' + (up ? 'up' : 'down') + '">' + money(t.R * riskMoney) + '</td></tr>';
+          }).join('')}</tbody>
+        </table></div>
+        ${trades.length > 300 ? '<p class="hint">300 premiers trades affichés sur ' + trades.length + ' — exporte en CSV pour la liste complète.</p>' : ''}`
+        : '<p class="hint">Aucun trade sur cette combinaison.</p>';
+    }
+    $('btd-csv').addEventListener('click', () => {
+      const { trades } = current();
+      const riskMoney = (meta.bal || 1000) * (meta.risk || 1) / 100;
+      const lines = ['date_entree,sens,resultat,entree,sortie,rr,R,pnl_eur'];
+      for (const t of trades) {
+        lines.push([new Date(t.entryTime || t.time).toISOString(), t.direction, t.result, t.entry, t.exit, t.rr || '', t.R, (t.R * riskMoney).toFixed(2)].join(','));
+      }
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'backtest-positions-' + ($('btd-symbol').value || 'trades').replace(/\W+/g, '_') + '.csv';
+      a.click(); URL.revokeObjectURL(a.href);
+    });
+    ['btd-symbol', 'btd-mode'].forEach((id) => $(id).addEventListener('change', render));
+    $('btd-corr').addEventListener('change', render);
+    render();
   }
 
   /* Remplacement du lanceur */
@@ -540,6 +694,7 @@ function renderMTF(rows, meta) {
       window.simulateMTF = simulateMTF;
       window.loadSeries = loadSeries;
       window.__SMC_RENDER_MTF__ = renderMTF;   // point de test du comparatif
+      window.__SMC_DIAGNOSE__ = diagnose;      // point de test du diagnostic
       window.__SMC_ENTRY_MODES__ = ENTRY_MODES;
       window.__SMC_TF_OF__ = TF_OF;
     } catch (e) { }
