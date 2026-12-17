@@ -167,7 +167,7 @@
       return;
     }
 
-    journalAdd('signal', { ...s, source: source, reason: 'envoi MT5 désactivé (alertes seules)' + corrTxt(s) });
+    journalAdd('signal', { ...s, source: source, reason: 'alertes seules (Telegram non configuré)' + corrTxt(s) });
     if (typeof toast === 'function') toast('Signal enregistré (non tradé) · ' + s.sym, 'warn', 3000);
   };
 

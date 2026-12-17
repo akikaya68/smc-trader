@@ -364,7 +364,7 @@ function renderRealityBox(box, real, simRows, meta) {
     const simTxt = sim ? (sim.n + ' · ' + sim.wr.toFixed(0) + '%') : '—';
     const diff = sim ? (sim.wr - r.wr) : null;
     const diffCls = diff === null ? '' : (Math.abs(diff) <= 10 ? 'up' : 'down');
-    return '<tr><td>' + esc(r.symbol) + '</td>' +
+    return '<tr><td>' + esc(symName(r.symbol)) + '</td>' +
       '<td class="mono">' + r.n + ' · ' + r.wr.toFixed(0) + '%</td>' +
       '<td class="mono">' + simTxt + '</td>' +
       '<td class="mono ' + diffCls + '">' + (diff === null ? '—' : (diff >= 0 ? '+' : '') + diff.toFixed(0) + ' pts') + '</td>' +
@@ -397,6 +397,7 @@ function renderRealityBox(box, real, simRows, meta) {
   </div>`;
 }
 
+  const symName = (x) => (typeof window.symLabel === 'function' ? window.symLabel(x) : String(x));
   const sgnR = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'R';
   const ENTRY_LABEL = { edge: 'bord (edge)', mid: 'milieu 50%', ote: 'OTE 62%' };
 
@@ -406,8 +407,8 @@ function renderRealityBox(box, real, simRows, meta) {
     const cell = (b, c) => '<td class="mono">' + b.n + ' · ' + b.wr.toFixed(0) + '% · ' + sgnR(b.R) + '</td>' +
       '<td class="mono">' + c.n + ' · ' + c.wr.toFixed(0) + '% · ' + sgnR(c.R) + '</td>';
     const body = on.map((r) => {
-      const refs = r.refs.map((x) => esc(x.symbol) + (x.ok ? '' : ' (indisponible)')).join(', ') || '—';
-      return '<tr><td>' + esc(r.symbol) + '</td><td style="font-size:11px">' + refs + '</td>' +
+      const refs = r.refs.map((x) => esc(symName(x.symbol)) + (x.ok ? '' : ' (indisponible)')).join(', ') || '—';
+      return '<tr><td>' + esc(symName(r.symbol)) + '</td><td style="font-size:11px">' + refs + '</td>' +
         ENTRY_MODES.map((em) => cell(r.perMode[em], r.perMode[em].corr)).join('') + '</tr>';
     }).join('');
     const tot = {};
@@ -459,7 +460,7 @@ function renderMTF(rows, meta) {
         const cls = m.R > 0 ? 'up' : 'down';
         return '<td class="mono ' + cls + '">' + m.n + ' · ' + m.wr.toFixed(0) + '% · ' + (m.R >= 0 ? '+' : '') + m.R.toFixed(1) + 'R</td>';
       }).join('');
-      return '<tr><td>' + r.symbol + '</td>' + cells + '</tr>';
+      return '<tr><td>' + esc(symName(r.symbol)) + '</td>' + cells + '</tr>';
     }).join('');
     const tot = ENTRY_MODES.map((em) => {
       const v = meta.byEntry[em];

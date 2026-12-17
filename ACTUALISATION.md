@@ -1,3 +1,72 @@
+# Noms des instruments et codes Deriv
+
+## Affichage
+- Les indices réels affichent leur nom et leur code : « S&P 500 (SPX) », « DAX 40 (GDAXI) ».
+- Les synthétiques affichent leur nom et le code Deriv utilisé : « Boom 300 Index (BOOM300N) ».
+- Les valeurs internes restent les codes du catalogue : menus, corrélation et journal fonctionnent comme avant.
+- Le libellé s'applique aux menus, aux cases par famille, au message Telegram, aux lignes du journal,
+  aux tableaux du backtest et au comparatif de corrélation.
+
+## Résolution des codes (module `smc-symbols.js`)
+Après la liste des symboles de ton compte Deriv, chaque instrument est rattaché au code que Deriv propose :
+1. nom exact ;
+2. nom normalisé (casse, espaces et ponctuation ignorés) ;
+3. code d'origine de la table ;
+4. variante connue : BOOM300 → BOOM300N, CRASH300 → CRASH300N (utilisée seulement si le compte la propose).
+
+Un instrument que le compte ne propose pas est marqué « ⚠️ indisponible » dans les menus. Son analyse est refusée
+avant tout appel réseau, avec la raison et le code essayé. Rien n'est ignoré en silence.
+
+## À confirmer sur ton compte
+- Je n'ai pas pu interroger Deriv depuis l'environnement de travail. Les variantes BOOM300N et CRASH300N viennent
+  de mes connaissances des codes Deriv. Si un instrument reste marqué ⚠️ alors qu'il existe chez toi, envoie-moi
+  son nom exact tel qu'il apparaît dans « Diagnostic des symboles » (Réglages), et je l'ajoute à la résolution.
+- DAX et GDAXI désignent le même indice chez Deriv. Le catalogue en contient donc deux entrées ; on peut en retirer une.
+
+---
+
+# Mode manuel : suivi des positions validées (MT5 en veille)
+
+MT5 n'envoie plus rien. Le pont, le tunnel et le code MT5 sont conservés, désactivés par un interrupteur
+(`smc_mt5_enabled`, absent = désactivé). Deriv (flux de prix et bougies) et Telegram restent actifs.
+
+## Parcours
+1. Un signal arrive sur Telegram. Tu l'évalues, puis tu réponds OUI ou NON.
+2. OUI : la position est enregistrée dans le journal (statut « en attente », source Telegram). Le signal déjà
+   journalisé est converti, il n'y a pas de doublon. Tu places l'ordre sur MT5 à la main.
+3. NON : le signal est refusé, aucune position n'est créée.
+4. Le suivi se fait sur les bougies du flux Deriv (plus haut et plus bas de chaque période). Il envoie sur
+   Telegram le déclenchement, puis la clôture (TP, SL, break-even, non déclenchée ou délai dépassé).
+5. Dans le journal, la carte « Suivi des positions validées » donne le résumé, l'évolution par mois et les
+   découpages (statut de corrélation, source, confiance, instrument). Le bouton « Exporter CSV » produit un
+   fichier pour Excel (séparateur « ; », décimales françaises).
+
+## Règles du suivi
+- Entrée : un ordre en attente est considéré déclenché quand une bougie touche le prix d'entrée. La bougie
+  d'entrée ne peut pas clôturer le trade sur le TP.
+- Stop et TP touchés dans la même bougie : c'est le stop qui compte (prudence).
+- Break-even : même progression que le moteur de prix (30 % du chemin vers le TP, puis 60 %).
+- Non déclenchée après 24 h : annulée à 0 R. Non clôturée après 14 jours : délai dépassé, sortie au dernier cours.
+- Les bougies antérieures à l'instant du signal ne sont jamais utilisées.
+- Le R est le gain ou la perte rapporté au risque initial (distance entrée → stop d'origine).
+
+## Corrections
+La carte du journal permet de saisir le prix réel d'entrée (« Définir l'entrée réelle ») et la clôture réelle
+(« Clôturer »). Le suivi s'appuie sur les prix Deriv ; si ton broker a rempli autrement, corrige.
+
+## Limites
+- Les prix de suivi viennent du flux Deriv, pas du broker. Les écarts de remplissage ne sont pas modélisés.
+- Une position saisie à la main dans le formulaire est suivie à partir de l'heure de saisie.
+- Sans connexion Deriv, le suivi attend : aucune position n'est clôturée sur des données absentes.
+- Les tailles affichées sont indicatives (capital de référence et risque configurés). Le R est la mesure
+  principale pour analyser la stratégie.
+
+## Réactiver MT5 (si besoin)
+Console du navigateur : `SMC_MT5.enable()` puis rechargement. Pour revenir au mode manuel : `SMC_MT5.disable()`.
+
+
+---
+
 # Actualisation SMC PRO TRADER — index corrigé et modules
 
 ## Contenu

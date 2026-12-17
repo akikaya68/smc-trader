@@ -69,6 +69,13 @@
     return { url: normalizeUrl(url), key: key };
   }
 
+  /* INTERRUPTEUR MT5 : désactivé par défaut. Aucun appel au pont sans lui.
+     Activer : window.SMC_MT5.enable() dans la console. Désactiver : window.SMC_MT5.disable(). */
+  function mt5Enabled() {
+    try { return localStorage.getItem('smc_mt5_enabled') === '1'; } catch (e) { return false; }
+  }
+  window.mt5Enabled = mt5Enabled;
+
   function cfg() {
     const c = readJSON(LS_CFG, null) || {};
     return {
@@ -90,6 +97,7 @@
 
   async function api(path, opts) {
     opts = opts || {};
+    if (!mt5Enabled()) throw new Error('MT5 désactivé : aucun appel au pont.');
     const c = cfg();
     if (!c.url || !c.key) throw new Error('MT5 non configuré : renseigne l\'URL du pont et la clé dans « Réglages MT5 ».');
     assertSecureUrl(c.url);
@@ -812,6 +820,11 @@
 
   /* ───────────────────────── Boucle de suivi ───────────────────────── */
   function startAuto() {
+    if (!mt5Enabled()) {
+      if (_timer) clearInterval(_timer);
+      if (_followTimer) clearInterval(_followTimer);
+      return;
+    }
     if (_timer) clearInterval(_timer);
     const sec = cfg().refreshSec || 30;
     _timer = setInterval(() => { if (document.visibilityState !== 'hidden') refresh(false); }, sec * 1000);
@@ -859,7 +872,7 @@
       bindUI();
     }
     renderConn();
-    if (configured()) {
+    if (configured() && mt5Enabled()) {
       refresh(false).then(() => startAuto());
     }
     // Compatibilité : réaffiche quand l'utilisateur ouvre l'onglet MT5

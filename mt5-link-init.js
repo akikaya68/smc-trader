@@ -63,8 +63,43 @@
   patchLegacy();
   window.__SMC_INITMT5_PATCHED__ = true;
 
+  /* ── INTERRUPTEUR MT5 : affichage ──────────────────────────────────────
+     MT5 désactivé : onglet et bouton masqués, source MT5 retirée du calculateur.
+     Le blocage réel des appels est dans mt5-link.js (api). */
+  function mt5On() {
+    try { return localStorage.getItem('smc_mt5_enabled') === '1'; } catch (e) { return false; }
+  }
+  function applyMt5Switch() {
+    const on = mt5On();
+    if (document.body) document.body.classList.toggle('mt5-off', !on);
+    if (!document.getElementById('mt5-switch-css')) {
+      const st = document.createElement('style');
+      st.id = 'mt5-switch-css';
+      st.textContent = 'body.mt5-off [data-p="mt5"], body.mt5-off #p-mt5, body.mt5-off #an-send { display: none !important; }';
+      document.head.appendChild(st);
+    }
+    if (!on) {
+      try {
+        if (localStorage.getItem('smc_calc_source') === JSON.stringify('mt5')) {
+          localStorage.setItem('smc_calc_source', JSON.stringify('deriv'));
+        }
+      } catch (e) { }
+      const sel = document.getElementById('cal-source');
+      const opt = sel && sel.querySelector('option[value="mt5"]');
+      if (opt) { if (sel.value === 'mt5') sel.value = 'deriv'; opt.remove(); }
+    }
+  }
+
+  /* Commandes de console : SMC_MT5.enable() / SMC_MT5.disable() (rechargent la page) */
+  window.SMC_MT5 = {
+    enabled: mt5On,
+    enable() { localStorage.setItem('smc_mt5_enabled', '1'); location.reload(); },
+    disable() { localStorage.removeItem('smc_mt5_enabled'); location.reload(); },
+  };
+
   ready(function () {
     patchLegacy();
+    applyMt5Switch();
     // (Re)construit et re-lie le panneau si besoin (idempotent).
     var root = document.getElementById('mtl-root');
     if (!root) {
@@ -77,7 +112,7 @@
       }
     }
     if (root && typeof window.mtlBindUI === 'function') window.mtlBindUI();
-    if (typeof window.mtlConfigured === 'function' && window.mtlConfigured() && typeof window.mtlRefresh === 'function') {
+    if (typeof window.mtlConfigured === 'function' && window.mtlConfigured() && mt5On() && typeof window.mtlRefresh === 'function') {
       window.mtlRefresh(false);
     }
   });

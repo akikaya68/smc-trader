@@ -177,21 +177,22 @@
   }
 
   function fmtNum(x) { return Number.isFinite(x) ? x.toFixed(2).replace('.', ',') : '—'; }
+  const symName = (x) => (typeof window.symLabel === 'function' ? window.symLabel(x) : String(x));
   const roundR = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
 
   function labelFor(status, per) {
     if (status === 'na') return 'non applicable (aucune référence configurée pour cet instrument)';
-    if (status === 'indisponible') return 'non vérifiable (références indisponibles : ' + per.map((p) => p.symbol).join(', ') + ')';
+    if (status === 'indisponible') return 'non vérifiable (références indisponibles : ' + per.map((p) => symName(p.symbol)).join(', ') + ')';
     if (status === 'confirme') {
       const p = per.find((x) => x.status === 'confirme');
-      return 'confirmée par ' + p.symbol + ' (ρ ' + fmtNum(p.r) + ', n ' + p.n + ')';
+      return 'confirmée par ' + symName(p.symbol) + ' (ρ ' + fmtNum(p.r) + ', n ' + p.n + ')';
     }
     if (status === 'contredit') {
       const p = per.find((x) => x.status === 'contredit');
-      return 'contredite par ' + p.symbol + ' (ρ ' + fmtNum(p.r) + ') : la référence évolue à l’opposé';
+      return 'contredite par ' + symName(p.symbol) + ' (ρ ' + fmtNum(p.r) + ') : la référence évolue à l’opposé';
     }
     const why = { faible: 'corrélation trop faible', insuffisant: 'données insuffisantes', neutre: 'pas de tendance nette', indisponible: 'indisponible' };
-    return 'non confirmée · ' + per.map((p) => p.symbol + ' : ' + (p.status === 'faible' ? 'ρ ' + fmtNum(p.r) + ', ' : '') + (why[p.status] || p.status)).join(' ; ');
+    return 'non confirmée · ' + per.map((p) => symName(p.symbol) + ' : ' + (p.status === 'faible' ? 'ρ ' + fmtNum(p.r) + ', ' : '') + (why[p.status] || p.status)).join(' ; ');
   }
 
   /* Verdict global. A : bougies préparées de l'instrument. refs : [{symbol, prep|null}] */
@@ -251,12 +252,17 @@
     };
   }
 
+  /* Interrupteur MT5 : si MT5 est coupé, les positions viennent du journal (suivi manuel) */
+  function mt5On() {
+    try { return localStorage.getItem('smc_mt5_enabled') === '1'; } catch (e) { return false; }
+  }
+
   /* ── EXPOSITION ─────────────────────────────────────────────────────────── */
 
   /* Positions et ordres ouverts : MT5 si connecté, sinon le journal local */
   async function openItems() {
     const mt = window.MT;
-    const connected = !!(mt && typeof mt.call === 'function' && mt.cfg && (mt.cfg().url || mt.cfg().bridge));
+    const connected = mt5On() && !!(mt && typeof mt.call === 'function' && mt.cfg && (mt.cfg().url || mt.cfg().bridge));
     if (connected) {
       try {
         const [pos, ord] = await Promise.all([mt.call('/positions'), mt.call('/orders')]);
