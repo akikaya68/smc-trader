@@ -505,11 +505,10 @@ function pipSize(sym){
 /* ═══════════════ SERVICE WORKER ═══════════════ */
 async function registerSW(){
  if(!('serviceWorker'in navigator))return;
- const code=`self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
-self.addEventListener('push',e=>{let d={title:'SMC Trader',body:'Notification'};try{if(e.data)d=e.data.json();}catch(_){}e.waitUntil(self.registration.showNotification(d.title,{body:d.body,vibrate:[200,100,200]}));});
-self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.matchAll({type:'window'}).then(l=>l.length?l[0].focus():clients.openWindow('./')));});`;
- try{const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));await navigator.serviceWorker.register(url,{scope:'./'});}catch(e){console.warn('SW',e);}
+ // L'enregistrement d'un SW depuis une URL blob: est refusé par les navigateurs :
+ // le SW réel du dépôt (sw.js) n'était jamais actif et notify() restait
+ // suspendue sur serviceWorker.ready. On enregistre ./sw.js directement.
+ try{await navigator.serviceWorker.register('./sw.js',{scope:'./'});}catch(e){console.warn('SW',e);}
 }
 async function notify(title,body){
  if(!('Notification'in window)||Notification.permission!=='granted')return false;
@@ -2037,14 +2036,28 @@ function initSettings(){
  $('export').onclick=()=>download(JSON.stringify({trades:trades(),exportDate:new Date().toISOString()},null,2),'smc-backup-'+Date.now()+'.json','application/json');
 }
 let tickTimer=null;
+let currentTickCode=null;
 function startTicker(){
  clearInterval(tickTimer);
  const sym=$('symbol').value;
  const show=p=>{if(!p)return;const prev=+$('price').dataset.v||null;$('price').textContent=fmt(p);$('price').dataset.v=p;
   if(prev!=null){const d=p-prev;$('pchg').textContent=(d>=0?'▲ +':'▼ ')+fmt(Math.abs(d));$('pchg').className='mono '+(d>=0?'up':'down');}};
  getPrice(sym).then(show);
- if(useDeriv()){const code=DERIV_MAP[sym]||sym;D.ticks.set(code,show);if(D.open)subscribeDerivTick(code);else derivConnect().then(ok=>{if(ok)subscribeDerivTick(code);});}
- else tickTimer=setInterval(async()=>show(await getPrice(sym)),15000);
+ if(useDeriv()){
+  const code=DERIV_MAP[sym]||sym;
+  // L'ancienne souscription restait active : deux symboles écrivaient tour à
+  // tour dans #price. On retire l'ancien callback et on libère le flux Deriv.
+  if(currentTickCode&&currentTickCode!==code){
+   D.ticks.delete(currentTickCode);
+   if(D.open)derivReq({forget:currentTickCode}).catch(()=>{});
+  }
+  currentTickCode=code;
+  D.ticks.set(code,show);if(D.open)subscribeDerivTick(code);else derivConnect().then(ok=>{if(ok)subscribeDerivTick(code);});
+ }
+ else{
+  if(currentTickCode){D.ticks.delete(currentTickCode);currentTickCode=null;}
+  tickTimer=setInterval(async()=>show(await getPrice(sym)),15000);
+ }
 }
 function initTabs(){
  document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
@@ -2289,7 +2302,7 @@ async function renderInvalidations(){
   }catch(e){}
   /* suivi des ordres */
   boxS.innerHTML=sigs.length
-   ?'<h3 style="margin:14px 0 6px">Suivi des ordres (%d)</h3><div class="scroll"><table class="tbl">'+
+   ?'<h3 style="margin:14px 0 6px">Suivi des ordres ('+sigs.length+')</h3><div class="scroll"><table class="tbl">'+
      '<tr><th>Instrument</th><th>Sens</th><th>TF OB</th><th>Low OB</th><th>High OB</th><th>Ticket</th><th>Mitigations</th><th>Statut</th><th>Motif</th></tr>'+
      sigs.map(x=>'<tr><td>'+esc(x.symbol)+'</td><td>'+(x.direction==='buy'?'ACHAT':'VENTE')+'</td><td>'+esc(x.ob_tf||'—')+
       '</td><td>'+invPip(x.ob_low)+'</td><td>'+invPip(x.ob_high)+'</td><td>'+esc(String(x.ticket||'—'))+
@@ -2298,7 +2311,7 @@ async function renderInvalidations(){
    :'<div class="empty">Aucun ordre en attente suivi</div>';
   /* historique des invalidations */
   boxR.innerHTML=rows.length
-   ?'<h3 style="margin:14px 0 6px">Historique des invalidations (%d)</h3><div class="scroll"><table class="tbl">'+
+   ?'<h3 style="margin:14px 0 6px">Historique des invalidations ('+rows.length+')</h3><div class="scroll"><table class="tbl">'+
      '<tr><th>Date</th><th>Instrument</th><th>Sens</th><th>TF</th><th>OB Low</th><th>OB High</th><th>Entrée</th>'+
      '<th>Clôture invalidante</th><th>Motif</th><th>Ticket</th><th>Annulation</th><th>Confirmé le</th></tr>'+
      rows.map(x=>'<tr><td>'+invDate(x.detected_at)+'</td><td>'+esc(x.symbol)+'</td><td>'+
@@ -2776,7 +2789,10 @@ async function tcRun(){
   if(!(riskPct>0)){st.textContent='Risque invalide.';return;}
   st.textContent='Lecture du contrat '+(inst?inst.symbol:id)+'…';
   try{
-    if(!entry===entry||entry!==entry){
+    // `!entry===entry` était toujours vrai : l'entrée saisie manuellement
+    // était écrasée par la cotation live à chaque calcul. On ne pré-remplit
+    // que si l'entrée est absente (NaN).
+    if(entry!==entry){
       const q=await tcQuotes([id]);
       const quote=q.map.get(id);
       if(quote){entry=parseFloat($('cal-dir').value==='buy'?quote.ask:quote.bid);$('cal-entry').value=entry;}

@@ -1,8 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════
 // SERVICE WORKER — SMC Trader Pro
-// Met en cache l'appli pour fonctionnement hors ligne
+// Met en cache l'appli pour fonctionnement hors ligne.
+// Réseau d'abord : une version publiée reste ainsi visible immédiatement,
+// le cache ne sert que hors connexion.
 // ═══════════════════════════════════════════════════════════════════
-const CACHE_NAME = 'smc-trader-v4';
+const CACHE_NAME = 'smc-trader-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -12,7 +14,6 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  console.log('🔧 SW install');
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(ASSETS))
@@ -21,7 +22,6 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  console.log('✅ SW activate');
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
@@ -34,18 +34,30 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const sameOrigin = event.request.url.startsWith(self.location.origin);
+  if (!sameOrigin) return;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        if (response.ok && event.request.url.startsWith(self.location.origin)) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      }).catch(() => caches.match('./index.html'));
-    })
+    fetch(event.request).then((response) => {
+      if (response.ok) {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+      }
+      return response;
+    }).catch(() =>
+      caches.match(event.request).then((cached) => cached || caches.match('./index.html'))
+    )
   );
+});
+
+self.addEventListener('push', (event) => {
+  let d = { title: 'SMC Trader', body: 'Notification' };
+  try { if (event.data) d = event.data.json(); } catch (_) { }
+  event.waitUntil(self.registration.showNotification(d.title, { body: d.body, vibrate: [200, 100, 200] }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(clients.matchAll({ type: 'window' }).then((l) => l.length ? l[0].focus() : clients.openWindow('./')));
 });
 
 self.addEventListener('message', (event) => {

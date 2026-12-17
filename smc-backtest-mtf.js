@@ -228,6 +228,10 @@
 
   async function runBacktestMTF() {
     const btn = $('bt-run');
+    // Deux gestionnaires coexistent sur ce bouton (addEventListener du site +
+    // onclick du module) : sans ce garde, chaque clic lançait deux backtests
+    // simultanés (double chargement Deriv, double rendu).
+    if (btn.disabled) return;
     btn.disabled = true; btn.textContent = '⏳ En cours…';
     try {
       if (!await derivConnect()) throw new Error('Connexion Deriv impossible');
