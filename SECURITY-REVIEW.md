@@ -103,3 +103,16 @@ Conformément à la feuille de route recommandée, livrent les phases 1–4 : au
 - **La clé API vit dans le stockage local du navigateur** : le site n'a pas de backend pour la porter côté serveur (§10 veut « aucun secret dans le JavaScript frontend » — la clé n'est pas dans le code, mais elle reste exposée à l'appareil). Ne pas utiliser une clé de production sur un appareil partagé ; une passerelle backend reste la cible à terme.
 - **Compatibilité API à confirmer** : base URL et modèle selon le cahier des charges ; le test de connexion de l'onglet Agnes AI vérifie l'authentification réelle avant tout usage métier.
 - Agnes reçoit uniquement les données du signal (§5.1) : jamais de clés, jamais d'accès au terminal MT5.
+
+## Multi-TF : mise en sommeil du dashboard, service en arrière-plan
+
+À la demande : l'onglet « Multi-TF » (dashboard des 3 stratégies Scalping / Intraday / Swing) est mis en sommeil — le bouton de navigation a été retiré, le panneau `p-mtf`, le moteur `smc-mtf-engine.js` et tout le code de backtest des 3 stratégies sont **conservés intacts** (réactivables en réajoutant le bouton `<button data-p="mtf">` dans la navigation). Aucune fonctionnalité supprimée.
+
+Le moteur sert désormais l'onglet Analyse en arrière-plan via `smc-mtf-bg.js` :
+
+- après chaque analyse SMC, la hiérarchie H4 (biais) → H1 (structure) → M15 (confirmation) est recalculée silencieusement — utile même quand l'utilisateur n'analyse qu'en H1+M15, car le biais H4 n'était pas visible ;
+- une seule ligne discrète est ajoutée au rapport d'Analyse : conforme / opposée / en conflit avec le signal affiché (règle §6.1 du moteur : un TF inférieur ne renverse jamais le biais supérieur — conflit signalé) ;
+- cache 5 min par instrument, erreurs silencieuses : l'Analyse n'est jamais bloquée ni ralentie (calcul asynchrone après le rendu) ;
+- le verdict alimente le champ `multi_timeframe_trend` du payload Agnes AI (second avis enrichi).
+
+Tests : `tests/rentability-core.test.js` couvre le cœur pur (alignement, opposition, conflit de hiérarchie, NO_DATA).

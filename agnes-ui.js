@@ -164,7 +164,8 @@
       $('agn-signal-out').innerHTML = '<div class="hint">🤖 Agnes analyse le signal…</div>';
       const rec = await E.auditSignal(
         { sym, signal, en, sl, tp, rr: parseFloat((($('l-rr') || {}).textContent || '').replace(/[^\d.]/g, '')), conf: null },
-        { source: 'analyse-manuelle', timeframe: ($('mtf') || {}).value, structure: structureEl ? structureEl.textContent.slice(0, 1200) : '' },
+        { source: 'analyse-manuelle', timeframe: ($('mtf') || {}).value, structure: structureEl ? structureEl.textContent.slice(0, 1200) : '',
+          mtfTrend: W.__SMC_TREND_TEXT__ || '' },
       );
       $('agn-signal-out').innerHTML = rec && rec.status === 'ok' ? assessmentCard(rec)
         : '<div class="hint down">Second avis indisponible : ' + esc((rec && rec.error) || 'erreur inconnue') + ' — le flux SMC n\'est pas affecté.</div>';

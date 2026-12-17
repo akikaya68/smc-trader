@@ -172,6 +172,37 @@ test('SMC diagnose : métriques et suggestions concrètes à partir des trades',
   assert.equal(small.n, 0);
   assert.ok(/trop petit/.test(small.suggestions.join(' ')));
 });
+/* ── Multi-TF en arrière-plan (onglet mis en sommeil) ─────────────────────── */
+test('SMC_MTF_BG : hiérarchie H4→H1→M15 résumée et confrontée au signal', () => {
+  const sb = {
+    console: { info() {}, warn() {} }, window: {},
+    document: { readyState: 'complete', addEventListener() {}, getElementById: () => null },
+    setInterval: () => 0,
+  };
+  const ctx = vm.createContext(sb);
+  vm.runInContext(read('smc-mtf-engine.js'), ctx, { filename: 'smc-mtf-engine.js' });
+  vm.runInContext(read('smc-mtf-bg.js'), ctx, { filename: 'smc-mtf-bg.js' });
+  const BG = sb.window.SMC_MTF_BG;
+  assert.ok(BG, 'SMC_MTF_BG exposé');
+  const trend = (t) => ({ st: { trend: t } });
+  const bull = BG.summarize({ H4: trend('bullish'), H1: trend('bullish'), M15: trend('bullish') }, 'ACHAT');
+  assert.equal(bull.verdict, 'BULLISH');
+  assert.equal(bull.alignment, 'ALIGNED');
+  assert.ok(bull.text.includes('✓ hiérarchie conforme'));
+  const opposed = BG.summarize({ H4: trend('bearish'), H1: trend('bearish'), M15: trend('bearish') }, 'ACHAT');
+  assert.equal(opposed.alignment, 'OPPOSED');
+  assert.ok(opposed.text.includes('⚠️ hiérarchie opposée'));
+  const conflict = BG.summarize({ H4: trend('bearish'), H1: trend('bullish'), M15: trend('bullish') }, null);
+  assert.equal(conflict.verdict, 'CONFLICT', 'un TF inférieur ne renverse pas le biais supérieur : conflit signalé');
+  assert.ok(conflict.text.includes('conflit de hiérarchie'));
+  const nodata = BG.summarize({ H4: null, H1: null, M15: null }, 'ACHAT');
+  assert.equal(nodata.verdict, 'NO_DATA');
+  assert.ok(/indisponible/.test(nodata.text));
+  const noSignal = BG.summarize({ H4: trend('bullish'), H1: trend('neutral'), M15: trend('bullish') }, null);
+  assert.equal(noSignal.alignment, null, 'sans signal affiché : pas de verdict d\'alignement');
+  assert.ok(/H4 haussier · H1 neutre/.test(noSignal.text));
+});
+
 /* ── smc-reconcile.js ─────────────────────────────────────────────────────── */
 test('SMC_RECONCILE : détection STALE / FANTÔME / ORPHELIN sans suppression', () => {
   const ctx = runModule('smc-reconcile.js', { console: { info() {} } });
