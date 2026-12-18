@@ -1,0 +1,352 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   SMC Trader Pro · CASCADE MULTI-STYLES (Tendance de fond → Intraday → Scalping)
+   ---------------------------------------------------------------------------
+   Logique demandée :
+   1. Le même instrument est analysé automatiquement dans les 3 styles, du
+      plus large au plus fin : Tendance de fond (H4+H1) → Intraday (H1+M15)
+      → Scalping (H1+M15+M5). Les bougies sont chargées UNE fois par TF et
+      partagées entre les styles (pas de triple téléchargement).
+   2. Avant affichage : les DOUBLONS sont vérifiés et comparés — un même
+      setup vu par plusieurs styles est fusionné (styles listés, meilleurs
+      niveaux : R/R max), et les signaux OPPOSÉS sur le même instrument
+      (conflit entre styles) sont éliminés : seuls les bons setups passent.
+   3. Envoi Telegram uniquement des setups : corrélation non contredite ET
+      validés par l'IA (verdictAllows : pas CRITICAL, pas INSUFFICIENT_DATA).
+      Le message indique le TYPE de trade : Tendance de fond / Intraday /
+      Scalping — et « confirmé » quand plusieurs styles l'ont détecté.
+   Jamais bloquant : si la corrélation est indisponible ou Agnes absente,
+   le signal est affiché dans le rapport mais l'envoi suit les règles du
+   garde-fou existant.
+
+   API : window.SMC_CASCADE { STYLES, dedupeSignals, dedupeBacktest, analyze, run, styleLabel }
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  const W = typeof window !== 'undefined' ? window : globalThis;
+  if (W.__SMC_CASCADE__) return;
+  W.__SMC_CASCADE__ = true;
+
+  const STYLES = {
+    fond: { label: 'Tendance de fond', mode: 'h4h1', tfs: ['H4', 'H1'] },
+    intraday: { label: 'Intraday', mode: 'h1m15', tfs: ['H1', 'M15'] },
+    scalping: { label: 'Scalping', mode: 'h1m15m5', tfs: ['H1', 'M15', 'M5'] },
+  };
+  const ORDER = ['fond', 'intraday', 'scalping'];
+  const MERGE_TOLERANCE = 0.005;   // 0,5 % du prix : deux entrées plus proches = même setup
+  const AUDIT_TIMEOUT_MS = 45000;
+
+  function styleLabel(key) { return (STYLES[key] || {}).label || key; }
+
+  /* ── Cœur pur : dédoublonnage et comparaison (testable) ──────────────────── */
+  /* signals : [{sym, style, signal:'ACHAT'|'VENTE', en, sl, tp, rr, conf}]   */
+  function dedupeSignals(signals, tolerancePct) {
+    const tol = tolerancePct == null ? MERGE_TOLERANCE : tolerancePct;
+    const valid = (signals || []).filter((s) => s && (s.signal === 'ACHAT' || s.signal === 'VENTE') && Number.isFinite(+s.en) && +s.en > 0);
+    const groups = [];
+    for (const s of valid) {
+      let g = groups.find((g) => g[0].sym === s.sym && g[0].signal === s.signal
+        && Math.abs(g[0].en - s.en) <= Math.max(g[0].en, s.en) * tol);
+      if (g) g.push(s); else groups.push([s]);
+    }
+    const kept = [];
+    for (let i = 0; i < groups.length; i++) {
+      const other = groups.find((g, j) => j !== i && g[0].sym === groups[i][0].sym
+        && g[0].signal !== groups[i][0].signal
+        && Math.abs(g[0].en - groups[i][0].en) <= Math.max(g[0].en, groups[i][0].en) * tol);
+      if (other) continue;   // conflit entre styles sur le même niveau : les deux tombent
+      const g = groups[i].slice().sort((a, b) => (+b.rrNum || +b.rr || 0) - (+a.rrNum || +a.rr || 0));
+      const best = g[0];
+      kept.push(Object.assign({}, best, {
+        styles: g.map((x) => x.style),
+        confirmed: g.length > 1,
+        mergedCount: g.length,
+        conf: Math.max.apply(null, g.map((x) => +x.conf || 0)),
+      }));
+    }
+    kept.sort((a, b) => (b.confirmed - a.confirmed) || ((+b.rrNum || 0) - (+a.rrNum || 0)));
+    return kept;
+  }
+
+  function typeText(sig) {
+    const labels = (sig.styles || []).map(styleLabel);
+    return labels.length ? labels.join(' + ') : '—';
+  }
+
+  /* ── Cœur pur : dédoublonnage des trades de backtest entre styles ───────── */
+  /* tradesByStyle : { style: [trade] } ; deux trades de styles différents,
+     même sens, entrées rapprochées dans le temps = setup confirmé. */
+  function dedupeBacktest(tradesByStyle, toleranceMs) {
+    const styles = Object.keys(tradesByStyle || {});
+    const per = {};
+    for (const st of styles) {
+      const ts = (tradesByStyle[st] || []).filter((t) => t && Number.isFinite(+t.R));
+      per[st] = { n: ts.length, totalR: +ts.reduce((s, t) => s + t.R, 0).toFixed(2) };
+    }
+    const confirmed = [];
+    for (let i = 0; i < styles.length; i++) {
+      for (let j = i + 1; j < styles.length; j++) {
+        for (const a of tradesByStyle[styles[i]] || []) {
+          for (const b of tradesByStyle[styles[j]] || []) {
+            if (a.direction !== b.direction) continue;
+            if (!Number.isFinite(+a.entryTime) || !Number.isFinite(+b.entryTime)) continue;
+            if (Math.abs(+a.entryTime - +b.entryTime) <= toleranceMs) confirmed.push({ styles: [styles[i], styles[j]], direction: a.direction, entryTime: a.entryTime, R: +((+a.R + +b.R) / 2).toFixed(2) });
+          }
+        }
+      }
+    }
+    return { per, confirmedCount: confirmed.length, confirmed };
+  }
+
+  /* ── Analyse cascade d'un instrument (navigateur) ────────────────────────── */
+  async function analyze(symbol, opts) {
+    opts = opts || {};
+    const minRR = +((W.document && W.document.getElementById('an-rr')) || {}).value || 2;
+    const minConf = +((W.document && W.document.getElementById('an-conf')) || {}).value || 0;
+    const allTfs = ['H4', 'H1', 'M15', 'M5'];
+    const resByTf = {}, candlesByTf = {};
+    for (const tf of allTfs) {
+      try {
+        const c = (await W.getCandles(symbol, tf, 200)).slice(0, -1);
+        const r = W.analyzeTF ? W.analyzeTF(c) : null;
+        if (r) { resByTf[tf] = r; candlesByTf[tf] = c; }
+      } catch (e) { /* un TF manquant retire seulement les styles qui l'exigent */ }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    const raw = [];
+    for (const key of ORDER) {
+      const st = STYLES[key];
+      const subset = {};
+      let ok = true;
+      for (const tf of st.tfs) { if (!resByTf[tf]) { ok = false; break; } subset[tf] = resByTf[tf]; }
+      if (!ok || !W.synthesize) continue;
+      const syn = W.synthesize(subset, st.mode);
+      if (!syn || syn.signal === 'ATTENDRE') continue;
+      if (syn.conf < minConf) continue;
+      const finest = st.tfs[st.tfs.length - 1];
+      const candles = candlesByTf[finest];
+      const px = candles && candles.length ? candles[candles.length - 1].close : null;
+      if (px == null) continue;
+      const lv = W.levels ? W.levels(subset, syn, px) : null;
+      if (!lv || !(lv.rrNum >= minRR)) continue;
+      if (W.SMC_DECIDE) {
+        const d = W.SMC_DECIDE.decide(subset, syn, px, W.SMC_DECIDE.settings({ mtf: st.mode, minRR, minConf }));
+        if (!d.ok) continue;
+      }
+      raw.push({ sym: symbol, style: key, signal: syn.signal, en: lv.en, sl: lv.sl, tp: lv.tp, rr: lv.rr, rrNum: lv.rrNum, conf: syn.conf });
+    }
+    return { symbol, raw, deduped: dedupeSignals(raw) };
+  }
+
+  /* ── Envoi Telegram : corrélation + IA + type de trade ───────────────────── */
+  async function sendIfValidated(sig) {
+    const out = { sig, sent: false, why: '' };
+    try {
+      if (W.SMC_CORR && typeof W.SMC_CORR.liveVerdict === 'function') {
+        const v = await W.SMC_CORR.liveVerdict(sig.sym, sig.signal);
+        if (v && v.status === 'contredit') { out.why = 'corrélation contredite'; return out; }
+        if (v) sig.correlation = v.label || v.status;
+      }
+    } catch (e) { /* corrélation indisponible : les autres filtres s'appliquent */ }
+    const CFG = W.AGNES_CONFIG, E = W.AGNES_ENGINE;
+    const gateOn = CFG && CFG.cfg().gateTelegram !== false;
+    if (gateOn && CFG.hasKey() && CFG.canCall().ok && E) {
+      let rec = null;
+      try {
+        rec = await Promise.race([
+          E.auditSignal(sig, { source: 'cascade', timeframe: sig.styles.join('+'), mtfTrend: W.__SMC_TREND_TEXT__ || '' }),
+          new Promise((r) => setTimeout(() => r(null), AUDIT_TIMEOUT_MS)),
+        ]);
+      } catch (e) { }
+      if (rec && rec.status === 'ok' && E.verdictAllows(rec.analysis) === false) {
+        out.why = 'Agnes : ' + rec.analysis.assessment;
+        return out;
+      }
+    }
+    if (typeof W.tgCfg !== 'function' || !(W.tgCfg() || {}).token || !(W.tgCfg() || {}).chatId) {
+      out.why = 'Telegram non configuré';
+      return out;
+    }
+    const types = typeText(sig);
+    const head = '📡 *CASCADE — ' + (sig.sym || '?') + '* · Type : *' + types + '*' + (sig.confirmed ? ' · ✅ Setup confirmé (' + sig.mergedCount + ' styles)' : '');
+    try { await W.tgSend(head); } catch (e) { }
+    const ok = await W.tgSendSignal(sig, 'cascade');
+    out.sent = !!ok;
+    if (!ok) out.why = 'envoi Telegram échoué';
+    return out;
+  }
+
+  /* ── Backtest cascade : les 3 styles sur le même instrument, bougies partagées ── */
+  const BT_SEC = { M5: 300, M15: 900, H1: 3600, H4: 14400 };
+  const BT_TOLERANCE_SEC = 7200;   // même instant de marché à ±2 h entre styles
+
+  async function runBacktest(symbol, opts) {
+    const o = opts || {};
+    const $ = (id) => (W.document && W.document.getElementById(id)) || {};
+    const count = Math.min(5000, o.count || (+$('bt-n').value || 2000));
+    const bal = o.bal || (+$('bt-bal').value || 1000);
+    const riskPct = o.riskPct || (+$('bt-risk').value || 1);
+    const minConf = o.minConf || (+$('bt-minconf').value || 55);
+    const minRR = o.minRR || (+$('bt-rr').value || 2);
+    if (typeof W.loadSeries !== 'function') throw new Error('Moteur de backtest multi-TF indisponible');
+    const candles = {};
+    for (const tf of ['H4', 'H1', 'M15', 'M5']) {
+      candles[tf] = (await W.loadSeries(symbol, [tf], Math.min(5000, Math.max(60, Math.round(count * (300 / BT_SEC[tf]) * 3)))))[tf];
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const costs = (W.SMC_COSTS && W.SMC_COSTS.loadCfg) ? W.SMC_COSTS.loadCfg() : undefined;
+    const runs = {}, tradesByStyle = {};
+    for (const key of ORDER) {
+      const st = STYLES[key];
+      const series = {};
+      for (const tf of st.tfs) series[tf] = candles[tf];
+      const r = W.simulateMTF(series, st.mode, 'edge', { minConf, minRR, bal, riskPct, costs });
+      runs[key] = r;
+      tradesByStyle[key] = r.trades;
+    }
+    const dedup = dedupeBacktest(tradesByStyle, BT_TOLERANCE_SEC);
+    return { symbol, runs, tradesByStyle, dedup };
+  }
+
+  function summarizeRun(r) {
+    const ts = r.trades;
+    const wins = ts.filter((t) => t.R > 0);
+    const gp = wins.reduce((s, t) => s + t.R, 0);
+    const gl = -ts.filter((t) => t.R <= 0).reduce((s, t) => s + t.R, 0);
+    return {
+      n: ts.length,
+      wr: ts.length ? (wins.length / ts.length) * 100 : 0,
+      R: +ts.reduce((s, t) => s + t.R, 0).toFixed(2),
+      pf: gl > 0 ? +(gp / gl).toFixed(2) : (gp > 0 ? '∞' : 0),
+      final: +r.final.toFixed(2),
+    };
+  }
+
+  /* ── UI : carte cascade dans l'onglet Backtest ───────────────────────────── */
+  function ensureBtBox() {
+    if (typeof document === 'undefined') return null;
+    const panel = document.getElementById('p-backtest');
+    if (!panel) return null;
+    let el = document.getElementById('bt-cascade');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'bt-cascade';
+    el.className = 'card';
+    el.style.marginTop = '10px';
+    el.innerHTML = `
+      <h2>🌐 Cascade 3 styles (backtest)</h2>
+      <p class="hint">Rejoue le même instrument dans les 3 styles — Tendance de fond (H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5) — avec les paramètres ci-dessus. Les bougies sont chargées une seule fois par TF. Les doublons entre styles sont comparés : seuls les setups confirmés par au moins 2 styles sont listés comme « confirmés ».</p>
+      <button class="btn" id="bt-cascade-run">🌐 Lancer la cascade (3 styles)</button>
+      <div id="bt-cascade-out" class="hint" style="margin-top:8px">Utilise les réglages du backtest (instrument, bougies, confiance, R/R, balance, risque).</div>`;
+    panel.appendChild(el);
+    document.getElementById('bt-cascade-run').addEventListener('click', async () => {
+      const btn = document.getElementById('bt-cascade-run');
+      const out = document.getElementById('bt-cascade-out');
+      const sym = (document.getElementById('bt-symbol') || {}).value;
+      if (!sym) { out.textContent = 'Choisis d\'abord un instrument.'; return; }
+      btn.disabled = true;
+      out.textContent = 'Cascade backtest en cours : Tendance de fond → Intraday → Scalping…';
+      try {
+        const res = await runBacktest(sym);
+        renderBt(res, out);
+      } catch (e) { out.textContent = 'Cascade backtest indisponible : ' + (e.message || e); }
+      btn.disabled = false;
+    });
+    return el;
+  }
+
+  function renderBt(res, out) {
+    const lines = ORDER.map((k) => {
+      const s = summarizeRun(res.runs[k]);
+      return '<div style="margin:3px 0"><b>' + esc(styleLabel(k)) + '</b> : ' + s.n + ' trades · WR ' + s.wr.toFixed(1) + '% · R total ' + s.R
+        + ' · PF ' + s.pf + ' · balance finale ' + s.final + ' €</div>';
+    }).join('');
+    const conf = res.dedup.confirmed.map((c) => '<div style="margin:2px 0">✅ ' + esc(c.direction.toUpperCase())
+      + ' — ' + esc(styleLabel(c.styles[0])) + ' + ' + esc(styleLabel(c.styles[1]))
+      + ' — entrée ' + esc(new Date(c.entryTime * 1000).toISOString().replace('T', ' ').slice(0, 16))
+      + ' — R moyen ' + c.R + '</div>').join('');
+    out.innerHTML = lines
+      + '<div style="margin-top:8px"><b>Setups confirmés (détection dans ≥ 2 styles, ±2 h) : '
+      + res.dedup.confirmedCount + '</b></div>'
+      + (conf || '<div class="hint">Aucun setup confirmé par plusieurs styles sur cette période.</div>')
+      + '<p class="hint">Un setup « confirmé » n\'est pas une garantie de rentabilité : la preuve reste la validation walk-forward hors échantillon (onglet Validation).</p>';
+  }
+
+  /* ── UI : carte dans l'onglet Analyse + exécution automatique ────────────── */
+  function box() { return typeof document !== 'undefined' ? document.getElementById('cascade-box') : null; }
+  function ensureBox() {
+    const report = typeof document !== 'undefined' ? document.getElementById('report') : null;
+    if (!report) return null;
+    let el = box();
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'cascade-box';
+    el.style.cssText = 'margin-top:10px';
+    el.innerHTML = `
+      <div style="border:1px solid var(--blue,#3b82f6);border-radius:12px;padding:10px 12px">
+        <div class="small"><b>🌐 Cascade 3 styles</b> — Tendance de fond → Intraday → Scalping</div>
+        <div id="cascade-out" class="hint" style="margin-top:6px">Lance une analyse : la cascade s'exécute automatiquement, dédoublonne les setups et n'envoie sur Telegram que les setups corrélés + validés par l'IA, avec leur type de trade.</div>
+        <div style="margin-top:6px"><button class="btn" id="cascade-run">🌐 Relancer la cascade</button></div>
+      </div>`;
+    report.appendChild(el);
+    document.getElementById('cascade-run').addEventListener('click', () => {
+      const sym = (document.getElementById('symbol') || {}).value;
+      if (sym) run(sym, el);
+    });
+    return el;
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  function render(res, out) {
+    const el = out || box();
+    if (!el) return;
+    const outEl = el.querySelector('#cascade-out');
+    if (!res.raw.length) { outEl.innerHTML = 'Aucun setup détecté dans les 3 styles (ou confiance minimale non atteinte).'; return; }
+    outEl.innerHTML = res.deduped.length ? res.deduped.map((s) => {
+      const st = s.styles.map((k) => styleLabel(k)).join(' + ');
+      const badge = s.confirmed ? '✅ confirmé (' + s.mergedCount + ' styles)' : 'style unique';
+      return '<div style="margin:4px 0"><b>' + esc(s.signal) + '</b> · ' + esc(typeText(s)) + ' · ' + badge
+        + ' · entrée ' + esc(+s.en) + ' · SL ' + esc(+s.sl) + ' · TP ' + esc(+s.tp)
+        + ' · R/R 1:' + esc(+s.rrNum || +s.rr || 0).toFixed(2) + ' · conf ' + esc(s.conf) + '%'
+        + (s.sent ? ' · <b style="color:var(--green,#22c55e)">envoyé Telegram</b>'
+          : s.why ? ' · <span class="down">non envoyé : ' + esc(s.why) + '</span>' : '') + '</div>';
+    }).join('') : 'Tous les setups détectés étaient en conflit entre styles : rien n\'est retenu.';
+  }
+
+  async function run(symbol, outEl) {
+    const el = outEl || ensureBox();
+    if (!el) return null;
+    const outEl2 = el.querySelector('#cascade-out');
+    if (outEl2) outEl2.textContent = 'Cascade en cours : Tendance de fond → Intraday → Scalping…';
+    let res;
+    try { res = await analyze(symbol); }
+    catch (e) { if (outEl2) outEl2.textContent = 'Cascade indisponible : ' + (e.message || e); return null; }
+    for (const s of res.deduped) {
+      const r = await sendIfValidated(s);
+      s.sent = r.sent; s.why = r.why;
+    }
+    render(res, el);
+    return res;
+  }
+
+  /* Exécution automatique après chaque analyse SMC (comme la confluence). */
+  function wrapRenderReport() {
+    if (typeof W.renderReport !== 'function' || W.__SMC_CASCADE_WRAP__) return;
+    W.__SMC_CASCADE_WRAP__ = true;
+    const legacy = W.renderReport;
+    W.renderReport = function (res, syn, lv, price, sym) {
+      const out = legacy.apply(this, arguments);
+      try { run(sym); } catch (e) { }
+      return out;
+    };
+  }
+
+  function boot() {
+    wrapRenderReport();
+    ensureBtBox();
+  }
+  boot();
+
+  W.SMC_CASCADE = { STYLES, ORDER, MERGE_TOLERANCE, AUDIT_TIMEOUT_MS, BT_TOLERANCE_SEC, dedupeSignals, dedupeBacktest, analyze, run, sendIfValidated, runBacktest, summarizeRun, styleLabel, typeText };
+  console.info('[SMC] cascade 3 styles prête (fond → intraday → scalping, dédoublonnage, backtest, Telegram conditionné)');
+})();
