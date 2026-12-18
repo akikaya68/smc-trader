@@ -137,3 +137,15 @@ Limites : le Strategy Researcher ne voit que ce qui lui est transmis (réglages 
 **Correction — gel multi-TF du walk-forward** : la carte passait un tableau de timeframes à `SMC_DATASET.freeze()` (qui gèle un TF par appel), produisant une clé invalide (`sym|H4,H1,M5`) et l'erreur « jeu de données insuffisant » au lancement. Désormais : gel TF par TF, et le bouton « Lancer le walk-forward » gèle automatiquement les séries manquantes avant de calculer, avec message d'erreur explicite si le gel échoue (instrument ou connexion Deriv).
 
 Tests : 24/24 (`verdictAllows` pur, wrapper `sigToJournal` bloqué/autorisé selon le verdict de corrélation et le réglage).
+
+## Cascade 3 styles — Tendance de fond → Intraday → Scalping
+
+**Logique** : `smc-cascade.js` rejoue automatiquement le même instrument dans les trois styles, dans l'Analyse comme dans le Backtest, avec migration du plus large au plus fin : Tendance de fond (H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5). Les bougies sont chargées **une seule fois par TF** et partagées entre les styles (pas de triple téléchargement, respect du quota Deriv).
+
+**Dédoublonnage avant affichage** (`dedupeSignals`, cœur pur testé) : un même setup détecté par plusieurs styles (entrées à ±0,5 % du prix) est fusionné — styles listés, niveaux du meilleur R/R conservés, confiance maximale ; badge « ✅ confirmé (n styles) ». Les signaux **opposés** détectés au même niveau (conflit entre styles) sont **tous éliminés** : seuls les setups sans contradiction passent.
+
+**Envoi Telegram conditionné** : seul un setup dédoublonné est envoyé, et uniquement si la corrélation ne le contredit pas ET si le garde-fou IA (`AGNES_ENGINE.verdictAllows`) l'autorise — jamais CRITICAL ni INSUFFICIENT_DATA (§6-§9 du cahier des charges). Le message indique explicitement le **type de trade** : Tendance de fond / Intraday / Scalping (ou la combinaison), avec mention « setup confirmé » quand plusieurs styles l'ont détecté. Rappels : Agnes indisponible ou lente (45 s max) ne bloque que l'envoi, jamais l'analyse (§6) ; aucun appel API inutile — un signal dédoublonné = au plus un audit.
+
+**Backtest cascade** : carte « 🌐 Cascade 3 styles » dans l'onglet Backtest, réutilise les paramètres du backtest (instrument, bougies, confiance, R/R, balance, risque) et le moteur `simulateMTF` (mode d'entrée « edge », coûts de `SMC_COSTS`). Compare les trades entre styles (même sens, entrées à ±2 h) et liste les setups confirmés par au moins 2 styles, avec résumé par style (trades, WR, R total, PF, balance finale). Un setup « confirmé » n'est pas une garantie : la preuve de rentabilité reste la validation walk-forward hors échantillon.
+
+**Non-régression** : l'exécution est un wrapper de `renderReport` (chaîné après la confluence multi-TF en arrière-plan) ; le dashboard multi-TF reste en sommeil. Aucune fonction existante modifiée (§16). Tests : 34/34 (`dedupeSignals`, `dedupeBacktest`, `typeText`, styles, garde-fou `verdictAllows`).
