@@ -886,7 +886,7 @@ function analyzeTF(c){
 }
 function synthesize(res,mode){
  const tfs=Object.keys(res);if(!tfs.length)return null;
- const w=mode==='h4h1m5'?{H4:.45,H1:.35,M5:.2}:mode==='h4h1'?{H4:.65,H1:.35}:mode==='h1m15'?{H1:.55,M15:.45}:{H1:.5,M15:.3,M5:.2};
+ const w=mode==='d1h4h1'?{D1:.5,H4:.3,H1:.2}:mode==='h4h1m5'?{H4:.45,H1:.35,M5:.2}:mode==='h4h1'?{H4:.65,H1:.35}:mode==='h1m15'?{H1:.55,M15:.45}:{H1:.5,M15:.3,M5:.2};
  let b=0,s=0,tw=0;
  for(const tf of tfs){const ww=w[tf]||.33,r=res[tf];if(r.dir==='bullish')b+=ww*r.strength/100;else if(r.dir==='bearish')s+=ww*r.strength/100;tw+=ww;}
  const bn=b/tw,sn=s/tw;
