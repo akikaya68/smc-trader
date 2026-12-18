@@ -864,7 +864,10 @@ function fvgs(c){
   if(b.high<a.low)f.push({type:'bear',top:a.low,bottom:b.high});
  }
  const last=c[c.length-1].close;
- return f.filter(x=>x.type==='bull'?x.bottom>last:x.top<last).slice(-5);
+ /* FVG ACTIF = non mitigé : haussier avec le prix AU-DESSUS du gap (demande intacte),
+    baissier avec le prix EN DESSOUS (offre intacte). L'ancien filtre gardait l'inverse
+    (des gaps déjà traversés = comblés). */
+ return f.filter(x=>x.type==='bull'?last>x.top:last<x.bottom).slice(-5);
 }
 function premiumDiscount(c){
  const r=c.slice(-50);const hi=Math.max(...r.map(x=>x.high)),lo=Math.min(...r.map(x=>x.low));

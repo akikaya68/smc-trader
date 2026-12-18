@@ -45,41 +45,44 @@
   }
 
   /* Détecte le balayage le plus récent et renvoie son extrême (pour le SL).
-     Le site expose déjà sweeps() mais ne l'utilisait pas dans levels(). */
+     On parcourt les niveaux du PLUS RÉCENT au plus ancien : c'est le dernier
+     balayage qui définit l'invalidation, pas le plus vieux. L'extrême est la
+     mèche de la bougie qui a balayé CE niveau (pas le max/min des 30 bougies). */
   function recentSweep(c, st) {
     if (!c || !st || !st.swings) return null;
     const last = toClose(c[c.length - 1]);
     const rec = c.slice(-30);
     // high balayé puis rejet (config vendeuse) : la mèche du sweep est au-dessus
-    for (const h of st.swings.filter((s) => s.type === 'high').slice(-5)) {
-      const wick = rec.reduce((m, x) => Math.max(m, toHigh(x) - h.price), 0);
-      if (wick > 0 && last < h.price) {
-        const peak = Math.max(...rec.map(toHigh));
-        return { type: 'bear', extreme: peak, ref: h.price };
+    for (const h of st.swings.filter((s) => s.type === 'high').slice(-5).reverse()) {
+      const piercers = rec.filter((x) => toHigh(x) > h.price);
+      if (piercers.length && last < h.price) {
+        return { type: 'bear', extreme: Math.max.apply(null, piercers.map(toHigh)), ref: h.price };
       }
     }
     // low balayé puis rejet (config acheteuse) : la mèche du sweep est en dessous
-    for (const l of st.swings.filter((s) => s.type === 'low').slice(-5)) {
-      const wick = rec.reduce((m, x) => Math.max(m, l.price - toLow(x)), 0);
-      if (wick > 0 && last > l.price) {
-        const trough = Math.min(...rec.map(toLow));
-        return { type: 'bull', extreme: trough, ref: l.price };
+    for (const l of st.swings.filter((s) => s.type === 'low').slice(-5).reverse()) {
+      const piercers = rec.filter((x) => toLow(x) < l.price);
+      if (piercers.length && last > l.price) {
+        return { type: 'bull', extreme: Math.min.apply(null, piercers.map(toLow)), ref: l.price };
       }
     }
     return null;
   }
 
-  /* FVG non comblé du côté favorable (cible TP secondaire) */
+  /* FVG : côté « entrée » = zone de retest NON MITIGÉE sous le prix (achat) ou
+     au-dessus (vente) ; côté « cible » = déséquilibre opposé encore DEVANT le prix.
+     (Corrige l'ancienne logique qui sélectionnait des FVG déjà comblés.) */
   function openFvg(c, side) {
     if (!c) return null;
     const last = toClose(c[c.length - 1]);
     for (let i = c.length - 3; i >= Math.max(2, c.length - 40); i--) {
       const a = c[i - 2], b = c[i];
-      // FVG haussier : l'offre dans b.low > a.high ; reste « ouvert » si non comblé
-      if (side === 'buy' && toLow(b) > toHigh(a) && last < toLow(b)) {
+      // FVG haussier ACTIF : le prix est AU-DESSUS du gap (il ne l'a pas retesté)
+      if (side === 'buy' && toLow(b) > toHigh(a) && last > toLow(b)) {
         return { type: 'bull', top: toLow(b), bottom: toHigh(a) };
       }
-      if (side === 'sell' && toHigh(b) < toLow(a) && last > toLow(b)) {
+      // FVG baissier ACTIF : le prix est EN DESSOUS du gap (il ne l'a pas retesté)
+      if (side === 'sell' && toHigh(b) < toLow(a) && last < toHigh(b)) {
         return { type: 'bear', top: toLow(a), bottom: toHigh(b) };
       }
     }
@@ -127,15 +130,20 @@
       const risk = out.en - out.sl;
 
       // ── TP : prochaine liquidité (swing haut), sinon FVG opposé, sinon 2R
+      // ── TP : prochaine liquidité = dernier swing haut ENCORE DEVANT le prix
+      //      (st.lastHigh est un objet swing : comparer .price, jamais l'objet).
+      //      La liquidité n'est retenue que si elle offre ≥ minRR, sinon 2R :
+      //      viser AU-DELÀ de la liquidité la plus proche, c'est laisser le prix
+      //      rebondir dessus avant d'atteindre le TP.
       let target = null;
-      if (st && st.lastHigh > out.en) target = st.lastHigh;
-      out.sourceTP = target ? 'swing' : null;
+      const lh = st && st.lastHigh && st.lastHigh.price != null ? st.lastHigh.price : null;
+      if (lh != null && lh > price && risk > 0 && (lh - out.en) / risk >= minRR) { target = lh; out.sourceTP = 'liquidité'; }
       if (!target) {
         const f2 = openFvg(candles, 'sell');
-        if (f2 && f2.bottom > out.en) { target = f2.bottom; out.sourceTP = 'FVG'; }
+        if (f2 && f2.bottom > out.en && risk > 0 && (f2.bottom - out.en) / risk >= minRR) { target = f2.bottom; out.sourceTP = 'FVG'; }
       }
       const rr2 = out.en + risk * minRR;
-      out.tp = target ? Math.max(target, rr2) : rr2;
+      out.tp = target || rr2;
       if (!out.sourceTP) out.sourceTP = '2R';
       out.risk = risk;
     } else if (syn.signal === 'VENTE') {
@@ -159,15 +167,17 @@
       out.sl = structural + buffer;
       const risk = out.sl - out.en;
 
+      // ── TP : prochaine liquidité = dernier swing bas ENCORE DEVANT le prix
+      //      (objet swing → .price ; retenu seulement si ≥ minRR, sinon 2R).
       let target = null;
-      if (st && st.lastLow != null && st.lastLow < out.en) target = st.lastLow;
-      out.sourceTP = target ? 'swing' : null;
+      const ll = st && st.lastLow && st.lastLow.price != null ? st.lastLow.price : null;
+      if (ll != null && ll < price && risk > 0 && (out.en - ll) / risk >= minRR) { target = ll; out.sourceTP = 'liquidité'; }
       if (!target) {
         const f2 = openFvg(candles, 'buy');
-        if (f2 && f2.top < out.en) { target = f2.top; out.sourceTP = 'FVG'; }
+        if (f2 && f2.top < out.en && risk > 0 && (out.en - f2.top) / risk >= minRR) { target = f2.top; out.sourceTP = 'FVG'; }
       }
       const rr2 = out.en - risk * minRR;
-      out.tp = target ? Math.min(target, rr2) : rr2;
+      out.tp = target || rr2;
       if (!out.sourceTP) out.sourceTP = '2R';
       out.risk = risk;
     } else {
