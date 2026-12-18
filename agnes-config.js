@@ -25,6 +25,7 @@
   const DEFAULTS = {
     enabled: true,
     provider: 'agnes',
+    gateTelegram: true,
     baseUrl: 'https://apihub.agnes-ai.com/v1',
     model: 'agnes-2.5-flash',
     timeoutMs: 30000,
@@ -59,6 +60,7 @@
     out.dailyCap = num(raw.dailyCap, DEFAULTS.dailyCap, 1, 500);
     out.cacheTtlMs = num(raw.cacheTtlMs, DEFAULTS.cacheTtlMs, 0, 86400000);
     out.enabled = raw.enabled !== false;
+    out.gateTelegram = raw.gateTelegram !== false;
     return out;
   }
   function saveCfg(patch) {

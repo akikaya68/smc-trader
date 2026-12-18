@@ -64,6 +64,7 @@
           <div class="field"><label for="agn-url">Base URL</label><input id="agn-url" type="text"></div>
           <div class="field"><label for="agn-cap">Plafond d'appels / jour</label><input id="agn-cap" type="number" min="1" max="500"></div>
           <div class="field"><label><input type="checkbox" id="agn-on"> Agnes activée</label></div>
+          <div class="field"><label><input type="checkbox" id="agn-tggate"> Bloquer l'envoi Telegram si la corrélation contredit ou si Agnes rejette</label></div>
           <div class="field"><label>&nbsp;</label>
             <button class="btn primary" id="agn-save">Enregistrer</button>
             <button class="btn" id="agn-test">Tester la connexion</button></div>
@@ -85,6 +86,7 @@
       $('agn-url').value = c.baseUrl;
       $('agn-cap').value = c.dailyCap;
       $('agn-on').checked = c.enabled;
+      $('agn-tggate').checked = c.gateTelegram !== false;
       $('agn-key').value = C.getKey() || '';
     }
     $('agn-provider').addEventListener('change', () => {
@@ -126,6 +128,7 @@
         baseUrl: $('agn-url').value.trim(),
         dailyCap: +$('agn-cap').value || C.DEFAULTS.dailyCap,
         enabled: $('agn-on').checked,
+        gateTelegram: $('agn-tggate').checked,
       });
       loadCfg(); renderState(); renderUsage();
       if (W.toast) W.toast('Configuration Agnes enregistrée ✓');
