@@ -277,21 +277,26 @@
     const report = typeof document !== 'undefined' ? document.getElementById('report') : null;
     if (!report) return null;
     let el = box();
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = 'cascade-box';
-    el.style.cssText = 'margin-top:10px';
-    el.innerHTML = `
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'cascade-box';
+      el.style.cssText = 'margin-top:10px';
+      el.innerHTML = `
       <div style="border:1px solid var(--blue,#3b82f6);border-radius:12px;padding:10px 12px">
         <div class="small"><b>🌐 Cascade 3 styles</b> — Tendance de fond → Intraday → Scalping</div>
         <div id="cascade-out" class="hint" style="margin-top:6px">Lance une analyse : la cascade s'exécute automatiquement, dédoublonne les setups et n'envoie sur Telegram que les setups corrélés + validés par l'IA, avec leur type de trade.</div>
         <div style="margin-top:6px"><button class="btn" id="cascade-run">🌐 Relancer la cascade</button></div>
       </div>`;
-    report.appendChild(el);
-    document.getElementById('cascade-run').addEventListener('click', () => {
-      const sym = (document.getElementById('symbol') || {}).value;
-      if (sym) run(sym, el);
-    });
+      report.appendChild(el);
+    }
+    const btn = document.getElementById('cascade-run');
+    if (btn && !btn.dataset.cascadeWired) {
+      btn.dataset.cascadeWired = '1';
+      btn.addEventListener('click', () => {
+        const sym = (document.getElementById('symbol') || {}).value;
+        if (sym) run(sym, el);
+      });
+    }
     return el;
   }
 
@@ -343,6 +348,7 @@
 
   function boot() {
     wrapRenderReport();
+    ensureBox();
     ensureBtBox();
   }
   boot();
