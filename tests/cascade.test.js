@@ -148,7 +148,14 @@ test('dedupeBacktest : hors tolérance temporelle ou sens opposé, pas de confir
   assert.equal(opp.confirmedCount, 0);
 });
 
-/* ── Garde-fou Telegram (règle pure du cahier des charges §6-§9) ──────────── */
+/* ── Anti-régression : les const du script inline doivent être exposées sur window ── */
+test('index.html expose getCandles et tgCfg sur window (const ≠ propriété window)', () => {
+  const html = read('index.html');
+  assert.ok(/window\.getCandles\s*=\s*getCandles\s*;/.test(html), 'window.getCandles non exposé — la cascade, mtf-bg et le dataset perdraient les données');
+  assert.ok(/window\.tgCfg\s*=\s*tgCfg\s*;/.test(html), 'window.tgCfg non exposé — le garde-fou Telegram et la cascade ne verraient plus la configuration');
+});
+
+/* ── AGNES verdictAllows (règle pure du cahier des charges §6-§9) ──────────── */
 test('AGNES verdictAllows : CRITICAL et INSUFFICIENT_DATA bloquent, MIXED+REVIEW passe', () => {
   const ctx = runModule('agnes-engine.js', { window: {}, localStorage: undefined });
   const E = ctx.AGNES_ENGINE || ctx.window.AGNES_ENGINE;
