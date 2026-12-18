@@ -24,12 +24,33 @@ function cascade() {
 test('STYLES : les 3 styles avec leurs timeframes, du plus large au plus fin', () => {
   const C = cascade();
   assert.equal(C.ORDER.join(','), 'fond,intraday,scalping');
-  assert.equal(C.STYLES.fond.tfs.join(','), 'H4,H1');
+  assert.equal(C.STYLES.fond.tfs.join(','), 'D1,H4,H1');
   assert.equal(C.STYLES.intraday.tfs.join(','), 'H1,M15');
   assert.equal(C.STYLES.scalping.tfs.join(','), 'H1,M15,M5');
   assert.equal(C.styleLabel('fond'), 'Tendance de fond');
   assert.equal(C.styleLabel('intraday'), 'Intraday');
   assert.equal(C.styleLabel('scalping'), 'Scalping');
+});
+
+/* ── synthesize (inline index.html) : mode d1h4h1, le D1 domine ───────────── */
+test('synthesize : pondération d1h4h1 — direction du D1 prédomine', () => {
+  const html = read('index.html');
+  const start = html.indexOf('function synthesize(res,mode){');
+  const end = html.indexOf('\nfunction levels', start);
+  assert.ok(start > 0 && end > start, 'fonction synthesize trouvée');
+  const ctx = vm.createContext({});
+  vm.runInContext(html.slice(start, end) + '\nthis.synthesize = synthesize;', ctx);
+  const synthesize = ctx.synthesize;
+  const mixed = {
+    D1: { dir: 'bearish', strength: 80 },
+    H4: { dir: 'bearish', strength: 60 },
+    H1: { dir: 'bullish', strength: 90 },
+  };
+  const out = synthesize(mixed, 'd1h4h1');
+  assert.equal(out.signal, 'VENTE', 'H1 haussier seul ne renverse pas un D1 baissier');
+  assert.equal(out.conf, 58, 'confiance calculée avec les poids D1 .5 / H4 .3 / H1 .2');
+  const allBull = synthesize({ D1: { dir: 'bullish', strength: 70 }, H4: { dir: 'bullish', strength: 65 }, H1: { dir: 'bullish', strength: 60 } }, 'd1h4h1');
+  assert.equal(allBull.signal, 'ACHAT');
 });
 
 /* ── dedupeSignals ─────────────────────────────────────────────────────────── */

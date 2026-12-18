@@ -140,7 +140,7 @@ Tests : 24/24 (`verdictAllows` pur, wrapper `sigToJournal` bloqué/autorisé sel
 
 ## Cascade 3 styles — Tendance de fond → Intraday → Scalping
 
-**Logique** : `smc-cascade.js` rejoue automatiquement le même instrument dans les trois styles, dans l'Analyse comme dans le Backtest, avec migration du plus large au plus fin : Tendance de fond (H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5). Les bougies sont chargées **une seule fois par TF** et partagées entre les styles (pas de triple téléchargement, respect du quota Deriv).
+**Logique** : `smc-cascade.js` rejoue automatiquement le même instrument dans les trois styles, dans l'Analyse comme dans le Backtest, avec migration du plus large au plus fin : Tendance de fond (D1+H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5). Les bougies sont chargées **une seule fois par TF** et partagées entre les styles (pas de triple téléchargement, respect du quota Deriv).
 
 **Dédoublonnage avant affichage** (`dedupeSignals`, cœur pur testé) : un même setup détecté par plusieurs styles (entrées à ±0,5 % du prix) est fusionné — styles listés, niveaux du meilleur R/R conservés, confiance maximale ; badge « ✅ confirmé (n styles) ». Les signaux **opposés** détectés au même niveau (conflit entre styles) sont **tous éliminés** : seuls les setups sans contradiction passent.
 
@@ -149,3 +149,5 @@ Tests : 24/24 (`verdictAllows` pur, wrapper `sigToJournal` bloqué/autorisé sel
 **Backtest cascade** : carte « 🌐 Cascade 3 styles » dans l'onglet Backtest, réutilise les paramètres du backtest (instrument, bougies, confiance, R/R, balance, risque) et le moteur `simulateMTF` (mode d'entrée « edge », coûts de `SMC_COSTS`). Compare les trades entre styles (même sens, entrées à ±2 h) et liste les setups confirmés par au moins 2 styles, avec résumé par style (trades, WR, R total, PF, balance finale). Un setup « confirmé » n'est pas une garantie : la preuve de rentabilité reste la validation walk-forward hors échantillon.
 
 **Non-régression** : l'exécution est un wrapper de `renderReport` (chaîné après la confluence multi-TF en arrière-plan) ; le dashboard multi-TF reste en sommeil. Aucune fonction existante modifiée (§16). Tests : 34/34 (`dedupeSignals`, `dedupeBacktest`, `typeText`, styles, garde-fou `verdictAllows`).
+
+**Mise à jour — D1 ajouté à la tendance de fond** : le style « Tendance de fond » couvre désormais **D1 + H4 + H1** (nouveau mode de pondération `d1h4h1` : D1 50 %, H4 30 %, H1 20 % — la direction du D1 prédomine, un H1 contradictoire seul ne renverse pas le biais). Entrée/SL/TP toujours calculés sur le TF le plus fin du style (H1). Le backtest cascade charge aussi le D1 une seule fois. Test dédié sur la pondération.

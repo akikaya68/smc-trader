@@ -3,7 +3,7 @@
    ---------------------------------------------------------------------------
    Logique demandée :
    1. Le même instrument est analysé automatiquement dans les 3 styles, du
-      plus large au plus fin : Tendance de fond (H4+H1) → Intraday (H1+M15)
+      plus large au plus fin : Tendance de fond (D1+H4+H1) → Intraday (H1+M15)
       → Scalping (H1+M15+M5). Les bougies sont chargées UNE fois par TF et
       partagées entre les styles (pas de triple téléchargement).
    2. Avant affichage : les DOUBLONS sont vérifiés et comparés — un même
@@ -27,7 +27,7 @@
   W.__SMC_CASCADE__ = true;
 
   const STYLES = {
-    fond: { label: 'Tendance de fond', mode: 'h4h1', tfs: ['H4', 'H1'] },
+    fond: { label: 'Tendance de fond', mode: 'd1h4h1', tfs: ['D1', 'H4', 'H1'] },
     intraday: { label: 'Intraday', mode: 'h1m15', tfs: ['H1', 'M15'] },
     scalping: { label: 'Scalping', mode: 'h1m15m5', tfs: ['H1', 'M15', 'M5'] },
   };
@@ -102,7 +102,7 @@
     opts = opts || {};
     const minRR = +((W.document && W.document.getElementById('an-rr')) || {}).value || 2;
     const minConf = +((W.document && W.document.getElementById('an-conf')) || {}).value || 0;
-    const allTfs = ['H4', 'H1', 'M15', 'M5'];
+    const allTfs = ['D1', 'H4', 'H1', 'M15', 'M5'];
     const resByTf = {}, candlesByTf = {};
     for (const tf of allTfs) {
       try {
@@ -176,7 +176,7 @@
   }
 
   /* ── Backtest cascade : les 3 styles sur le même instrument, bougies partagées ── */
-  const BT_SEC = { M5: 300, M15: 900, H1: 3600, H4: 14400 };
+  const BT_SEC = { M5: 300, M15: 900, H1: 3600, H4: 14400, D1: 86400 };
   const BT_TOLERANCE_SEC = 7200;   // même instant de marché à ±2 h entre styles
 
   async function runBacktest(symbol, opts) {
@@ -189,7 +189,7 @@
     const minRR = o.minRR || (+$('bt-rr').value || 2);
     if (typeof W.loadSeries !== 'function') throw new Error('Moteur de backtest multi-TF indisponible');
     const candles = {};
-    for (const tf of ['H4', 'H1', 'M15', 'M5']) {
+    for (const tf of ['D1', 'H4', 'H1', 'M15', 'M5']) {
       candles[tf] = (await W.loadSeries(symbol, [tf], Math.min(5000, Math.max(60, Math.round(count * (300 / BT_SEC[tf]) * 3)))))[tf];
       await new Promise((r) => setTimeout(r, 200));
     }
@@ -234,7 +234,7 @@
     el.style.marginTop = '10px';
     el.innerHTML = `
       <h2>🌐 Cascade 3 styles (backtest)</h2>
-      <p class="hint">Rejoue le même instrument dans les 3 styles — Tendance de fond (H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5) — avec les paramètres ci-dessus. Les bougies sont chargées une seule fois par TF. Les doublons entre styles sont comparés : seuls les setups confirmés par au moins 2 styles sont listés comme « confirmés ».</p>
+      <p class="hint">Rejoue le même instrument dans les 3 styles — Tendance de fond (D1+H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5) — avec les paramètres ci-dessus. Les bougies sont chargées une seule fois par TF. Les doublons entre styles sont comparés : seuls les setups confirmés par au moins 2 styles sont listés comme « confirmés ».</p>
       <button class="btn" id="bt-cascade-run">🌐 Lancer la cascade (3 styles)</button>
       <div id="bt-cascade-out" class="hint" style="margin-top:8px">Utilise les réglages du backtest (instrument, bougies, confiance, R/R, balance, risque).</div>`;
     panel.appendChild(el);
