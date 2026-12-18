@@ -129,3 +129,11 @@ Tests : `tests/rentability-core.test.js` couvre le cœur pur (alignement, opposi
 Sécurité inchangée : clé hors code, HTTPS imposé, validation entrée/sortie, anti-injection de prompts (les payloads sont des données sérialisées, jamais des instructions), plafonds quotidiens et cache appliqués à tous les nouveaux appels.
 
 Limites : le Strategy Researcher ne voit que ce qui lui est transmis (réglages courants + statistiques du journal + dernier verdict walk-forward s'il a été exécuté dans la session) ; le Code Auditor relit le code fourni, pas le dépôt entier.
+
+## Garde-fou d'envoi Telegram + correction du gel multi-TF
+
+**Envoi Telegram conditionné (à la demande)** : par défaut, un signal n'est plus envoyé si la corrélation le **contredit** explicitement (`status: 'contredit'`) ou si Agnes le rejette (`assessment` CRITICAL ou INSUFFICIENT_DATA). MIXED + REVIEW_REQUIRED reste envoyé, conformément à l'exemple §9 du cahier des charges. Réglage : case « Bloquer l'envoi Telegram… » de l'onglet Agnes AI (`gateTelegram`, actif par défaut). **Jamais bloquant (§6)** : corrélation sans référence (indices synthétiques, `na`), Agnes sans clé, en erreur ou trop lente (délai max 45 s) → le flux historique reprend normalement. Un signal bloqué ne quitte pas l'application : toast + notification + enregistrement du motif.
+
+**Correction — gel multi-TF du walk-forward** : la carte passait un tableau de timeframes à `SMC_DATASET.freeze()` (qui gèle un TF par appel), produisant une clé invalide (`sym|H4,H1,M5`) et l'erreur « jeu de données insuffisant » au lancement. Désormais : gel TF par TF, et le bouton « Lancer le walk-forward » gèle automatiquement les séries manquantes avant de calculer, avec message d'erreur explicite si le gel échoue (instrument ou connexion Deriv).
+
+Tests : 24/24 (`verdictAllows` pur, wrapper `sigToJournal` bloqué/autorisé selon le verdict de corrélation et le réglage).

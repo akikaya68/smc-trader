@@ -152,6 +152,44 @@
       + '(Avis consultatif — ne constitue pas une autorisation d\'exécution)';
   }
 
+  /* Règle de validation pour l'envoi Telegram (pure, testée).
+     Agnes « valide » un signal si assessment ∈ {SUPPORTIVE, MIXED} et que la
+     recommandation n'est pas INSUFFICIENT_DATA. MIXED + REVIEW_REQUIRED reste
+     envoyé (exemple §9 du cahier des charges). CRITICAL et INSUFFICIENT_DATA
+     ne valident pas. Pas d'avis disponible → null : jamais bloquant (§6). */
+  function verdictAllows(analysis) {
+    if (!analysis || !analysis.assessment) return null;
+    if (analysis.assessment === 'CRITICAL') return false;
+    if (analysis.assessment === 'INSUFFICIENT_DATA') return false;
+    if (analysis.recommendation === 'INSUFFICIENT_DATA') return false;
+    return true;
+  }
+
+  function blockSignal(s, source, why) {
+    const msg = '⛔ ' + why;
+    if (typeof W.toast === 'function') W.toast(msg, 'warn', 8000);
+    if (typeof W.notify === 'function') W.notify('Garde-fou d\'envoi', why);
+    if (W.SMC_JOURNAL && typeof W.SMC_JOURNAL.record === 'function') {
+      try { W.SMC_JOURNAL.record(s, { source: source || 'analyse', sendResult: { ok: false, ambiguous: false, why } }); } catch (e) { }
+    }
+    console.info('[AGNES] ' + why + ' — ' + (s && s.sym));
+  }
+
+  async function sendFollowUp(rec, s) {
+    if (!rec || rec.status !== 'ok' || !W.AGNES_CONFIG) return;
+    const c = W.AGNES_CONFIG.cfg();
+    if (!c.enabled) return;
+    if (typeof W.tgCfg === 'function' && typeof W.tgSend === 'function') {
+      try {
+        const t = W.tgCfg();
+        if (t && t.token && t.chatId) {
+          const head = '🤖 SECOND AVIS AGNES — ' + (s.sym || '?') + ' ' + (s.signal || '?');
+          await W.tgSend(head + '\n\n' + tgBlock(rec));
+        }
+      } catch (e) { }
+    }
+  }
+
   function stats() {
     const list = analyses().filter((r) => r.status === 'ok' && r.analysis);
     const by = { SUPPORTIVE: 0, MIXED: 0, CRITICAL: 0, INSUFFICIENT_DATA: 0 };
@@ -169,33 +207,47 @@
   function clearHistory() { try { localStorage.removeItem(STORE); } catch (e) { } }
 
   /* Déclencheur : chaque signal VALIDE enregistré par le journal (scan,
-     analyse) obtient un second avis, en arrière-plan. Aucun blocage : le
-     trading continue même si Agnes est indisponible (§6). */
+     analyse) passe par le garde-fou d'envoi, puis reçoit un second avis.
+     Garde-fou (activable dans les réglages, actif par défaut) :
+     - la corrélation CONTREDIT explicitement le signal → pas d'envoi ;
+     - Agnes répond CRITICAL ou INSUFFICIENT_DATA → pas d'envoi.
+     Jamais bloquant (§6) : corrélation indisponible, Agnes sans clé, en
+     erreur ou trop lente (délai max 45 s) → le flux continue normalement. */
   function wrapSigToJournal() {
     if (typeof W.sigToJournal !== 'function' || W.__AGNES_WRAP__) return;
     W.__AGNES_WRAP__ = true;
     const legacy = W.sigToJournal;
-    W.sigToJournal = function (s, source) {
+    W.sigToJournal = async function (s, source) {
+      const ctx = { source };
+      let corr = null;
       try {
-        const ctx = { source };
         if (W.SMC_CORR && typeof W.SMC_CORR.liveVerdict === 'function' && s && s.sym) {
-          try { const v = W.SMC_CORR.liveVerdict(s.sym, s.signal); if (v) ctx.correlation = { status: v.status, pass: !!v.pass, refs: v.refs || [] }; } catch (e) { }
+          corr = await W.SMC_CORR.liveVerdict(s.sym, s.signal);
+          if (corr) ctx.correlation = { status: corr.status, pass: !!corr.pass, refs: corr.refs || [] };
         }
-        auditSignal(s, ctx).then((rec) => {
-          if (!rec || rec.status !== 'ok' || !W.AGNES_CONFIG) return;
-          const c = W.AGNES_CONFIG.cfg();
-          if (!c.enabled) return;
-          if (typeof W.tgCfg === 'function' && typeof W.tgSend === 'function') {
-            try {
-              const t = W.tgCfg();
-              if (t && t.token && t.chatId) {
-                const head = '🤖 SECOND AVIS AGNES — ' + (s.sym || '?') + ' ' + (s.signal || '?');
-                W.tgSend(head + '\n\n' + tgBlock(rec)).catch(() => { });
-              }
-            } catch (e) { }
-          }
-        }).catch(() => { });
-      } catch (e) { /* Agnes ne bloque jamais le flux */ }
+      } catch (e) { /* corrélation indisponible : jamais bloquant */ }
+      const CFG = W.AGNES_CONFIG;
+      const gating = CFG && CFG.cfg().gateTelegram !== false;
+      if (gating && corr && corr.status === 'contredit') {
+        blockSignal(s, source, 'Corrélation : confirmation contredite — signal non envoyé');
+        return;
+      }
+      if (gating && CFG && CFG.hasKey() && CFG.canCall().ok) {
+        let rec = null;
+        try {
+          rec = await Promise.race([
+            auditSignal(s, ctx),
+            new Promise((r) => setTimeout(() => r(null), 45000)),
+          ]);
+        } catch (e) { /* Agnes indisponible : jamais bloquant */ }
+        if (rec && rec.status === 'ok' && verdictAllows(rec.analysis) === false) {
+          blockSignal(s, source, 'Agnes AI : ' + rec.analysis.assessment + ' — signal non envoyé');
+          return;
+        }
+        await sendFollowUp(rec, s);
+      } else {
+        try { auditSignal(s, ctx).then((rec) => sendFollowUp(rec, s)).catch(() => { }); } catch (e) { }
+      }
       return legacy.apply(this, arguments);
     };
   }
@@ -206,6 +258,6 @@
   }
   boot();
 
-  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, auditSignal, auditCorrelation, request, analyses, stats, tgBlock, clearHistory };
-  console.info('[AGNES] moteur consultatif prêt — aucun accès aux ordres, jamais bloquant');
+  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, auditSignal, auditCorrelation, request, verdictAllows, analyses, stats, tgBlock, clearHistory };
+  console.info('[AGNES] moteur consultatif prêt — aucun accès aux ordres, jamais bloquant, garde-fou d\'envoi Telegram : ' + (W.AGNES_CONFIG && W.AGNES_CONFIG.cfg().gateTelegram !== false ? 'actif' : 'désactivé'));
 })();
