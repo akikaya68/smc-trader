@@ -1,0 +1,273 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   SMC Trader Pro · WALK-FORWARD IS/OOS (point 2 de l'audit)
+   ---------------------------------------------------------------------------
+   Un backtest global optimise ses paramètres sur TOUTES les données : le
+   résultat mesure la mémoire, pas l'edge. Le walk-forward corrige cela :
+   - le jeu de données est FIGÉ (smc-dataset.js) — même bougies à chaque run ;
+   - les données sont découpées en fenêtres successives : sur chaque fenêtre,
+     le « meilleur » mode d'entrée est choisi sur la partie in-sample (IS),
+     puis appliqué tel quel à la partie out-of-sample (OOS) qui suit ;
+   - seules les performances OOS, mises bout à bout, disent quelque chose.
+
+   RÈGLE D'HONNÊTETÉ : sous 100 trades OOS cumulés, aucun verdict n'est
+   affiché — seulement « données insuffisantes ».
+
+   API : window.SMC_WF
+     computeStats(trades)            -> {n, winRate, expectancyR, pf, maxDDPct, totalR}
+     buildFolds(total, nFolds)       -> [{isStart, oosStart, oosEnd}] (indices)
+     pickBest(isRuns, minTrades)     -> meilleur {entryMode, stats}
+     run(cfg)                        -> rapport complet (async)
+   Dépend : SMC_DATASET (données), SMC_COSTS (coûts), simulateMTF (moteur).
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  const W = typeof window !== 'undefined' ? window : globalThis;
+  if (W.SMC_WF) return;
+
+  const TF_OF = { h4h1: ['H4', 'H1'], h1m15: ['H1', 'M15'], h1m15m5: ['H1', 'M15', 'M5'], h4h1m5: ['H4', 'H1', 'M5'] };
+  const ENTRY_MODES = ['edge', 'mid', 'ote'];
+  const MIN_OOS_TRADES = 100;
+
+  function computeStats(trades) {
+    const ts = (trades || []).filter((t) => t && Number.isFinite(+t.R));
+    const n = ts.length;
+    const wins = ts.filter((t) => t.R > 0);
+    const gp = wins.reduce((s, t) => s + t.R, 0);
+    const gl = ts.filter((t) => t.R <= 0).reduce((s, t) => s + Math.abs(t.R), 0);
+    let eq = 0, peak = 0, maxDD = 0;
+    for (const t of ts) { eq += t.R; peak = Math.max(peak, eq); maxDD = Math.max(maxDD, peak - eq); }
+    return {
+      n,
+      winRate: n ? wins.length / n : 0,
+      expectancyR: n ? (gp - gl) / n : 0,
+      pf: gl > 0 ? gp / gl : (gp > 0 ? Infinity : 0),
+      maxDDR: maxDD,
+      totalR: gp - gl,
+    };
+  }
+
+  /* Fenêtres ancrées : l'OOS avance, l'IS englobe tout l'historique avant lui. */
+  function buildFolds(total, nFolds, start) {
+    nFolds = Math.max(1, Math.min(10, +nFolds || 4));
+    start = Math.max(100, +start || 100);
+    const usable = total - start;
+    if (usable < nFolds * 50) return [];
+    const seg = Math.floor(usable / nFolds);
+    const folds = [];
+    for (let k = 0; k < nFolds; k++) {
+      const oosStart = start + k * seg;
+      const oosEnd = k === nFolds - 1 ? total : oosStart + seg;
+      folds.push({ isStart: 0, oosStart, oosEnd });
+    }
+    return folds;
+  }
+
+  function pickBest(isRuns, minTrades) {
+    minTrades = Math.max(10, +minTrades || 30);
+    let best = null;
+    for (const r of isRuns) {
+      if (!r.stats || r.stats.n < minTrades) continue;
+      if (!best || r.stats.expectancyR > best.stats.expectancyR) best = r;
+    }
+    return best;
+  }
+
+  function sliceByTime(arr, cutoffTime) {
+    let last = -1;
+    for (let i = 0; i < arr.length; i++) { if (arr[i].time <= cutoffTime) last = i; else break; }
+    return last < 0 ? [] : arr.slice(0, last + 1);
+  }
+
+  async function run(cfg) {
+    cfg = cfg || {};
+    const DS = W.SMC_DATASET, COSTS = W.SMC_COSTS;
+    if (!DS) throw new Error('smc-dataset.js manquant');
+    if (typeof W.simulateMTF !== 'function') throw new Error('smc-backtest-mtf.js manquant');
+    const mode = cfg.mode || 'h1m15';
+    const tfs = TF_OF[mode];
+    if (!tfs) throw new Error('Mode multi-TF inconnu : ' + mode);
+    const symbol = cfg.symbol;
+    const baseTf = tfs[tfs.length - 1];
+    const base = DS.get(symbol, baseTf);
+    if (!base || base.length < 300) throw new Error('Jeu de données insuffisant pour ' + symbol + ' ' + baseTf + ' — gèle d\'abord le jeu de données');
+    const series = {};
+    for (const tf of tfs) {
+      const c = DS.get(symbol, tf);
+      if (!c) throw new Error('Jeu de données manquant : ' + symbol + ' ' + tf);
+      series[tf] = c;
+    }
+    const costs = COSTS ? COSTS.loadCfg() : null;
+    const folds = buildFolds(base.length, cfg.folds);
+    if (!folds.length) throw new Error('Pas assez de bougies figées pour ' + (cfg.folds || 4) + ' fenêtres (≥ ' + (100 + (cfg.folds || 4) * 50) + ')');
+
+    const entryModes = cfg.entryModes || ENTRY_MODES;
+    const common = {
+      bal: +cfg.bal || 1000,
+      riskPct: +cfg.riskPct || 1,
+      minConf: +cfg.minConf || 55,
+      minRR: +cfg.minRR || 2,
+      costs,
+    };
+
+    const rows = [];
+    for (const fold of folds) {
+      const oosStartT = base[fold.oosStart].time;
+      const oosEndT = base[fold.oosEnd - 1].time + 1;
+      const isSeries = {}, oosSeries = {};
+      for (const tf of tfs) {
+        isSeries[tf] = sliceByTime(series[tf], oosStartT - 1);
+        oosSeries[tf] = series[tf].slice(0, fold.oosEnd);
+      }
+      const isRuns = [];
+      for (const em of entryModes) {
+        let stats = null;
+        try { stats = computeStats(W.simulateMTF(isSeries, mode, em, common).trades); }
+        catch (e) { stats = { n: 0, error: String(e && e.message || e) }; }
+        isRuns.push({ entryMode: em, stats });
+      }
+      const best = pickBest(isRuns);
+      let oos = { n: 0, winRate: 0, expectancyR: 0, pf: 0, maxDDR: 0, totalR: 0 };
+      if (best) {
+        const all = W.simulateMTF(oosSeries, mode, best.entryMode, common).trades
+          .filter((t) => t.entryTime == null || t.entryTime >= oosStartT);
+        oos = computeStats(all);
+      }
+      rows.push({
+        fold: rows.length + 1,
+        oosFrom: new Date(oosStartT).toISOString().slice(0, 10),
+        oosTo: new Date(oosEndT - 1).toISOString().slice(0, 10),
+        chosen: best ? best.entryMode : '—',
+        is: best ? best.stats : { n: 0, expectancyR: 0 },
+        oos,
+      });
+    }
+
+    let oosTotalR = 0, oosN = 0, wins = 0, gp = 0, gl = 0;
+    let eq = 0, peak = 0, maxDD = 0;
+    for (const r of rows) {
+      oosN += r.oos.n; oosTotalR += r.oos.totalR;
+      wins += Math.round(r.oos.n * r.oos.winRate);
+      gp += r.oos.totalR > 0 ? r.oos.totalR : 0;
+      gl += r.oos.totalR < 0 ? -r.oos.totalR : 0;
+    }
+    const verdict = oosN < MIN_OOS_TRADES
+      ? 'DONNÉES INSUFFISANTES — ' + oosN + ' trades OOS sur ' + MIN_OOS_TRADES + ' requis : aucun verdict de rentabilité possible.'
+      : (oosTotalR > 0 ? 'Edge OOS positif sur ce jeu figé (' + oosN + ' trades) — reste exploratoire, pas une garantie.' : 'Aucun edge OOS démontré (' + oosN + ' trades OOS).');
+    return {
+      symbol, mode, folds: rows.length, minOosTrades: MIN_OOS_TRADES,
+      oosTrades: oosN, oosTotalR, oosWinRate: oosN ? wins / oosN : 0,
+      pf: gl > 0 ? gp / gl : (gp > 0 ? Infinity : 0),
+      rows, verdict, ok: oosN >= MIN_OOS_TRADES && oosTotalR > 0,
+    };
+  }
+
+  /* ── UI : carte injectée dans l'onglet Backtest ─────────────────────────── */
+  function injectCard() {
+    const panel = typeof document !== 'undefined' && document.getElementById('p-backtest');
+    if (!panel || document.getElementById('wf-card')) return;
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'wf-card';
+    card.innerHTML = `
+      <h2>🧪 Walk-forward (validation honnête)</h2>
+      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Utilise exclusivement le jeu de données figé — gèle-le d'abord. Sous 100 trades OOS, aucun verdict n'est affiché.</p>
+      <div class="grid3">
+        <div class="field"><label for="wf-syms">Instruments (séparés par des virgules)</label><input id="wf-syms" type="text" placeholder="ex. Volatility 75 Index"></div>
+        <div class="field"><label for="wf-mode">Combinaison</label>
+          <select id="wf-mode">
+            <option value="h4h1">H4 + H1</option>
+            <option value="h1m15" selected>H1 + M15</option>
+            <option value="h1m15m5">H1 + M15 + M5</option>
+            <option value="h4h1m5">H4 + H1 + M5</option>
+          </select></div>
+        <div class="field"><label for="wf-count">Bougies à geler / TF</label>
+          <select id="wf-count"><option>1000</option><option selected>2000</option><option>5000</option></select></div>
+        <div class="field"><label for="wf-folds">Fenêtres OOS</label>
+          <select id="wf-folds"><option>3</option><option selected>4</option><option>6</option></select></div>
+        <div class="field"><label for="wf-bal">Balance (€)</label><input id="wf-bal" type="number" value="1000"></div>
+        <div class="field"><label for="wf-risk">Risque / trade (%)</label><input id="wf-risk" type="number" value="1" step="0.1"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn" id="wf-freeze">🧊 Geler le jeu de données</button>
+        <button class="btn primary" id="wf-run">▶️ Lancer le walk-forward</button>
+        <button class="btn" id="wf-export">⬇️ Exporter (JSON)</button>
+        <button class="btn" id="wf-import">⬆️ Importer</button>
+        <input id="wf-file" type="file" accept=".json" hidden>
+      </div>
+      <div id="wf-stock" class="hint" style="margin-top:6px"></div>
+      <div id="wf-out" style="margin-top:10px"></div>`;
+    panel.appendChild(card);
+
+    const $ = (id) => document.getElementById(id);
+    const sym = $('bt-symbol') && $('bt-symbol').value;
+    if (sym && !$('wf-syms').value) $('wf-syms').value = sym;
+    function stock() {
+      const st = W.SMC_DATASET.stats();
+      $('wf-stock').textContent = st.length ? 'Jeu figé : ' + st.map((s) => s.key + ' (' + s.count + ' bougies, ' + new Date(s.frozenAt).toLocaleString() + ')').join(' · ') : 'Jeu figé : vide — gèle les données avant tout walk-forward.';
+    }
+    stock();
+    $('wf-freeze').addEventListener('click', async () => {
+      const syms = $('wf-syms').value.split(',').map((s) => s.trim()).filter(Boolean);
+      if (!syms.length) { $('wf-out').textContent = 'Indique au moins un instrument.'; return; }
+      $('wf-freeze').disabled = true;
+      $('wf-out').textContent = 'Congélation en cours…';
+      try {
+        const res = await W.SMC_DATASET.freeze(syms, TF_OF[$('wf-mode').value], +$('wf-count').value);
+        $('wf-out').textContent = res.map((r) => r.sym + ' : ' + (r.ok ? r.count + ' bougies' : 'ÉCHEC — ' + r.why)).join('\n');
+        stock();
+      } catch (e) { $('wf-out').textContent = 'Erreur : ' + (e.message || e); }
+      $('wf-freeze').disabled = false;
+    });
+    $('wf-run').addEventListener('click', async () => {
+      const syms = $('wf-syms').value.split(',').map((s) => s.trim()).filter(Boolean);
+      if (!syms.length) { $('wf-out').textContent = 'Indique au moins un instrument.'; return; }
+      $('wf-run').disabled = true;
+      $('wf-out').textContent = 'Walk-forward en cours (peut prendre plusieurs minutes)…';
+      try {
+        const reports = [];
+        for (const s of syms) {
+          reports.push(await run({
+            symbol: s, mode: $('wf-mode').value, folds: +$('wf-folds').value,
+            bal: +$('wf-bal').value, riskPct: +$('wf-risk').value,
+          }));
+        }
+        $('wf-out').innerHTML = reports.map((r) => `
+          <div class="card" style="margin-top:8px">
+            <strong>${r.symbol} · ${r.mode} · ${r.folds} fenêtres</strong>
+            <p style="margin:6px 0"><em>${r.verdict}</em></p>
+            <table style="width:100%;border-collapse:collapse;font-size:13px">
+              <tr style="text-align:left"><th>Fenêtre OOS</th><th>Choix IS</th><th>Trades IS</th><th>Exp. IS (R)</th><th>Trades OOS</th><th>Réussite OOS</th><th>Exp. OOS (R)</th><th>Total OOS (R)</th></tr>
+              ${r.rows.map((w) => `<tr><td>${w.oosFrom} → ${w.oosTo}</td><td>${w.chosen}</td><td>${w.is.n}</td><td>${(+w.is.expectancyR).toFixed(3)}</td><td>${w.oos.n}</td><td>${(w.oos.winRate * 100).toFixed(0)}%</td><td>${(+w.oos.expectancyR).toFixed(3)}</td><td>${(+w.oos.totalR).toFixed(2)}</td></tr>`).join('')}
+            </table>
+          </div>`).join('');
+      } catch (e) { $('wf-out').textContent = 'Erreur : ' + (e.message || e); }
+      $('wf-run').disabled = false;
+    });
+    $('wf-export').addEventListener('click', () => {
+      const json = W.SMC_DATASET.exportJSON();
+      const blob = new Blob([json], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'smc-dataset-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click(); URL.revokeObjectURL(a.href);
+    });
+    $('wf-import').addEventListener('click', () => $('wf-file').click());
+    $('wf-file').addEventListener('change', (ev) => {
+      const f = ev.target.files[0];
+      if (!f) return;
+      const fr = new FileReader();
+      fr.onload = () => {
+        try { const n = W.SMC_DATASET.importFromText(fr.result); stock(); $('wf-out').textContent = n + ' série(s) importée(s).'; }
+        catch (e) { $('wf-out').textContent = 'Import refusé : ' + (e.message || e); }
+      };
+      fr.readAsText(f);
+    });
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectCard);
+    else injectCard();
+  }
+
+  W.SMC_WF = { computeStats, buildFolds, pickBest, run, MIN_OOS_TRADES };
+  console.info('[SMC] walk-forward IS/OOS prêt (verdict bloqué sous ' + MIN_OOS_TRADES + ' trades OOS)');
+})();

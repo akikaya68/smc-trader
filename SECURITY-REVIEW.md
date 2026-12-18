@@ -57,3 +57,75 @@ Nouvelle relecture statique complète du dépôt. Constats corrigés :
 ### Vérifications de la passe
 
 `node --check` sur les 15 modules et sur le JavaScript intégré à `index.html`, `node --test tests/deriv-websocket.test.js` (2/2), `git diff --check`. Aucun ordre envoyé, aucun jeton utilisé.
+
+## Chantier rentabilité (points 1–6)
+
+Refonte visant la *mesurabilité* de la rentabilité, pas sa promesse. Aucun de ces modules ne garantit un résultat : ils rendent les résultats vérifiables, coûteux à tricher et bloquants en cas de dérive.
+
+| Point | Module | Apport |
+|---|---|---|
+| 1 | `smc-dataset.js` | Jeu de données figé : gel de l'historique (bougie ouverte exclue) en stockage local, export/import JSON. Deux exécutions du backtest voient les mêmes bougies ; les comparaisons de versions deviennent valides. |
+| 2 | `smc-walkforward.js` | Validation walk-forward IS/OOS sur le jeu figé : le meilleur mode d'entrée est choisi in-sample puis appliqué tel quel à la fenêtre out-of-sample suivante. Verdict bloqué sous 100 trades OOS cumulés (« données insuffisantes »). |
+| 3 | `smc-costs.js` | Coûts d'exécution (spread, slippage, commission en R) intégrés à `simulateMTF` via `opts.costs` : fills défavorables à l'entrée comme à la sortie, commission soustraite du R. Sans `opts.costs`, comportement antérieur strictement inchangé. |
+| 4 | `smc-riskguard.js` | Garde-fous durs : drawdown total depuis le haut de compte (défaut −10 %) arrête tout envoi automatique jusqu'à reset manuel ; un signal qui double une exposition corrélée ouverte est refusé (plus un simple avertissement). |
+| 5 | `smc-reconcile.js` | Réconciliation journal ↔ serveur MT5 : détecte les positions clôturées chez MT5 mais « open » dans le journal (correction proposée avec P&L réel), les trades fantômes et les positions orphelines. Aucune suppression automatique. |
+| 6 | `smc-procmetrics.js` | Métriques de processus : slippage réel signal→exécution (moyenne, médiane, p90 en bp), taux de placement des ordres, refus par raison. 500 derniers événements, stockage local uniquement. |
+
+### Limites persistantes (à lire avant toute conclusion)
+
+- Le walk-forward reste exploratoire : le jeu figé provient de Deriv (D1 max, pas de weekly), les modèles de coûts sont des hypothèses prudentes et non l'historique réel du broker. Un verdict OOS positif n'est pas une garantie.
+- Le plafonnement du drawdown repose sur le solde remonté par le pont MT5 ; si le pont est injoignable, le contrôle saute (comportement conservateur assumé côté journal, mais l'arrêt serveur reste la seule limite absolue).
+- La réconciliation ne couvre que la fenêtre consultée (`/history` since) ; un trade plus ancien peut apparaître « fantôme » à tort.
+
+## Intégration Agnes AI (cahier des charges v1.0 — phases 1 à 4)
+
+Conformément à la feuille de route recommandée, livrent les phases 1–4 : audit, connexion API, Signal Auditor, interface et Telegram. Les phases 5–6 (Strategy Researcher, Performance Analyst, Code Auditor) restent à venir.
+
+**Adaptation issue de l'audit (Phase 1)** : SMC Trader Pro est une application 100 % statique (GitHub Pages), sans backend Python. Les modules `agnes_*.py` du cahier des charges sont donc réalisés en JavaScript (`agnes-config.js`, `agnes-schemas.js`, `agnes-prompts.js`, `agnes-client.js`, `agnes-engine.js`, `agnes-ui.js`), mêmes responsabilités, mêmes frontières.
+
+**Positionnement respecté (§3, §16)** : Agnes est consultative ; le moteur n'appelle jamais MT5 ni `autoSend`, ne modifie aucun signal et ne devient jamais un point de défaillance bloquant (l'analyse est déclenchée après l'enregistrement du signal, en tâche de fond ; toute erreur est silencieuse pour le flux de trading — testé).
+
+| Exigence | Réalisation |
+|---|---|
+| Connexion API (§4.3) | `agnes-client.js` : `POST {baseUrl}/chat/completions`, modèle configurable (`agnes-2.5-flash` par défaut), timeout `AbortController`, HTTPS imposé par la config. Seuls `model`, `messages`, `max_tokens`, `temperature` sont utilisés — aucun paramètre non documenté (§3, avertissement compatibilité OpenAI). |
+| Schéma de réponse (§7) | `agnes-schemas.js` : les 10 champs obligatoires, énumérations `assessment` et `recommendation`, réponses malformées → statut `INVALID`, jamais affichées comme un avis valide (testé). |
+| Signal Auditor (§5.1) | `agnes-engine.js` `auditSignal` : payload assaini (symbole nettoyé, données sérialisées en JSON), corrélation transmise depuis SMC_CORR si disponible. |
+| Correlation Analyst (§5.2) | `auditCorrelation` disponible ; les coefficients viennent exclusivement du moteur statistique — le prompt interdit à Agnes d'inventer ou recalculer un chiffre. |
+| Interface (§8) | Onglet « 🤖 Agnes AI » (clé, modèle, base URL, plafond, test de connexion, consommation, stats par évaluation, historique complet) + carte « SECOND OPINION — AGNES AI » visuellement distincte (bord violet) dans l'onglet Analyse, avec bouton de demande manuelle. |
+| Telegram (§9) | Après chaque analyse de signal, un message « 🤖 SECOND AVIS AGNES » séparé est envoyé si Telegram est configuré — mention explicite « ne constitue pas une autorisation d'exécution ». |
+| Sécurité (§10) | Clé jamais dans le code ni la config exposée (testé), HTTPS, validation entrée/sortie, nettoyage anti-injection de prompts (données non fiables, instructions dans les champs ignorées et signalées), timeout, plafond quotidien + intervalle minimum, journalisation console des erreurs. |
+| Coûts (§11) | Compteur appels/tokens du jour, plafond configurable, cache TTL 15 min des prompts identiques, analyse déclenchée uniquement par événement métier (signal valide ou demande manuelle), jamais sur les prix. |
+| Enregistrement (§12) | 200 dernières analyses en stockage local : signal_id, instrument, timeframe, modèle, version du prompt, latence, statut, erreurs, consommation. Consultables indépendamment du journal MT5. |
+| Tests (§13) | `tests/agnes.test.js` : 8 tests (schéma, JSON extrait de blocs markdown, anti-injection, clé/plafond/HTTPS, indisponibilité API non bloquante, réponse malformée rejetée, analyse valide enregistrée, format Telegram §9). Environnement réel : à valider avec une vraie clé en compte démo, sans ouverture de positions. |
+
+### Limites persistantes (Agnes)
+
+- **La clé API vit dans le stockage local du navigateur** : le site n'a pas de backend pour la porter côté serveur (§10 veut « aucun secret dans le JavaScript frontend » — la clé n'est pas dans le code, mais elle reste exposée à l'appareil). Ne pas utiliser une clé de production sur un appareil partagé ; une passerelle backend reste la cible à terme.
+- **Compatibilité API à confirmer** : base URL et modèle selon le cahier des charges ; le test de connexion de l'onglet Agnes AI vérifie l'authentification réelle avant tout usage métier.
+- Agnes reçoit uniquement les données du signal (§5.1) : jamais de clés, jamais d'accès au terminal MT5.
+
+## Multi-TF : mise en sommeil du dashboard, service en arrière-plan
+
+À la demande : l'onglet « Multi-TF » (dashboard des 3 stratégies Scalping / Intraday / Swing) est mis en sommeil — le bouton de navigation a été retiré, le panneau `p-mtf`, le moteur `smc-mtf-engine.js` et tout le code de backtest des 3 stratégies sont **conservés intacts** (réactivables en réajoutant le bouton `<button data-p="mtf">` dans la navigation). Aucune fonctionnalité supprimée.
+
+Le moteur sert désormais l'onglet Analyse en arrière-plan via `smc-mtf-bg.js` :
+
+- après chaque analyse SMC, la hiérarchie H4 (biais) → H1 (structure) → M15 (confirmation) est recalculée silencieusement — utile même quand l'utilisateur n'analyse qu'en H1+M15, car le biais H4 n'était pas visible ;
+- une seule ligne discrète est ajoutée au rapport d'Analyse : conforme / opposée / en conflit avec le signal affiché (règle §6.1 du moteur : un TF inférieur ne renverse jamais le biais supérieur — conflit signalé) ;
+- cache 5 min par instrument, erreurs silencieuses : l'Analyse n'est jamais bloquée ni ralentie (calcul asynchrone après le rendu) ;
+- le verdict alimente le champ `multi_timeframe_trend` du payload Agnes AI (second avis enrichi).
+
+Tests : `tests/rentability-core.test.js` couvre le cœur pur (alignement, opposition, conflit de hiérarchie, NO_DATA).
+
+## Agnes AI — phases 5 et 6 (cahier des charges v1.0)
+
+| Module | Exigence | Réalisation |
+|---|---|---|
+| `agnes-performance.js` | Performance Analyst (§5.6) | Statistiques calculées par la plateforme à partir du journal réel (`computePerformance`, cœur pur testé) : winrate, profit factor, expectancy, drawdown, gains/pertes moyens, par instrument, par sens, par mois. Aucune statistique inventée : trades clôturés sans P&L exclus et comptés, positions ouvertes non comptées, timeframe et conditions de marché signalés comme dimensions manquantes (jamais supposés). Le bouton refuse de lancer l'analyse sans trade clôturé chiffré. |
+| `agnes-workbench.js` | Strategy Researcher (§5.4) | Payload = règles DÉTERMINISTES du moteur (`rules_editable: false`) + résultats mesurés + verdict walk-forward s'il existe. Le prompt exige : ambiguïtés, risques de surapprentissage, hypothèses assorties d'un protocole de validation (jeu figé + walk-forward ≥ 100 trades OOS). Aucune hypothèse n'est appliquée au moteur par l'interface. |
+| `agnes-workbench.js` | Code Auditor (§5.5) | Outil développeur dans l'onglet Agnes AI : code collé (Python, JavaScript, MQL5, SQL), plafonné à 8 000 caractères, envoyé avec le prompt SYSTEM_CODE. Sortie = observations/suggestions uniquement — Agnes ne modifie jamais les fichiers de production (§16). |
+| `agnes-engine.js` | — | Nouvelle requête générique `request(kind, …)` : même chemin de validation (schéma §7), d'enregistrement (§12) et de non-blocage (§6) pour tous les modules ; le Signal Auditor l'utilise désormais aussi. Types d'analyses distingués dans l'historique. |
+
+Sécurité inchangée : clé hors code, HTTPS imposé, validation entrée/sortie, anti-injection de prompts (les payloads sont des données sérialisées, jamais des instructions), plafonds quotidiens et cache appliqués à tous les nouveaux appels.
+
+Limites : le Strategy Researcher ne voit que ce qui lui est transmis (réglages courants + statistiques du journal + dernier verdict walk-forward s'il a été exécuté dans la session) ; le Code Auditor relit le code fourni, pas le dépôt entier.

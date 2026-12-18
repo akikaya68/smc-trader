@@ -107,7 +107,6 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 <nav>
   <button class="on" data-p="analyze">🔍 Analyse</button>
   <button data-p="backtest">🎯 Backtest</button>
-  <button data-p="mtf">🧭 Multi-TF</button>
   <button data-p="journal">📓 Journal</button>
   <button data-p="stats">📊 Stats</button>
   <button data-p="mt5">🔗 MT5</button>
@@ -437,6 +436,9 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 </section>
 
 <!-- ════════ SMC MULTI-TIMEFRAME ════════ -->
+<!-- ════════ MULTI-TF — MIS EN SOMMEIL (panel conservé, accès via p-mtf uniquement) ════════ -->
+<!-- Le bouton de navigation a été retiré à la demande ; le moteur travaille
+     désormais en arrière-plan pour l'onglet Analyse (smc-mtf-bg.js). -->
 <section class="panel" id="p-mtf">
   <div class="card">
     <h2>SMC Multi-Timeframe</h2>
@@ -3059,5 +3061,20 @@ init();
 <script src="smc-mtf-engine.js"></script>
   <script src="smc-mtf-backtest.js"></script>
   <script src="smc-backtest-mtf.js"></script>
+  <script src="smc-costs.js"></script>
+  <script src="smc-dataset.js"></script>
+  <script src="smc-walkforward.js"></script>
+  <script src="smc-riskguard.js"></script>
+  <script src="smc-reconcile.js"></script>
+  <script src="smc-procmetrics.js"></script>
+  <script src="agnes-config.js"></script>
+  <script src="agnes-schemas.js"></script>
+  <script src="agnes-prompts.js"></script>
+  <script src="agnes-client.js"></script>
+  <script src="agnes-engine.js"></script>
+  <script src="agnes-ui.js"></script>
+  <script src="agnes-performance.js"></script>
+  <script src="agnes-workbench.js"></script>
+  <script src="smc-mtf-bg.js"></script>
 </body>
 </html>

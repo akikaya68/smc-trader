@@ -1,0 +1,114 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   SMC Trader Pro · AGNES AI — CONFIGURATION (cahier des charges §4.3, §10, §11)
+   ---------------------------------------------------------------------------
+   Agnes AI est un moteur CONSULTATIF : aucune autorité d'exécution, jamais
+   d'appel MT5, jamais de modification des décisions des moteurs existants.
+
+   Sécurité :
+   - la clé API n'est JAMAIS écrite dans le code ni dans les fichiers ; elle
+     vit dans le stockage local de CE navigateur uniquement (le site est
+     statique : pas de backend pour la porter côté serveur — limitation
+     documentée dans SECURITY-REVIEW.md) ;
+   - communication HTTPS uniquement ;
+   - limitation des appels : intervalle minimum + plafond quotidien.
+
+   Coûts : compteur d'appels et de tokens du jour, plafond configurable.
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  const W = typeof window !== 'undefined' ? window : globalThis;
+  if (W.AGNES_CONFIG) return;
+
+  const CFG_KEY = 'agnes_cfg';
+  const KEY_STORE = 'agnes_key';
+  const USAGE_KEY = 'agnes_usage';
+  const DEFAULTS = {
+    enabled: true,
+    provider: 'agnes',
+    baseUrl: 'https://apihub.agnes-ai.com/v1',
+    model: 'agnes-2.5-flash',
+    timeoutMs: 30000,
+    minIntervalMs: 20000,
+    dailyCap: 40,
+    cacheTtlMs: 15 * 60000,
+  };
+
+  /* Fournisseurs avec offre gratuite compatible OpenAI (à vérifier côté
+     éditeur : quotas susceptibles d'évoluer). « custom » = saisie manuelle. */
+  const PROVIDERS = {
+    agnes: { label: 'Agnes AI', baseUrl: 'https://apihub.agnes-ai.com/v1', model: 'agnes-2.5-flash' },
+    gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash' },
+    groq: { label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+    mistral: { label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest' },
+    openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+    custom: { label: 'Personnalisé', baseUrl: '', model: '' },
+  };
+
+  function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+
+  function cfg() {
+    const raw = lsGet(CFG_KEY, {}) || {};
+    const out = Object.assign({}, DEFAULTS);
+    if (PROVIDERS[raw.provider]) out.provider = raw.provider;
+    if (typeof raw.baseUrl === 'string' && /^https:\/\/[a-z0-9.-]+/i.test(raw.baseUrl)) out.baseUrl = raw.baseUrl.replace(/\/+$/, '');
+    if (typeof raw.model === 'string' && raw.model.trim()) out.model = raw.model.trim();
+    const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : d; };
+    out.timeoutMs = num(raw.timeoutMs, DEFAULTS.timeoutMs, 5000, 120000);
+    out.minIntervalMs = num(raw.minIntervalMs, DEFAULTS.minIntervalMs, 0, 600000);
+    out.dailyCap = num(raw.dailyCap, DEFAULTS.dailyCap, 1, 500);
+    out.cacheTtlMs = num(raw.cacheTtlMs, DEFAULTS.cacheTtlMs, 0, 86400000);
+    out.enabled = raw.enabled !== false;
+    return out;
+  }
+  function saveCfg(patch) {
+    const merged = Object.assign({}, cfg(), patch || {});
+    if (merged.provider && PROVIDERS[merged.provider] && merged.provider !== 'custom') {
+      merged.baseUrl = PROVIDERS[merged.provider].baseUrl;
+      merged.model = PROVIDERS[merged.provider].model;
+    }
+    lsSet(CFG_KEY, merged);
+    return cfg();
+  }
+
+  /* Sélection d'un fournisseur : retourne la config à enregistrer. */
+  function applyProvider(provider) {
+    if (!PROVIDERS[provider]) return cfg();
+    const base = { provider, enabled: cfg().enabled };
+    if (provider !== 'custom') { base.baseUrl = PROVIDERS[provider].baseUrl; base.model = PROVIDERS[provider].model; }
+    return saveCfg(base);
+  }
+
+  function getKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+  function setKey(k) {
+    const v = String(k || '').trim();
+    try { if (v) localStorage.setItem(KEY_STORE, v); else localStorage.removeItem(KEY_STORE); } catch (e) { }
+    return !!v;
+  }
+  function hasKey() { return !!getKey(); }
+
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function usage() {
+    const u = lsGet(USAGE_KEY, null);
+    return u && u.date === today() ? u : { date: today(), count: 0, tokensIn: 0, tokensOut: 0 };
+  }
+  function recordUsage(tokensIn, tokensOut) {
+    const u = usage();
+    u.count += 1;
+    u.tokensIn += Math.max(0, +tokensIn || 0);
+    u.tokensOut += Math.max(0, +tokensOut || 0);
+    lsSet(USAGE_KEY, u);
+    return u;
+  }
+  function canCall() {
+    const c = cfg();
+    if (!c.enabled) return { ok: false, why: 'Agnes AI désactivée dans les réglages' };
+    if (!hasKey()) return { ok: false, why: 'clé API Agnes absente (Réglages → Agnes AI)' };
+    const u = usage();
+    if (u.count >= c.dailyCap) return { ok: false, why: 'plafond quotidien atteint (' + c.dailyCap + ' appels)' };
+    return { ok: true };
+  }
+
+  W.AGNES_CONFIG = { DEFAULTS, KEY_STORE, PROVIDERS, cfg, saveCfg, applyProvider, getKey, setKey, hasKey, usage, recordUsage, canCall };
+  console.info('[AGNES] configuration chargée — modèle : ' + cfg().model + ', plafond : ' + cfg().dailyCap + '/jour');
+})();
