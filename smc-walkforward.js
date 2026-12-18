@@ -89,7 +89,7 @@
     const symbol = cfg.symbol;
     const baseTf = tfs[tfs.length - 1];
     const base = DS.get(symbol, baseTf);
-    if (!base || base.length < 300) throw new Error('Jeu de données insuffisant pour ' + symbol + ' ' + baseTf + ' — gèle d\'abord le jeu de données');
+    if (!base || base.length < 300) throw new Error('Jeu de données insuffisant pour ' + symbol + ' ' + baseTf + ' — clique « Geler le jeu de données » (le lancement gèle aussi automatiquement)');
     const series = {};
     for (const tf of tfs) {
       const c = DS.get(symbol, tf);
@@ -201,29 +201,49 @@
     const $ = (id) => document.getElementById(id);
     const sym = $('bt-symbol') && $('bt-symbol').value;
     if (sym && !$('wf-syms').value) $('wf-syms').value = sym;
+    /* Gel multi-TF : SMC_DATASET.freeze ne gèle qu'un TF à la fois — la
+       version d'origine passait un tableau et produisait une clé invalide
+       (« sym|H4,H1,M5 ») d'où « jeu de données insuffisant » au lancement. */
+    async function freezeForMode(syms, tfs, count) {
+      const out = [];
+      for (const tf of tfs) {
+        const res = await W.SMC_DATASET.freeze(syms, tf, count);
+        res.forEach((r) => out.push(Object.assign({ tf }, r)));
+      }
+      return out;
+    }
     function stock() {
       const st = W.SMC_DATASET.stats();
-      $('wf-stock').textContent = st.length ? 'Jeu figé : ' + st.map((s) => s.key + ' (' + s.count + ' bougies, ' + new Date(s.frozenAt).toLocaleString() + ')').join(' · ') : 'Jeu figé : vide — gèle les données avant tout walk-forward.';
+      $('wf-stock').textContent = st.length ? 'Jeu figé : ' + st.map((s) => s.key + ' (' + s.count + ' bougies, ' + new Date(s.frozenAt).toLocaleString() + ')').join(' · ') : 'Jeu figé : vide — clique sur « Geler le jeu de données » (ou lance directement le walk-forward : le gel est automatique).';
     }
     stock();
     $('wf-freeze').addEventListener('click', async () => {
       const syms = $('wf-syms').value.split(',').map((s) => s.trim()).filter(Boolean);
-      if (!syms.length) { $('wf-out').textContent = 'Indique au moins un instrument.'; return; }
+      if (!syms.length) { $('wf-out').textContent = 'Indique au moins un instrument (ex. EUR/USD, Volatility 75 Index).'; return; }
       $('wf-freeze').disabled = true;
       $('wf-out').textContent = 'Congélation en cours…';
       try {
-        const res = await W.SMC_DATASET.freeze(syms, TF_OF[$('wf-mode').value], +$('wf-count').value);
-        $('wf-out').textContent = res.map((r) => r.sym + ' : ' + (r.ok ? r.count + ' bougies' : 'ÉCHEC — ' + r.why)).join('\n');
+        const res = await freezeForMode(syms, TF_OF[$('wf-mode').value], +$('wf-count').value);
+        $('wf-out').textContent = res.map((r) => r.sym + ' ' + r.tf + ' : ' + (r.ok ? r.count + ' bougies' : 'ÉCHEC — ' + r.why)).join('\n');
         stock();
       } catch (e) { $('wf-out').textContent = 'Erreur : ' + (e.message || e); }
       $('wf-freeze').disabled = false;
     });
     $('wf-run').addEventListener('click', async () => {
       const syms = $('wf-syms').value.split(',').map((s) => s.trim()).filter(Boolean);
-      if (!syms.length) { $('wf-out').textContent = 'Indique au moins un instrument.'; return; }
+      if (!syms.length) { $('wf-out').textContent = 'Indique au moins un instrument (ex. EUR/USD, Volatility 75 Index).'; return; }
       $('wf-run').disabled = true;
       $('wf-out').textContent = 'Walk-forward en cours (peut prendre plusieurs minutes)…';
       try {
+        const tfs = TF_OF[$('wf-mode').value];
+        const missing = syms.filter((s) => tfs.some((tf) => !W.SMC_DATASET.has(s, tf)));
+        if (missing.length) {
+          $('wf-out').textContent = 'Jeu figé incomplet : gel automatique de ' + missing.join(', ') + '…';
+          await freezeForMode(missing, tfs, +$('wf-count').value);
+          stock();
+        }
+        const stillMissing = syms.flatMap((s) => tfs.filter((tf) => !W.SMC_DATASET.has(s, tf)).map((tf) => s + ' ' + tf));
+        if (stillMissing.length) throw new Error('gel impossible pour : ' + stillMissing.join(', ') + ' — vérifie l\'instrument et la connexion Deriv, puis réessaie');
         const reports = [];
         for (const s of syms) {
           reports.push(await run({

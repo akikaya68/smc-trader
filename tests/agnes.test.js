@@ -333,3 +333,55 @@ test('AGNES_CONFIG : champ fournisseur avec profils gratuits, HTTPS imposé', ()
   C.saveCfg({ provider: 'custom', baseUrl: 'http://pas-securise' });
   assert.ok(C.cfg().baseUrl.startsWith('https://'), 'HTTP refusé même en custom');
 });
+
+/* ── Garde-fou d'envoi Telegram (corrélation + Agnes) ─────────────────────── */
+test('AGNES_ENGINE.verdictAllows : règle de validation (§9 : MIXED passe, CRITICAL bloque)', () => {
+  const sb = loadAgnes();
+  runModule('agnes-engine.js', sb);
+  const va = sb.window.AGNES_ENGINE.verdictAllows;
+  assert.equal(va({ assessment: 'SUPPORTIVE', recommendation: 'CONSISTENT' }), true);
+  assert.equal(va({ assessment: 'MIXED', recommendation: 'REVIEW_REQUIRED' }), true, 'MIXED + REVIEW_REQUIRED reste envoyé (exemple §9 du CDC)');
+  assert.equal(va({ assessment: 'CRITICAL', recommendation: 'REVIEW_REQUIRED' }), false, 'CRITICAL : pas de validation');
+  assert.equal(va({ assessment: 'INSUFFICIENT_DATA', recommendation: 'INSUFFICIENT_DATA' }), false);
+  assert.equal(va({ assessment: 'MIXED', recommendation: 'INSUFFICIENT_DATA' }), false, 'recommandation INSUFFICIENT_DATA : pas de validation');
+  assert.equal(va(null), null, 'pas d\'avis → pas de blocage (jamais bloquant §6)');
+});
+
+test('AGNES_ENGINE : sigToJournal bloqué si la corrélation contredit, envoyé sinon', async () => {
+  let sent = 0;
+  const verdictStatus = { v: 'contredit' };
+  const sb = loadAgnes({
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: JSON.stringify({ analysis_id: 'a', signal_id: '', assessment: 'SUPPORTIVE', strengths: [], weaknesses: [], contradictions: [], risk_observations: [], missing_information: [], recommendation: 'CONSISTENT', limitations: 'x' }) } }],
+        usage: {},
+      }),
+    }),
+  });
+  sb.window.sigToJournal = async () => { sent++; };
+  sb.window.SMC_CORR = { liveVerdict: async () => ({ status: verdictStatus.v, pass: verdictStatus.v === 'confirme', refs: [] }) };
+  sb.window.toast = () => { };
+  sb.window.notify = () => { };
+  runModule('agnes-engine.js', sb);
+  const CFG = sb.window.AGNES_CONFIG;
+  CFG.setKey('sk-test');
+  assert.equal(CFG.cfg().gateTelegram, true, 'garde-fou actif par défaut');
+
+  await sb.window.sigToJournal({ sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12 }, 'test');
+  assert.equal(sent, 0, 'corrélation contredite : le signal ne sort pas');
+
+  verdictStatus.v = 'contredit';
+  CFG.saveCfg({ gateTelegram: false });
+  await sb.window.sigToJournal({ sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12 }, 'test');
+  assert.equal(sent, 1, 'garde-fou désactivé : le flux historique reprend');
+
+  CFG.saveCfg({ gateTelegram: true });
+  verdictStatus.v = 'confirme';
+  await sb.window.sigToJournal({ sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12 }, 'test');
+  assert.equal(sent, 2, 'corrélation confirmée : le signal sort');
+
+  verdictStatus.v = 'na';
+  await sb.window.sigToJournal({ sym: 'R_75', signal: 'ACHAT', en: 100, sl: 99, tp: 102 }, 'test');
+  assert.equal(sent, 3, 'pas de référence de corrélation (na) : jamais bloquant — le synthétique sort quand même');
+});
