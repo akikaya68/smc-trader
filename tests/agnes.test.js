@@ -310,3 +310,26 @@ test('AGNES_ENGINE.request : analyse Performance enregistrée et consultable', a
   assert.equal(list.length, 1);
   assert.equal(list[0].kind, 'performance', 'consultable indépendamment du journal MT5 (§12)');
 });
+
+/* ── Fournisseurs : profils pré-remplis et bascule ────────────────────────── */
+test('AGNES_CONFIG : champ fournisseur avec profils gratuits, HTTPS imposé', () => {
+  const sb = loadAgnes();
+  const C = sb.window.AGNES_CONFIG;
+  assert.ok(C.PROVIDERS.gemini && C.PROVIDERS.groq && C.PROVIDERS.mistral && C.PROVIDERS.openrouter && C.PROVIDERS.custom, 'profils présents');
+  assert.equal(C.cfg().provider, 'agnes', 'fournisseur par défaut : Agnes');
+  C.saveCfg({ provider: 'gemini' });
+  let c = C.cfg();
+  assert.equal(c.provider, 'gemini');
+  assert.equal(c.baseUrl, C.PROVIDERS.gemini.baseUrl);
+  assert.equal(c.model, C.PROVIDERS.gemini.model);
+  assert.ok(c.baseUrl.startsWith('https://'), 'HTTPS imposé pour tout fournisseur');
+  C.applyProvider('groq');
+  assert.equal(C.cfg().model, C.PROVIDERS.groq.model, 'applyProvider pré-remplit le modèle');
+  C.applyProvider('inconnu');
+  assert.equal(C.cfg().provider, 'groq', 'fournisseur inconnu ignoré');
+  C.saveCfg({ provider: 'custom', baseUrl: 'https://mon-proxy.exemple/v1', model: 'mon-modele' });
+  c = C.cfg();
+  assert.equal(c.baseUrl, 'https://mon-proxy.exemple/v1', 'custom : URL conservée');
+  C.saveCfg({ provider: 'custom', baseUrl: 'http://pas-securise' });
+  assert.ok(C.cfg().baseUrl.startsWith('https://'), 'HTTP refusé même en custom');
+});

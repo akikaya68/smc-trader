@@ -24,6 +24,7 @@
   const USAGE_KEY = 'agnes_usage';
   const DEFAULTS = {
     enabled: true,
+    provider: 'agnes',
     baseUrl: 'https://apihub.agnes-ai.com/v1',
     model: 'agnes-2.5-flash',
     timeoutMs: 30000,
@@ -32,12 +33,24 @@
     cacheTtlMs: 15 * 60000,
   };
 
+  /* Fournisseurs avec offre gratuite compatible OpenAI (à vérifier côté
+     éditeur : quotas susceptibles d'évoluer). « custom » = saisie manuelle. */
+  const PROVIDERS = {
+    agnes: { label: 'Agnes AI', baseUrl: 'https://apihub.agnes-ai.com/v1', model: 'agnes-2.5-flash' },
+    gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash' },
+    groq: { label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+    mistral: { label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest' },
+    openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+    custom: { label: 'Personnalisé', baseUrl: '', model: '' },
+  };
+
   function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 
   function cfg() {
     const raw = lsGet(CFG_KEY, {}) || {};
     const out = Object.assign({}, DEFAULTS);
+    if (PROVIDERS[raw.provider]) out.provider = raw.provider;
     if (typeof raw.baseUrl === 'string' && /^https:\/\/[a-z0-9.-]+/i.test(raw.baseUrl)) out.baseUrl = raw.baseUrl.replace(/\/+$/, '');
     if (typeof raw.model === 'string' && raw.model.trim()) out.model = raw.model.trim();
     const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : d; };
@@ -50,8 +63,20 @@
   }
   function saveCfg(patch) {
     const merged = Object.assign({}, cfg(), patch || {});
+    if (merged.provider && PROVIDERS[merged.provider] && merged.provider !== 'custom') {
+      merged.baseUrl = PROVIDERS[merged.provider].baseUrl;
+      merged.model = PROVIDERS[merged.provider].model;
+    }
     lsSet(CFG_KEY, merged);
     return cfg();
+  }
+
+  /* Sélection d'un fournisseur : retourne la config à enregistrer. */
+  function applyProvider(provider) {
+    if (!PROVIDERS[provider]) return cfg();
+    const base = { provider, enabled: cfg().enabled };
+    if (provider !== 'custom') { base.baseUrl = PROVIDERS[provider].baseUrl; base.model = PROVIDERS[provider].model; }
+    return saveCfg(base);
   }
 
   function getKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
@@ -84,6 +109,6 @@
     return { ok: true };
   }
 
-  W.AGNES_CONFIG = { DEFAULTS, KEY_STORE, cfg, saveCfg, getKey, setKey, hasKey, usage, recordUsage, canCall };
+  W.AGNES_CONFIG = { DEFAULTS, KEY_STORE, PROVIDERS, cfg, saveCfg, applyProvider, getKey, setKey, hasKey, usage, recordUsage, canCall };
   console.info('[AGNES] configuration chargée — modèle : ' + cfg().model + ', plafond : ' + cfg().dailyCap + '/jour');
 })();

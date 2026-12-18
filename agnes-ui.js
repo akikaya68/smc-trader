@@ -59,7 +59,8 @@
         <p class="hint">Agnes analyse et critique les signaux du moteur SMC. Elle ne décide rien, n'exécute rien et ne touche jamais à MT5. Le trading continue normalement même si Agnes est indisponible.</p>
         <div class="grid2">
           <div class="field"><label for="agn-key">Clé API (stockée dans ce navigateur uniquement)</label><input id="agn-key" type="password" placeholder="sk-…"></div>
-          <div class="field"><label for="agn-model">Modèle</label><input id="agn-model" type="text" placeholder="${'agnes-2.5-flash'}"></div>
+          <div class="field"><label for="agn-provider">Fournisseur</label><select id="agn-provider"></select></div>
+          <div class="field"><label for="agn-model">Modèle</label><input id="agn-model" type="text" placeholder="agnes-2.5-flash"></div>
           <div class="field"><label for="agn-url">Base URL</label><input id="agn-url" type="text"></div>
           <div class="field"><label for="agn-cap">Plafond d'appels / jour</label><input id="agn-cap" type="number" min="1" max="500"></div>
           <div class="field"><label><input type="checkbox" id="agn-on"> Agnes activée</label></div>
@@ -67,6 +68,7 @@
             <button class="btn primary" id="agn-save">Enregistrer</button>
             <button class="btn" id="agn-test">Tester la connexion</button></div>
         </div>
+        <p class="hint" id="agn-provider-hint">Fournisseurs avec offre gratuite (quotas à vérifier chez l'éditeur). Choisir un fournisseur pré-remplit Base URL et Modèle ; « Personnalisé » les laisse saisir.</p>
         <p class="hint" id="agn-state"></p>
       </div>
       <div class="card"><h2>Consommation & statistiques</h2><div id="agn-usage" class="hint"></div></div>
@@ -76,12 +78,20 @@
     const C = W.AGNES_CONFIG, E = W.AGNES_ENGINE;
     function loadCfg() {
       const c = C.cfg();
+      const sel = $('agn-provider');
+      sel.innerHTML = Object.entries(C.PROVIDERS).map(([k, p]) => '<option value="' + k + '">' + p.label + '</option>').join('');
+      sel.value = c.provider || 'agnes';
       $('agn-model').value = c.model;
       $('agn-url').value = c.baseUrl;
       $('agn-cap').value = c.dailyCap;
       $('agn-on').checked = c.enabled;
       $('agn-key').value = C.getKey() || '';
     }
+    $('agn-provider').addEventListener('change', () => {
+      const p = C.PROVIDERS[$('agn-provider').value];
+      if (!p) return;
+      if (p.baseUrl) { $('agn-url').value = p.baseUrl; $('agn-model').value = p.model; }
+    });
     function renderState() {
       const has = C.hasKey(), on = C.cfg().enabled;
       $('agn-state').textContent = !on ? 'Agnes est désactivée.' : !has
@@ -111,8 +121,9 @@
     $('agn-save').addEventListener('click', () => {
       C.setKey($('agn-key').value);
       C.saveCfg({
-        model: $('agn-model').value.trim() || C.DEFAULTS.model,
-        baseUrl: $('agn-url').value.trim() || C.DEFAULTS.baseUrl,
+        provider: $('agn-provider').value,
+        model: $('agn-model').value.trim(),
+        baseUrl: $('agn-url').value.trim(),
         dailyCap: +$('agn-cap').value || C.DEFAULTS.dailyCap,
         enabled: $('agn-on').checked,
       });
