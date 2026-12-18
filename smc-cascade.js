@@ -100,6 +100,7 @@
   /* ── Analyse cascade d'un instrument (navigateur) ────────────────────────── */
   async function analyze(symbol, opts) {
     opts = opts || {};
+    if (typeof W.getCandles !== 'function') throw new Error('moteur de données indisponible (getCandles non exposé)');
     const minRR = +((W.document && W.document.getElementById('an-rr')) || {}).value || 2;
     const minConf = +((W.document && W.document.getElementById('an-conf')) || {}).value || 0;
     const allTfs = ['D1', 'H4', 'H1', 'M15', 'M5'];

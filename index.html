@@ -525,6 +525,7 @@ async function notify(title,body){
 
 /* ═══════════════ TELEGRAM : SIGNAL → VALIDATION → RISQUE → MT5 ═══════════════ */
 const tgCfg=()=>load(LS.tg,{});
+window.tgCfg=tgCfg; /* const ≠ propriété window : exposition requise pour agnes-engine, smc-cascade */
 async function tgApi(method,payload={}){
  const c=tgCfg();if(!c.token||!c.chatId)throw new Error('Telegram non configuré');
  const r=await fetch('https://api.telegram.org/bot'+c.token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -812,6 +813,7 @@ async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD
 
 const useDeriv=()=>load(LS.src,'deriv')==='deriv';
 const getCandles=(s,tf,n)=>useDeriv()?derivCandles(s,tf,n):tdCandles(s,tf,n);
+window.getCandles=getCandles; /* const ≠ propriété window : exposition requise pour smc-cascade, smc-mtf-bg, smc-dataset */
 const getPrice=s=>useDeriv()?derivPrice(s):tdPrice(s);
 
 /* ═══════════════ MOTEUR SMC ═══════════════ */
