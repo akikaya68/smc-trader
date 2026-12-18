@@ -2068,14 +2068,16 @@ function startTicker(){
  }
 }
 function initTabs(){
- document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
+ /* Délégation : les onglets injectés après coup (Agnes AI…) fonctionnent aussi */
+ document.querySelector('nav').addEventListener('click',(e)=>{
+  const b=e.target.closest('button[data-p]');if(!b||!document.querySelector('nav').contains(b))return;
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
   if(b.dataset.p==='journal')renderJournal();
  if(b.dataset.p==='mt5'){try{renderInvalidations();}catch(e){}}
   if(b.dataset.p==='stats')renderStats();
   if(b.dataset.p==='mt5')mtRefresh();
- }));
+ });
 }
 function initTheme(){
  let dark=load(LS.dark,null);

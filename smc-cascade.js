@@ -112,29 +112,32 @@
       } catch (e) { /* un TF manquant retire seulement les styles qui l'exigent */ }
       await new Promise((r) => setTimeout(r, 150));
     }
-    const raw = [];
+    const raw = [], diag = [];
     for (const key of ORDER) {
       const st = STYLES[key];
       const subset = {};
-      let ok = true;
-      for (const tf of st.tfs) { if (!resByTf[tf]) { ok = false; break; } subset[tf] = resByTf[tf]; }
-      if (!ok || !W.synthesize) continue;
+      const missing = [];
+      for (const tf of st.tfs) { if (!resByTf[tf]) missing.push(tf); else subset[tf] = resByTf[tf]; }
+      const label = styleLabel(key);
+      if (missing.length || !W.synthesize) { diag.push({ key, label, note: 'données insuffisantes' + (missing.length ? ' (' + missing.join(', ') + ')' : '') }); continue; }
       const syn = W.synthesize(subset, st.mode);
-      if (!syn || syn.signal === 'ATTENDRE') continue;
-      if (syn.conf < minConf) continue;
+      if (!syn) { diag.push({ key, label, note: 'synthèse indisponible' }); continue; }
+      if (syn.signal === 'ATTENDRE') { diag.push({ key, label, note: 'ATTENDRE — direction non tranchée (conf ' + syn.conf + '%)' }); continue; }
+      if (syn.conf < minConf) { diag.push({ key, label, note: syn.signal + ' : conf ' + syn.conf + '% < minimum ' + minConf + '%' }); continue; }
       const finest = st.tfs[st.tfs.length - 1];
       const candles = candlesByTf[finest];
       const px = candles && candles.length ? candles[candles.length - 1].close : null;
-      if (px == null) continue;
+      if (px == null) { diag.push({ key, label, note: 'prix indisponible' }); continue; }
       const lv = W.levels ? W.levels(subset, syn, px) : null;
-      if (!lv || !(lv.rrNum >= minRR)) continue;
+      if (!lv || !(lv.rrNum >= minRR)) { diag.push({ key, label, note: syn.signal + ' : R/R ' + (lv && Number.isFinite(lv.rrNum) ? lv.rrNum.toFixed(2) : '?') + ' < minimum ' + minRR }); continue; }
       if (W.SMC_DECIDE) {
         const d = W.SMC_DECIDE.decide(subset, syn, px, W.SMC_DECIDE.settings({ mtf: st.mode, minRR, minConf }));
-        if (!d.ok) continue;
+        if (!d.ok) { diag.push({ key, label, note: syn.signal + ' refusé par le moteur : ' + d.reason }); continue; }
       }
       raw.push({ sym: symbol, style: key, signal: syn.signal, en: lv.en, sl: lv.sl, tp: lv.tp, rr: lv.rr, rrNum: lv.rrNum, conf: syn.conf });
+      diag.push({ key, label, note: '✅ ' + syn.signal + ' retenu (conf ' + syn.conf + '% · R/R 1:' + (Number.isFinite(lv.rrNum) ? lv.rrNum.toFixed(2) : '?') + ')' });
     }
-    return { symbol, raw, deduped: dedupeSignals(raw) };
+    return { symbol, raw, deduped: dedupeSignals(raw), diag };
   }
 
   /* ── Envoi Telegram : corrélation + IA + type de trade ───────────────────── */
@@ -306,8 +309,13 @@
     const el = out || box();
     if (!el) return;
     const outEl = el.querySelector('#cascade-out');
-    if (!res.raw.length) { outEl.innerHTML = 'Aucun setup détecté dans les 3 styles (ou confiance minimale non atteinte).'; return; }
-    outEl.innerHTML = res.deduped.length ? res.deduped.map((s) => {
+    if (!outEl) return;
+    const diagHtml = (res.diag || []).map((d) => '<div style="margin:2px 0">· <b>' + esc(d.label) + '</b> : ' + esc(d.note) + '</div>').join('');
+    if (!res.raw.length) {
+      outEl.innerHTML = '<div style="margin-bottom:4px"><b>Aucun setup retenu — détail par style :</b></div>' + (diagHtml || 'Aucun setup détecté dans les 3 styles (ou confiance minimale non atteinte).');
+      return;
+    }
+    outEl.innerHTML = (res.deduped.length ? res.deduped.map((s) => {
       const st = s.styles.map((k) => styleLabel(k)).join(' + ');
       const badge = s.confirmed ? '✅ confirmé (' + s.mergedCount + ' styles)' : 'style unique';
       return '<div style="margin:4px 0"><b>' + esc(s.signal) + '</b> · ' + esc(typeText(s)) + ' · ' + badge
@@ -315,7 +323,8 @@
         + ' · R/R 1:' + esc(+s.rrNum || +s.rr || 0).toFixed(2) + ' · conf ' + esc(s.conf) + '%'
         + (s.sent ? ' · <b style="color:var(--green,#22c55e)">envoyé Telegram</b>'
           : s.why ? ' · <span class="down">non envoyé : ' + esc(s.why) + '</span>' : '') + '</div>';
-    }).join('') : 'Tous les setups détectés étaient en conflit entre styles : rien n\'est retenu.';
+    }).join('') : '<div style="margin-bottom:4px"><b>Tous les setups détectés étaient en conflit entre styles : rien n\'est retenu.</b></div>')
+      + '<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(128,128,128,.25)"><span class="hint">Détail par style :</span>' + diagHtml + '</div>';
   }
 
   async function run(symbol, outEl) {
