@@ -157,3 +157,13 @@ Tests : 24/24 (`verdictAllows` pur, wrapper `sigToJournal` bloqué/autorisé sel
 ## Audit stratégique SMC (2026-12-18)
 
 Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/SL/TP) — rapport détaillé dans **`AUDIT-STRATEGIE-SMC.md`**. Corrections : TP de liquidité (bug objet/nombre — le TP était toujours 2R et dépassait parfois la liquidité proche), FVG actifs (filtre inversé : les gaps comblés étaient gardés, les actifs jetés — impact aussi sur l'entrée FVG), sweep le plus récent avec mèche du niveau balayé. Tests : 42/42.
+
+## Onglet Agnes AI — boot jamais appelé (ordre de chargement des scripts)
+
+**Cause racine** : `agnes-engine.js` (chargé avant `agnes-ui.js`) appelle `W.AGNES_UI.boot()` au chargement du module, mais `AGNES_UI` n'existe pas encore à ce moment — l'appel était silencieusement perdu **depuis toujours** : le panneau `p-agnes`, le bouton de navigation 🤖 et la carte second avis n'étaient jamais injectés, d'où un onglet IA invisible dans le navigateur.
+
+**Correction** : auto-démarrage idempotent de `boot()` à la fin de `agnes-ui.js` (après l'exposition de `W.AGNES_UI`). Idempotence garantie : `injectPanel` repère un éventuel `p-agnes` déjà présent avant d'injecter.
+
+**Durcissement cascade** : le câblage du bouton de backtest cascade est blindé (`if (btn && !btn.dataset.cascadeWired)`) — un bouton manquant ne fait plus avorter l'installation du module.
+
+**Test de démarrage** (`tests/boot-smoke.test.js`) : charge l'application entière (script inline + tous les modules, dans l'ordre réel de la page) dans un DOM simulé, déclenche DOMContentLoaded, et asserte que `AGNES_UI`/`AGNES_ENGINE`/`SMC_CASCADE` sont exposés, que `window.getCandles`/`window.tgCfg` existent, et que le panneau `p-agnes`, le bouton de nav 🤖 et la carte `agn-signal-card` sont bien injectés. Toute disparition future d'un onglet ou d'une carte fera échouer ce test.

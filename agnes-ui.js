@@ -202,4 +202,10 @@
   }
 
   W.AGNES_UI = { boot, assessmentCard, esc };
+
+  /* Auto-démarrage : agnes-engine.js appelle aussi AGNES_UI.boot(), mais il se
+     charge AVANT ce fichier — à ce moment AGNES_UI n'existe pas encore et
+     l'appel était perdu : l'onglet et la carte second avis n'étaient jamais
+     injectés. boot() est idempotent (injectPanel repère déjà p-agnes). */
+  boot();
 })();

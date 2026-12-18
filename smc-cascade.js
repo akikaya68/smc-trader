@@ -242,19 +242,22 @@
       <button class="btn" id="bt-cascade-run">🌐 Lancer la cascade (3 styles)</button>
       <div id="bt-cascade-out" class="hint" style="margin-top:8px">Utilise les réglages du backtest (instrument, bougies, confiance, R/R, balance, risque).</div>`;
     panel.appendChild(el);
-    document.getElementById('bt-cascade-run').addEventListener('click', async () => {
-      const btn = document.getElementById('bt-cascade-run');
-      const out = document.getElementById('bt-cascade-out');
-      const sym = (document.getElementById('bt-symbol') || {}).value;
-      if (!sym) { out.textContent = 'Choisis d\'abord un instrument.'; return; }
-      btn.disabled = true;
-      out.textContent = 'Cascade backtest en cours : Tendance de fond → Intraday → Scalping…';
-      try {
-        const res = await runBacktest(sym);
-        renderBt(res, out);
-      } catch (e) { out.textContent = 'Cascade backtest indisponible : ' + (e.message || e); }
-      btn.disabled = false;
-    });
+    const btn = document.getElementById('bt-cascade-run');
+    if (btn && !btn.dataset.cascadeWired) {
+      btn.dataset.cascadeWired = '1';
+      btn.addEventListener('click', async () => {
+        const out = document.getElementById('bt-cascade-out');
+        const sym = (document.getElementById('bt-symbol') || {}).value;
+        if (!sym) { if (out) out.textContent = 'Choisis d\'abord un instrument.'; return; }
+        btn.disabled = true;
+        if (out) out.textContent = 'Cascade backtest en cours : Tendance de fond → Intraday → Scalping…';
+        try {
+          const res = await runBacktest(sym);
+          renderBt(res, out);
+        } catch (e) { if (out) out.textContent = 'Cascade backtest indisponible : ' + (e.message || e); }
+        btn.disabled = false;
+      });
+    }
     return el;
   }
 
