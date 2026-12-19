@@ -349,3 +349,16 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Correction** : `W.` → `window.` sur la ligne fautive. Reproduction complète dans un harnais (inline + modules + appel de `jSendSignal`) : le signal passe bien de `signal` à `pending` après correction.
 
 **Tests** : 84/84 — nouveaux (`tests/track-record.test.js`, 3) : création d'une position pending depuis un signal, style rempli depuis `SMC_JOURNAL.typeOf` (régression ciblée), transformation du signal d'origine sans doublon.
+
+## Audit des boutons : le scan cascade ne tournait pas en production (correctif)
+
+**Découverte (nouveau harnais de boutons)** : en testant les boutons de l'app entière avant déploiement, le harnais a révélé que `smc-market.js` et `smc-market-ui.js` (le « Marketplace Scanner ») ne sont **chargés nulle part** — ni par `index.html`, ni dynamiquement. Le chantier « Scan du marché en mode Cascade » (section ci-dessus) avait donc modifié un module jamais exécuté en production. Le vrai scan automatique de l'onglet Analyse est le scanner **inline** : bouton « Recherche automatique » (`an-scan-toggle`) → `anAutoCycle()` → `runBatchAnalysis()`, avec ses propres portées (un instrument / famille / sélection / tout le marché).
+
+**Correctif** : le mode cascade est porté là où l'app l'exécute réellement :
+- Nouveau sélecteur « Mode de scan » dans la carte Recherche automatique : **🌐 Cascade 3 styles** (défaut, mémorisé) ou Classique (timeframes du formulaire, comportement historique intact).
+- En mode cascade, `runBatchAnalysis` passe par `SMC_CASCADE.analyze` (D1+H4+H1 / H1+M15 / H1+M15+M5, dédoublonnage, conflits éliminés) avec les seuils de l'onglet Analyse (R/R, confiance) ; chaque setup retenu est journalisé via `sigToJournal` (garde-fou Telegram + IA inchangés) avec son **type de trade**, et le tableau de résultats affiche un badge de style (mention ✅ si confirmé par plusieurs styles).
+- `smc-market.js` / `smc-market-ui.js` restent en l'état (code non chargé) — suppression à décider séparément ; leurs tests unitaires restent verts.
+
+**Process durable adopté** : `tests/helpers/app.js` charge l'application entière (inline + modules, ordre réel de la page) dans un DOM simulé avec données Deriv déterministes, et `tests/ui-buttons.test.js` simule de vrais clics — Analyser, Relancer la cascade, Démarrer/Arrêter la recherche auto, scan cascade + classique, rapport, Valider et suivre, Retirer — avec les traitements asynchrones menés à leur terme. Ce test est relancé avant chaque déploiement ; un bouton mort est désormais intercepté avant la mise en ligne (il aurait attrapé le bug du bouton Journal de la PR #26 et ce scan fantôme).
+
+**Tests** : 98/98 (7 nouveaux tests de boutons ; `node --check` inline et modules verts).

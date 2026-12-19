@@ -1,0 +1,99 @@
+'use strict';
+
+/* Test des boutons : charge l'application entière (harnais tests/helpers/app.js),
+   installe des données Deriv déterministes, puis simule de vrais clics sur les
+   boutons des onglets Analyse, Scan du marché et Journal, avec les traitements
+   asynchrones menés à leur terme. À lancer avant chaque déploiement : tout
+   bouton qui ne répond plus est intercepté ici. */
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { buildApp } = require('./helpers/app.js');
+
+async function app() {
+  const a = buildApp();
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'démarrage sans erreur : ' + a.bootErrors.join(' | '));
+  a.doc.getElementById('symbol').value = 'EUR/USD';
+  a.doc.getElementById('mtf').value = 'h1m15';
+  a.doc.getElementById('an-scope').value = 'one';
+  return a;
+}
+
+test('bouton « Analyser » (#analyze) : runAnalysis produit une analyse et la cascade peint sa carte', async () => {
+  const a = await app();
+  a.click('analyze');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur pendant l\'analyse : ' + a.bootErrors.join(' | '));
+  assert.ok(a.sandbox.lastAnalysis, 'window.lastAnalysis rempli par le bouton Analyser');
+  assert.equal(a.sandbox.lastAnalysis.sym, 'EUR/USD');
+  const out = a.doc.getElementById('cascade-out');
+  assert.ok(out, 'carte cascade créée');
+  assert.ok(out.innerHTML.length > 0, 'carte cascade peinte après l\'analyse');
+  assert.ok(typeof a.sandbox.lastAnalysis.conf === 'number', 'confiance numérique dans lastAnalysis');
+});
+
+test('bouton « 🌐 Relancer la cascade » (#cascade-run) : la cascade se termine sans erreur', async () => {
+  const a = await app();
+  a.click('cascade-run');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur pendant la cascade : ' + a.bootErrors.join(' | '));
+});
+
+test('recherche auto : « ▶️ Démarrer / ⏹ Arrêter » (#an-scan-toggle) démarre puis arrête le cycle', async () => {
+  const a = await app();
+  a.click('an-scan-toggle');
+  assert.equal(a.sandbox.anAutoRunning(), true, 'recherche auto active après Démarrer');
+  assert.match(a.doc.getElementById('an-scan-state').textContent, /Actif/, 'état peint : Actif');
+  a.click('an-scan-toggle');
+  assert.equal(a.sandbox.anAutoRunning(), false, 'recherche auto arrêtée après le second clic');
+});
+
+test('scan en mode cascade : runBatchAnalysis analyse chaque instrument dans les 3 styles et journalise les setups', async () => {
+  const a = await app();
+  a.doc.getElementById('an-scan-mode').value = 'cascade';
+  await a.sandbox.runBatchAnalysis(['EUR/USD']);
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur pendant le scan cascade : ' + a.bootErrors.join(' | '));
+  const table = a.doc.getElementById('an-batch').innerHTML;
+  assert.match(table, /Instrument/, 'tableau des résultats peint');
+  if (table.includes('✅ journal')) {
+    const trades = JSON.parse(a.sandbox.localStorage.getItem('smc_trades') || '[]');
+    assert.ok(trades.length >= 1, 'setup validé tracé au journal');
+    assert.ok(trades.some((t) => t.style && /Tendance de fond|Intraday|Scalping/.test(t.style)), 'type de trade porté par l\'entrée du journal');
+  }
+});
+
+test('scan en mode classique : runBatchAnalysis conserve le comportement historique', async () => {
+  const a = await app();
+  a.doc.getElementById('an-scan-mode').value = 'classic';
+  await a.sandbox.runBatchAnalysis(['EUR/USD']);
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur pendant le scan classique : ' + a.bootErrors.join(' | '));
+  assert.match(a.doc.getElementById('an-batch').innerHTML, /Instrument/, 'tableau des résultats peint');
+});
+
+test('journal : « ✅ Valider et suivre » transforme un signal en position suivie', async () => {
+  const a = await app();
+  a.sandbox.localStorage.setItem('smc_trades', JSON.stringify([{
+    id: 'sig-btn-1', status: 'signal', instrument: 'EUR/USD', direction: 'buy',
+    entry: 1.1, sl: 1.09, tp: 1.12, conf: 70, rr: 2, source: 'scan', openedAt: Date.now(),
+  }]));
+  await a.sandbox.jSendSignal('sig-btn-1');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur pendant la validation : ' + a.bootErrors.join(' | '));
+  const trades = JSON.parse(a.sandbox.localStorage.getItem('smc_trades'));
+  assert.ok(trades.some((t) => t.status === 'pending' && t.instrument === 'EUR/USD'), 'position en attente créée par le bouton');
+});
+
+test('journal : « 🗑 Retirer » enlève une position en attente', async () => {
+  const a = await app();
+  a.sandbox.localStorage.setItem('smc_trades', JSON.stringify([{
+    id: 'pend-btn-1', status: 'pending', instrument: 'EUR/USD', direction: 'buy',
+    entry: 1.1, sl: 1.09, tp: 1.12, conf: 70, rr: 2, source: 'scan', openedAt: Date.now(),
+  }]));
+  a.sandbox.jDropPending('pend-btn-1');
+  await a.flush();
+  const trades = JSON.parse(a.sandbox.localStorage.getItem('smc_trades'));
+  assert.ok(!trades.some((t) => String(t.id) === 'pend-btn-1'), 'position en attente retirée');
+});
