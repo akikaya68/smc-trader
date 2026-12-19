@@ -279,3 +279,18 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Implémentation** (`agnes-vision.js`) : le modèle vision doit désormais lire le timeframe affiché sur le graphique (en-tête « 1D », « 4H », « 1h », « 15m », « 5m »…) et le rapporter dans le champ `tf` du JSON. `AGNES_VISION.normTf` (pur, testé) convertit les formats courants vers D1/H4/H1/M15/M5 ; formats inconnus (semainier « W1 », « ? », vide) → non détecté. Priorité : TF **lu sur l'image** > TF choisi par l'utilisateur > inconnu (affiché comme tel). Le sélecteur par image devient « Auto (détecté) » par défaut, conservé comme override. La fusion multi-TF utilise le TF détecté ; une image sans TF détectable reste exploitable (rang 0) mais sa source est affichée honnêtement sur la carte.
 
 **Tests** : 75/75 — 4 nouveaux : conversions `normTf`, TF détecté prioritaire sur le choix, repli sur le choix puis « inconnu », fusion avec sources mixtes.
+
+## IA : sélection automatique du modèle + repli en chaîne
+
+**Demande** : le modèle doit être choisi par l'application et, si un modèle ne répond pas, un autre doit répondre (surtout en cascade et pour l'onglet Photos).
+
+**Implémentation** (`agnes-config.js`, `agnes-client.js`, `agnes-ui.js`) :
+- `AGNES_CONFIG.MODEL_CHAINS` : chaîne ordonnée de modèles par fournisseur, chaque entrée étant marquée `vision:true` ou non (offres gratuites à vérifier côté éditeur — disponibilité et quotas évoluent). Défaut Gemini porté de `gemini-2.0-flash` à `gemini-2.5-flash` (des sources signalent l'arrêt de 2.0 Flash en 2026).
+- `AGNES_CONFIG.chainFor(provider, 'text'|'vision')` : la chaîne filtrée pour la tâche — les appels images n'essaient que des modèles vision.
+- `agnes-client.callChat` : essaie le modèle configuré, puis enchaîne la chaîne sur erreurs **réessayables** (404 modèle retiré, 429 quota, timeout, réseau, 5xx, réponse vide). Une erreur **AUTH (401/403)** arrête tout — inutile d'essayer d'autres modèles avec une clé invalide. Pas de relance du même modèle. Résultat annoté `attemptsTried` / `fallbackUsed` / modèle réellement utilisé.
+- `autoModel` (défaut **activé**) : l'application choisit ; désactivable par case à cocher dans Réglages → IA (« Modèle choisi par l'application »), qui coupe alors tout repli. L'état affiche la chaîne de repli.
+- La cascade, le Coach, la scorecard et l'onglet Photos passent tous par `callChat` : ils héritent du repli sans modification.
+
+**Honnêteté** : le repli reste chez le fournisseur configuré (une seule clé API est stockée) ; un repli multi-fournisseurs exigerait plusieurs clés. Les chaînes reflètent des informations tierces susceptibles d'évoluer — une erreur 404 sur un modèle retiré est justement le cas que le repli absorbe.
+
+**Tests** : 81/81 — nouveaux (`tests/model-fallback.test.js`, 6) : chaînes par fournisseur (vision filtrée, texte complet, fournisseur sans vision, inconnu), repli 404 → modèle suivant (avec `fallbackUsed` et modèle servi), pas de repli si autoModel désactivé, AUTH sans nouvel essai, appel vision → chaîne vision, épuisement total → erreur honnête.
