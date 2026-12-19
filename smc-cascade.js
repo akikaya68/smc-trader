@@ -98,11 +98,15 @@
   }
 
   /* ── Analyse cascade d'un instrument (navigateur) ────────────────────────── */
+  /* opts : { minRR, minConf, delayMs, stopFloor, atrFn } — les seuils passés
+     explicitement (scanner du marché) priment sur les champs de l'onglet Analyse. */
   async function analyze(symbol, opts) {
     opts = opts || {};
     if (typeof W.getCandles !== 'function') throw new Error('moteur de données indisponible (getCandles non exposé)');
-    const minRR = +((W.document && W.document.getElementById('an-rr')) || {}).value || 2;
-    const minConf = +((W.document && W.document.getElementById('an-conf')) || {}).value || 0;
+    const $v = (id, d) => { const e = (W.document && W.document.getElementById(id)) || null; const n = e ? +e.value : NaN; return Number.isFinite(n) ? n : d; };
+    const minRR = opts.minRR != null && Number.isFinite(+opts.minRR) ? +opts.minRR : $v('an-rr', 2);
+    const minConf = opts.minConf != null && Number.isFinite(+opts.minConf) ? +opts.minConf : $v('an-conf', 0);
+    const delayMs = Number.isFinite(+opts.delayMs) ? Math.max(0, +opts.delayMs) : 150;
     const allTfs = ['D1', 'H4', 'H1', 'M15', 'M5'];
     const resByTf = {}, candlesByTf = {};
     for (const tf of allTfs) {
@@ -111,7 +115,7 @@
         const r = W.analyzeTF ? W.analyzeTF(c) : null;
         if (r) { resByTf[tf] = r; candlesByTf[tf] = c; }
       } catch (e) { /* un TF manquant retire seulement les styles qui l'exigent */ }
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, delayMs));
     }
     const raw = [], diag = [];
     for (const key of ORDER) {
@@ -132,18 +136,20 @@
       const lv = W.levels ? W.levels(subset, syn, px) : null;
       if (!lv || !(lv.rrNum >= minRR)) { diag.push({ key, label, note: syn.signal + ' : R/R ' + (lv && Number.isFinite(lv.rrNum) ? lv.rrNum.toFixed(2) : '?') + ' < minimum ' + minRR }); continue; }
       if (W.SMC_DECIDE) {
-        const d = W.SMC_DECIDE.decide(subset, syn, px, W.SMC_DECIDE.settings({ mtf: st.mode, minRR, minConf }));
+        const d = W.SMC_DECIDE.decide(subset, syn, px, W.SMC_DECIDE.settings({ mtf: st.mode, minRR, minConf, stopFloor: opts.stopFloor }));
         if (!d.ok) { diag.push({ key, label, note: syn.signal + ' refusé par le moteur : ' + d.reason }); continue; }
       }
-      raw.push({ sym: symbol, style: key, signal: syn.signal, en: lv.en, sl: lv.sl, tp: lv.tp, rr: lv.rr, rrNum: lv.rrNum, conf: syn.conf });
+      const atr = typeof opts.atrFn === 'function' ? opts.atrFn(candles) : null;
+      raw.push({ sym: symbol, style: key, signal: syn.signal, en: lv.en, sl: lv.sl, tp: lv.tp, rr: lv.rr, rrNum: lv.rrNum, conf: syn.conf, atr });
       diag.push({ key, label, note: '✅ ' + syn.signal + ' retenu (conf ' + syn.conf + '% · R/R 1:' + (Number.isFinite(lv.rrNum) ? lv.rrNum.toFixed(2) : '?') + ')' });
     }
     return { symbol, raw, deduped: dedupeSignals(raw), diag };
   }
 
   /* ── Envoi Telegram : corrélation + IA + type de trade ───────────────────── */
-  async function sendIfValidated(sig) {
+  async function sendIfValidated(sig, source) {
     const out = { sig, sent: false, why: '' };
+    const src = source || 'cascade';
     try {
       if (W.SMC_CORR && typeof W.SMC_CORR.liveVerdict === 'function') {
         const v = await W.SMC_CORR.liveVerdict(sig.sym, sig.signal);
@@ -157,7 +163,7 @@
       let rec = null;
       try {
         rec = await Promise.race([
-          E.auditSignal(sig, { source: 'cascade', timeframe: sig.styles.join('+'), mtfTrend: W.__SMC_TREND_TEXT__ || '', styles: sig.styles.map(styleLabel), mergedCount: sig.mergedCount != null ? sig.mergedCount : sig.styles.length }),
+          E.auditSignal(sig, { source: src, timeframe: sig.styles.join('+'), mtfTrend: W.__SMC_TREND_TEXT__ || '', styles: sig.styles.map(styleLabel), mergedCount: sig.mergedCount != null ? sig.mergedCount : sig.styles.length }),
           new Promise((r) => setTimeout(() => r(null), AUDIT_TIMEOUT_MS)),
         ]);
       } catch (e) { }
@@ -171,8 +177,8 @@
       return out;
     }
     const types = typeText(sig);
-    const head = '📡 *CASCADE — ' + (sig.sym || '?') + '* · Type : *' + types + '*' + (sig.confirmed ? ' · ✅ Setup confirmé (' + sig.mergedCount + ' styles)' : '');
-    const ok = await W.tgSendSignal(sig, 'cascade', head);
+    const head = '📡 *' + (src === 'cascade' ? 'CASCADE' : 'SCAN CASCADE') + ' — ' + (sig.sym || '?') + '* · Type : *' + types + '*' + (sig.confirmed ? ' · ✅ Setup confirmé (' + sig.mergedCount + ' styles)' : '');
+    const ok = await W.tgSendSignal(sig, src, head);
     out.sent = !!ok;
     if (!ok) out.why = 'envoi Telegram échoué';
     return out;

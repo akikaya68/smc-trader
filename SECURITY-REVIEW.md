@@ -327,6 +327,19 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 
 **Tests** : 81/81 (test client mis à jour : appel vision = chaîne vision directement).
 
+## Scan du marché en mode Cascade 3 styles
+
+**Demande** : le scan automatique de l'onglet Analyse n'analysait qu'un seul réglage de timeframes par actif ; il doit désormais exécuter la cascade complète (Tendance de fond D1+H4+H1 → Intraday H1+M15 → Scalping H1+M15+M5) sur chaque actif scanné, avec les mêmes conditions de scan (portée marché/familles/sélection, intervalle, seuils confiance et R/R du panneau).
+
+**Changement** :
+- `smc-market.js` : nouvelle option `scanMode` (défaut `cascade`, « Classique » = ancien comportement conservé). En mode cascade, chaque actif passe par `SMC_CASCADE.analyze` (bougies chargées une fois par TF, dédoublonnage : doublons fusionnés avec styles listés + meilleurs niveaux, conflits de sens éliminés). Les setups dédoublonnés passent ensuite les garde-fous propres au scan : plancher de SL et filtre ATR identiques au mode classique. Les alertes validées entrent au journal **avec leur type de trade** (styles fusionnés) et partent sur Telegram via les **mêmes règles que la cascade** : corrélation non contredite + garde-fou IA (`verdictAllows`), message avec type de trade et mention « confirmé ».
+- `smc-cascade.js` : `analyze(symbol, opts)` accepte des seuils explicites (`minRR`, `minConf`), un délai par TF, un plancher de SL et une fonction ATR (le scanner passe les siens, les champs de l'onglet Analyse restent le défaut) ; `sendIfValidated(sig, source)` paramètre la source (`scan` vs `cascade`) pour une traçabilité honnête au journal.
+- `smc-market-ui.js` : sélecteur « Mode de scan » (Cascade 3 styles par défaut / Classique), le choix de timeframes n'apparaît qu'en mode Classique.
+
+**Limite assumée** : la cascade charge 5 TF par actif (contre 2-3 avant) — un scan complet est plus lent ; la limite par scan du panneau reste le réglage qui contrôle la durée. Le plafond d'appels IA journalier s'applique : seuls les setups dédoublonnés et validés déclenchent un audit.
+
+**Tests** : 88/88 (nouveau `tests/market-cascade.test.js` : mode par défaut, typage des alertes, garde-fous SL/ATR, bout-en-bout scanOnce cascade journalisé + envoyé via les règles de la cascade, refus plancher de SL non envoyé, mode classic intact).
+
 ## Journal : bouton « Valider et suivre » réparé (régression W is not defined)
 
 **Constat** : cliquer sur « ✅ Valider et suivre » dans l'onglet Journal ne faisait rien — aucun toast, aucune position créée, erreur silencieuse dans la console : `ReferenceError: W is not defined`.

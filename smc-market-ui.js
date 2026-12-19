@@ -77,7 +77,11 @@
           </select></div>
         <div class="field"><label for="mk-every">Intervalle</label>
           <select id="mk-every"><option value="5">5 min</option><option value="15" selected>15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></div>
-        <div class="field"><label for="mk-mtf">Timeframes (comme Analyse)</label>
+        <div class="field"><label for="mk-scanmode">Mode de scan</label>
+          <select id="mk-scanmode"><option value="cascade" selected>🌐 Cascade 3 styles</option><option value="classic">Classique (1 réglage TF)</option></select></div>
+      </div>
+      <div class="grid3">
+        <div class="field" id="mk-mtf-wrap"><label for="mk-mtf">Timeframes (mode classique)</label>
           <select id="mk-mtf"><option value="h4h1">H4 + H1</option><option value="h1m15" selected>H1 + M15</option><option value="h1m15m5">H1 + M15 + M5</option><option value="h4h1m5">H4 + H1 + M5</option></select></div>
       </div>
       <div id="mk-families-wrap" class="field" hidden><label>Familles</label><div class="groups" id="mk-families"></div></div>
@@ -100,7 +104,7 @@
       <button class="btn primary" id="mk-toggle">▶️ Démarrer le scan du marché</button>
       <button class="btn" id="mk-once">🎯 Scanner maintenant</button>
       <p class="hint" id="mk-state">Inactif</p>
-      <p class="hint">Chaque 15 min : tout le marché (ou familles / sélection), mêmes règles que l'onglet Analyse. Les signaux valides entrent au journal comme alertes (aucune position automatique) et partent sur Telegram. Filtres anti-bruit : confiance, R/R, volatilité, week-end.</p>
+      <p class="hint"><b>🌐 Cascade 3 styles</b> (par défaut) : chaque actif scanné est analysé dans les 3 styles — Tendance de fond (D1+H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5) — avec les mêmes seuils que le scan (confiance, R/R). Les doublons entre styles sont fusionnés (type de trade listé, meilleurs niveaux) et les conflits de sens éliminés. L'envoi Telegram suit les mêmes règles que la cascade : corrélation + garde-fou IA, avec le type de trade. Mode « Classique » : un seul réglage de timeframes, comme avant. La cascade est plus lente (5 TF par actif) : réduis la limite par scan si besoin.</p>
     `;
     host.insertBefore(card, host.firstChild);
 
@@ -124,15 +128,19 @@
     const cfg = M.cfg();
     const set = (id, v) => { const e = $(id); if (e) e.value = v; };
     set('mk-mode', cfg.mode); set('mk-every', cfg.every); set('mk-mtf', cfg.mtf);
+    set('mk-scanmode', cfg.scanMode || 'cascade');
     set('mk-rr', cfg.rr); set('mk-conf', cfg.conf); set('mk-scope', cfg.scopeLimit);
     $('mk-atr').checked = !!cfg.filterATR; $('mk-week').checked = !!cfg.weekdaysOnly;
 
     const toggleBlocks = () => {
       $('mk-families-wrap').hidden = $('mk-mode').value !== 'families';
       $('mk-select-wrap').hidden = $('mk-mode').value !== 'selection';
+      const mtfWrap = $('mk-mtf-wrap');
+      if (mtfWrap) mtfWrap.hidden = ($('mk-scanmode').value || 'cascade') !== 'classic';
     };
     toggleBlocks();
     $('mk-mode').onchange = () => { toggleBlocks(); if ($('mk-mode').value === 'selection') renderSymbols(); M.saveCfg(read()); };
+    $('mk-scanmode').onchange = () => { toggleBlocks(); M.saveCfg(read()); };
     ['mk-every', 'mk-mtf', 'mk-rr', 'mk-conf', 'mk-scope'].forEach((id) => {
       $(id).onchange = () => { M.saveCfg(read()); };
     });
@@ -162,6 +170,7 @@
   function read() {
     return {
       mode: $('mk-mode').value, every: +$('mk-every').value, mtf: $('mk-mtf').value,
+      scanMode: $('mk-scanmode') ? $('mk-scanmode').value : 'cascade',
       rr: +$('mk-rr').value || 2, conf: +$('mk-conf').value || 55,
       scopeLimit: +$('mk-scope').value || 120,
       filterATR: $('mk-atr').checked, weekdaysOnly: $('mk-week').checked,
