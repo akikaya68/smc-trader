@@ -135,7 +135,29 @@
         return '<details style="margin:6px 0;border-bottom:1px solid var(--line);padding-bottom:6px"><summary>' + when + ' — ' + esc(r.instrument || '?') + kindLabel + ' · ' + badge(A.assessment) + ' · ' + A.recommendation + '</summary>' + assessmentCard(r) + '</details>';
       }).join('');
     }
+    /* Détection du fournisseur d'après la clé collée : une clé sk-or-…
+       doit partir vers OpenRouter, gsk_… vers Groq, AIza… vers Gemini —
+       sinon l'appellerait avec la clé du mauvais service (401 AUTH). */
+    const KEY_PROVIDERS = [
+      { prefix: 'sk-or-', provider: 'openrouter' },
+      { prefix: 'gsk_', provider: 'groq' },
+      { prefix: 'AIza', provider: 'gemini' },
+    ];
+    function syncKeyProvider() {
+      const key = ($('agn-key').value || '').trim();
+      const hit = KEY_PROVIDERS.find((p) => key.indexOf(p.prefix) === 0);
+      if (!hit) return false;
+      if ((C.cfg().provider || '') === hit.provider) return false;
+      C.setKey(key);
+      C.applyProvider(hit.provider);
+      loadCfg();
+      const lbl = (C.PROVIDERS[hit.provider] || {}).label || hit.provider;
+      $('agn-state').textContent = '🔁 Clé « ' + hit.prefix + '… » détectée : fournisseur basculé sur ' + lbl + '. Enregistre puis teste la connexion.';
+      return true;
+    }
+    $('agn-key').addEventListener('change', syncKeyProvider);
     $('agn-save').addEventListener('click', () => {
+      syncKeyProvider();
       C.setKey($('agn-key').value);
       C.saveCfg({
         provider: $('agn-provider').value,
@@ -150,12 +172,13 @@
       if (W.toast) W.toast('Configuration Agnes enregistrée ✓');
     });
     $('agn-test').addEventListener('click', async () => {
+      syncKeyProvider();
       C.setKey($('agn-key').value);
       $('agn-state').textContent = 'Test en cours…';
       const r = await W.AGNES_CLIENT.testConnection();
       $('agn-state').textContent = r.ok
         ? '✅ Connexion OK (' + (r.latencyMs || '?') + ' ms, modèle ' + r.model + ').'
-        : '❌ ' + (r.why || 'échec du test');
+        : '❌ ' + (r.why || 'échec du test') + ((r.code === 'AUTH' || /401|403/.test(r.why || '')) ? ' — vérifie que le fournisseur correspond à ta clé (clé sk-or-… = OpenRouter, gsk_… = Groq, AIza… = Gemini).' : '');
     });
     $('agn-clear').addEventListener('click', () => { if (confirm('Effacer tout l\'historique Agnes ?')) { E.clearHistory(); renderHistory(); renderUsage(); } });
     loadCfg(); renderState(); renderUsage(); renderHistory();
