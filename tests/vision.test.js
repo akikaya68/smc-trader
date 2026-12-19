@@ -98,3 +98,50 @@ test('mergeVisionResults : tous les TF d’accord, le plus fin fournit les nivea
   assert.equal(m.en, 3);
   assert.equal(m.conf, 70);
 });
+
+test('normTf : conversion des formats lus sur les graphiques', () => {
+  assert.equal(V.normTf('15m'), 'M15');
+  assert.equal(V.normTf('M15'), 'M15');
+  assert.equal(V.normTf('1D'), 'D1');
+  assert.equal(V.normTf('Daily'), 'D1');
+  assert.equal(V.normTf('4h'), 'H4');
+  assert.equal(V.normTf('H4'), 'H4');
+  assert.equal(V.normTf('240'), 'H4');
+  assert.equal(V.normTf('1h'), 'H1');
+  assert.equal(V.normTf('H1'), 'H1');
+  assert.equal(V.normTf('60'), 'H1');
+  assert.equal(V.normTf('5m'), 'M5');
+  assert.equal(V.normTf('M5'), 'M5');
+  assert.equal(V.normTf('?'), null);
+  assert.equal(V.normTf(''), null);
+  assert.equal(V.normTf('W1'), null);
+});
+
+test('normalizeVision : TF auto-détecté depuis l\'image, prioritaire sur le choix', () => {
+  const a = V.normalizeVision({ signal: 'VENTE', en: 100, sl: 101, tp: 97, conf: 60, tf: '15m', readable: true }, { symbol: 'X', tf: 'AUTO' });
+  assert.equal(a.ok, true);
+  assert.equal(a.tf, 'M15');
+  assert.equal(a.tfSource, 'lu sur l\'image');
+  const b = V.normalizeVision({ signal: 'VENTE', en: 100, sl: 101, tp: 97, conf: 60, tf: '1D', readable: true }, { symbol: 'X', tf: 'H1' });
+  assert.equal(b.tf, 'D1');
+  assert.equal(b.tfSource, 'lu sur l\'image');
+});
+
+test('normalizeVision : TF absent de l\'image → repli sur le choix, sinon inconnu', () => {
+  const a = V.normalizeVision({ signal: 'ACHAT', en: 10, sl: 9.8, tp: 10.6, conf: 50, tf: '?', readable: true }, { tf: 'H4' });
+  assert.equal(a.tf, 'H4');
+  assert.equal(a.tfSource, 'choisi');
+  const b = V.normalizeVision({ signal: 'ATTENDRE', conf: 30, tf: '?', readable: true }, { tf: 'AUTO' });
+  assert.equal(b.tf, '');
+  assert.equal(b.tfSource, 'inconnu');
+});
+
+test('mergeVisionResults : fusion fonctionne avec les TF auto-détectés (source mélangée)', () => {
+  const m = V.mergeVisionResults([
+    { ok: true, signal: 'VENTE', en: 100, sl: 101, tp: 97, rrNum: 3, conf: 65, tf: 'H4', tfSource: 'lu sur l\'image' },
+    { ok: true, signal: 'VENTE', en: 100.1, sl: 100.8, tp: 98.5, rrNum: 2.7, conf: 55, tf: 'M5', tfSource: 'choisi' },
+  ]);
+  assert.equal(m.signal, 'VENTE');
+  assert.equal(m.tf, 'M5');
+  assert.equal(m.en, 100.1);
+});
