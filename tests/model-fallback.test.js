@@ -85,11 +85,10 @@ test('callChat : clé invalide (401) — aucun essai supplémentaire', async () 
   assert.equal(calls, 1);
 });
 
-test('callChat : appel vision → la chaîne de repli est la chaîne vision', async () => {
+test('callChat : appel vision → chaîne vision directement (pas de tentative sur le modèle texte)', async () => {
   const models = [];
   const { C, CL } = makeSandbox((url, opts) => {
-    const body = JSON.parse(opts.body);
-    const m = body.model;
+    const m = JSON.parse(opts.body).model;
     models.push(m);
     if (m === 'llama-3.3-70b-versatile') return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
     return Promise.resolve({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }], usage: {} }) });
@@ -98,7 +97,8 @@ test('callChat : appel vision → la chaîne de repli est la chaîne vision', as
   C.saveCfg({ provider: 'groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' });
   const r = await CL.callChat({ user: 'lis ce graphique', images: ['data:image/png;base64,AAAA'] });
   assert.equal(r.ok, true);
-  assert.equal(models[1], 'meta-llama/llama-4-scout-17b-16e-instruct');
+  assert.equal(r.model, 'meta-llama/llama-4-scout-17b-16e-instruct');
+  assert.equal(JSON.stringify(models), JSON.stringify(['meta-llama/llama-4-scout-17b-16e-instruct']));
 });
 
 test('callChat : tout échoue → dernière erreur honnête', async () => {

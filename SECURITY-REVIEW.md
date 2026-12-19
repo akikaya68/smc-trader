@@ -315,3 +315,14 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Correction** (`agnes-ui.js`) : le préfixe de la clé déclenche la bascule automatique du fournisseur (`sk-or-` → OpenRouter, `gsk_` → Groq, `AIza` → Gemini), à la modification du champ et avant « Enregistrer » / « Tester la connexion ». Le message d'échec AUTH rappelle désormais la correspondance préfixe ↔ fournisseur. CORS vérifié depuis l'origine du site : OpenRouter répond `access-control-allow-origin: *` — les appels navigateur sont autorisés.
 
 **Tests** : 81/81.
+
+## 📸 Photos : fiabilité des analyses multi-images
+
+**Constat** : 6 images envoyées → « aucune image exploitable ». Causes trouvées dans le code et corrigées :
+1. **Anti-rafale non respecté entre les images** : l'appel IA impose un intervalle minimum (20 s par défaut) ; la boucle envoyait les images l'une après l'autre → les appels 2..n étaient refusés localement (RATE_LIMITED) avant même de partir. Corrigé : espacement effectif entre chaque image + réessai unique après attente si un appel est bloqué.
+2. **Modèle texte essayé sur les appels images** : avec la sélection automatique, le modèle configuré (parfois texte) était tenté en premier sur chaque image — un appel gaspillé par image. Corrigé : un appel avec images essaie directement la chaîne vision du fournisseur (si elle existe).
+3. **Photos pleine taille** : une photo de téléphone en data-URL pèse plusieurs Mo. Corrigé : réduction côté navigateur (canvas, 1600 px max, JPEG 0,85) avant envoi, sans échec bloquant si canvas est indisponible.
+
+**Conséquence d'usage honnête** : avec l'espacement anti-rafale, analyser 6 images prend environ 2 minutes (progression affichée « 3/6 : … ») et consomme 6 appels du plafond journalier. Les échecs par image restent listés individuellement avec leur raison exacte.
+
+**Tests** : 81/81 (test client mis à jour : appel vision = chaîne vision directement).
