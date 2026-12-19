@@ -1186,6 +1186,7 @@ window.jSendSignal=async function(id){
 };
 
 window.jDropSignal=function(id){const j=trades().filter(x=>String(x.id)!==String(id));saveTrades(j);renderJournal();toast('Signal retiré','warn',2000);};
+function jTypeTag(t){const s=t&&t.style;if(!s)return'';const c=s.indexOf('Tendance')===0?'#3d6fb4':s==='Intraday'?'#d9a21b':s==='Scalping'?'#8e6fd6':'#6b7686';return '<span style="background:'+c+';color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">'+esc(s)+'</span>';}
 function renderJournal(){
  const all=trades();
  const open=all.filter(t=>t.status==='open');
@@ -1198,13 +1199,11 @@ function renderJournal(){
  setN('n-refused',refused.length);setN('n-closed',closed.length);
  /* --- positions en attente de déclenchement --- */
  if($('pending-list'))$('pending-list').innerHTML=pending.length?pending.map(t=>
-  '<div class="trade be"><div class="t1"><span>'+esc(t.instrument)+'</span>'+
-  jTag(t.direction==='buy'?'ACHAT (limit)':'VENTE (limit)','#d9a21b')+'</div>'+jLevels(t)+
+  '<div class="trade be"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTypeTag(t)+jTag(t.direction==='buy'?'ACHAT (limit)':'VENTE (limit)','#d9a21b')+'</div>'+jLevels(t)+
   '</div>').join(''):'<div class="empty">Aucune position en attente</div>';
  /* --- signaux non tradés --- */
  if($('signal-list'))$('signal-list').innerHTML=signals.length?signals.map(t=>
-  '<div class="trade"><div class="t1"><span>'+esc(t.instrument)+'</span>'+
-  jTag(t.direction==='buy'?'ACHAT':'VENTE',t.direction==='buy'?'#1f9d63':'#d64545')+'</div>'+jLevels(t)+
+  '<div class="trade"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTypeTag(t)+jTag(t.direction==='buy'?'ACHAT':'VENTE',t.direction==='buy'?'#1f9d63':'#d64545')+'</div>'+jLevels(t)+
   '<div class="hint">Motif : '+esc(t.reason||'signal non tradé')+(t.source?' · source : '+esc(t.source):'')+'</div>'+
   '<div class="acts"><button class="btn" onclick="jSendSignal(\''+esc(String(t.id))+'\')">✅ Valider et suivre</button>'+
   '<button class="btn bad" onclick="jDropSignal(\''+esc(String(t.id))+'\')">🗑 Retirer</button></div></div>').join(''):'<div class="empty">Aucun signal en attente de décision</div>';
@@ -1214,14 +1213,14 @@ function renderJournal(){
   '<div class="hint down">'+esc(t.reason||'refusé')+'</div></div>').join(''):'<div class="empty">Aucun refus</div>';
  $('open-list').innerHTML=open.length?open.map(t=>{
   const cur=t.currentPrice||t.entry,p=pnlOf(t,cur);
-  return `<div class="trade"><div class="t1"><span>${esc(t.instrument)}</span><span class="tag ${t.direction==='buy'?'bull':'bear'}">${t.direction==='buy'?'ACHAT':'VENTE'}</span></div>
+  return `<div class="trade"><div class="t1"><span>${esc(t.instrument)}${jTypeTag(t)}</span><span class="tag ${t.direction==='buy'?'bull':'bear'}">${t.direction==='buy'?'ACHAT':'VENTE'}</span></div>
   <div class="pr"><div>Entrée<b class="mono">${fmt(t.entry)}</b></div><div>SL${t.beMoved?' (BE)':''}<b class="mono">${fmt(t.sl)}</b></div><div>TP<b class="mono">${fmt(t.tp)}</b></div></div>
   <div class="row" style="border:0;padding:6px 0 0"><span>Prix ${fmt(cur)}</span><b class="${p.dollars>=0?'up':'down'}">${p.pips>0?'+':''}${p.pips} pips</b></div>
   ${routeBar(t.entry,t.sl,t.tp,cur,t.direction)}<div class="acts"><button class="btn" onclick="closeManual('${t.id}','tp')">TP</button><button class="btn" onclick="closeManual('${t.id}','be')">BE</button><button class="btn bad" onclick="closeManual('${t.id}','sl')">SL</button></div></div>`;
  }).join(''):'<div class="empty">Aucune position ouverte</div>';
  $('closed-list').innerHTML=closed.length?closed.map(t=>{
   const p=t.pnl||{dollars:0};const lbl=t.result==='tp'?'✅ TP':t.result==='be'?'⚖️ BE':t.result==='cancel'?'⛔ Annulé':'❌ SL';
-  return `<div class="trade ${t.result}"><div class="t1"><span>${esc(t.instrument)}</span><span>${lbl}</span></div>
+  return `<div class="trade ${t.result}"><div class="t1"><span>${esc(t.instrument)}${jTypeTag(t)}</span><span>${lbl}</span></div>
   <div class="pr"><div>Entrée<b class="mono">${fmt(t.entry)}</b></div><div>Sortie<b class="mono">${fmt(t.exitPrice)}</b></div><div>P&amp;L<b class="${p.dollars>=0?'up':'down'}">${fmtMoney(p.dollars)}</b></div></div>
   <div class="hint">${new Date(t.closedAt).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div></div>`;
  }).join(''):'<div class="empty">Aucune position fermée</div>';
@@ -2376,6 +2375,7 @@ init();
   <script src="agnes-workbench.js"></script>
   <script src="smc-agnes-scorecard.js"></script>
   <script src="agnes-coach.js"></script>
+  <script src="smc-journal-report.js"></script>
   <script src="smc-mtf-bg.js"></script>
   <script src="smc-cascade.js"></script>
 </body>

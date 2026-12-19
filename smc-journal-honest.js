@@ -24,8 +24,25 @@
 
   /* Ajoute une entrée au journal en respectant la règle d'honnêteté.
      kind : 'refused' | 'signal' */
-  function modeLabel(mode) {
-    return ({ d1h4h1: 'Tendance de fond', h4h1: 'Tendance de fond (H4+H1)', h1m15: 'Intraday', h1m15m5: 'Scalping', h4h1m5: 'H4+H1+M5' })[mode] || null;
+  const MODE_LABEL = {
+    d1h4h1: 'Tendance de fond', h4h1: 'Tendance de fond (H4+H1)',
+    h1m15: 'Intraday', h1m15m5: 'Scalping', h4h1m5: 'H4+H1+M5',
+  };
+  function modeLabel(mode) { return MODE_LABEL[mode] || null; }
+  /* Type de trade d'un signal (Tendance de fond / Intraday / Scalping) :
+     style explicite > styles de la cascade > sélecteur multi-TF courant.
+     Utilisé par journalAdd ET par smc-track.recordFromSignal — toute
+     position validée porte ainsi son type. */
+  function typeOf(s) {
+    if (!s) return null;
+    if (s.style) return String(s.style);
+    if (Array.isArray(s.styles) && s.styles.length) {
+      return s.styles.map((k) => (window.SMC_CASCADE && typeof window.SMC_CASCADE.styleLabel === 'function') ? window.SMC_CASCADE.styleLabel(k) : String(k)).join(' + ');
+    }
+    if (s.styleLabel) return String(s.styleLabel);
+    const mtfEl = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('mtf') : null;
+    if (mtfEl && mtfEl.value && mtfEl.value !== 'single') return modeLabel(mtfEl.value);
+    return null;
   }
   function sessionOf(ts) {
     const h = new Date(ts).getUTCHours();
@@ -39,7 +56,7 @@
     const list = trades();
     const openedAt = Date.now();
     const mtfEl = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('mtf') : null;
-    const style = data.style || (data.styles && data.styles.length ? data.styles.join(' + ') : null) || (mtfEl ? modeLabel(mtfEl.value) : null);
+    const style = typeOf(data);
     const tf = data.tf || data.timeframe || (mtfEl && mtfEl.value !== 'single' ? mtfEl.value : null);
     const base = {
       id: Date.now() + Math.random(),
@@ -143,13 +160,28 @@
     if (typeof toast === 'function') toast('Signal enregistré (non tradé) · ' + s.sym, 'warn', 3000);
   };
 
+  /* Complète les types manquants des anciennes entrées quand le tf (mode
+     multi-TF) le permet — jamais inventé au-delà. */
+  function backfillTypes() {
+    const list = trades();
+    let changed = false;
+    for (const t of list) {
+      if (!t.style && t.tf && MODE_LABEL[t.tf]) { t.style = MODE_LABEL[t.tf]; changed = true; }
+    }
+    if (changed) saveTrades(list);
+    return changed;
+  }
+
   window.SMC_JOURNAL = {
     record,
     add: journalAdd,
+    typeOf,
+    modeLabel,
     openCount: () => trades().filter((t) => t.status === 'open').length,
     signalCount: () => trades().filter((t) => t.status === 'signal' || t.status === 'refused').length,
     trades,
   };
+  backfillTypes();
 
   /* Affichage : ne plus compter signaux et refus comme « en cours » */
   window.__SMC_JOURNAL_READY__ = true;
