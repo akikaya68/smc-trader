@@ -39,7 +39,7 @@ test('chainFor : chaîne vision filtrée, chaîne texte complète, fournisseur i
   const grv = C.chainFor('groq', 'vision');
   assert.equal(JSON.stringify(grv), JSON.stringify(['meta-llama/llama-4-scout-17b-16e-instruct']));
   const ort = C.chainFor('openrouter', 'vision');
-  assert.equal(ort.length, 0);
+  assert.equal(JSON.stringify(ort), JSON.stringify(['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free']));
   const unk = C.chainFor('nimporte', 'text');
   assert.equal(unk.length, 0);
 });
