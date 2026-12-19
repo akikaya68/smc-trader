@@ -298,12 +298,9 @@
         } catch (e) { errors.push({ symbol: list[i], error: e.message }); }
         if (i < list.length - 1) await sleep(120);
       }
-      // référentiel MT5 réel pour juger la fidélité du backtest
-      let real = null;
-      try { real = await loadMT5Reality(Math.max(30, Math.round(n / 4))); } catch (e) { real = null; }
       let bestMode = 'edge', bestR2 = -Infinity;
       for (const em of ENTRY_MODES) if (byEntry[em].R > bestR2) { bestR2 = byEntry[em].R; bestMode = em; }
-      renderMTF(rows, { tfs, mode, minC, minRR, bal, risk, errors, expected: list.length, byEntry, best: bestMode, real, compare });
+      renderMTF(rows, { tfs, mode, minC, minRR, bal, risk, errors, expected: list.length, byEntry, best: bestMode, compare });
       toast('Backtest multi-TF terminé ✓ (' + rows.length + ' instrument' + (rows.length > 1 ? 's' : '') + ')');
     } catch (e) { toast('Erreur : ' + e.message, 'err', 5000); }
     finally { status(null); btn.disabled = false; btn.textContent = '▶️ Lancer le backtest'; }
@@ -373,116 +370,6 @@
     m.suggestions = tips;
     return m;
   }
-
-  /* ═══════════════ RÉFÉRENTIEL MT5 RÉEL ═══════════════ */
-/* Lit les deals réels du compte (via le pont) et en déduit, par instrument,
-   le nombre de positions fermées, le winrate et le P&L. Sert de point de
-   comparaison honnête : si le backtest s'en écarte, c'est lui qui a tort. */
-async function loadMT5Reality(days){
-  if (!window.MT || !MT.cfg || !MT.cfg().url) return null;
-  let data;
-  try {
-    data = await MT.call('/history/orders?days=' + (days || 60));
-  } catch (e) { return null; }
-  const deals = (data && data.deals) || [];
-  if (!deals.length) return null;
-
-  // regrouper par positionId pour calculer le P&L de chaque position
-  const byPos = new Map();
-  for (const d of deals) {
-    const pid = d.positionId || d.orderTicket || d.ticket;
-    if (!byPos.has(pid)) byPos.set(pid, []);
-    byPos.get(pid).push(d);
-  }
-  const perSymbol = new Map();
-  let totalPnl = 0, totalClosed = 0;
-  for (const [, ds] of byPos) {
-    const opens = ds.filter((x) => x.entry === 0);
-    const closes = ds.filter((x) => x.entry === 1);
-    if (!closes.length) continue;
-    const sym = (closes[0] || opens[0] || ds[0]).symbol;
-    const pnl = closes.reduce((a, x) => a + (x.profit || 0) + (x.swap || 0) + (x.commission || 0) + (x.fee || 0), 0);
-    if (!perSymbol.has(sym)) perSymbol.set(sym, { n: 0, win: 0, pnl: 0, vol: 0, reasons: {} });
-    const rec = perSymbol.get(sym);
-    rec.n += 1;
-    if (pnl > 0) rec.win += 1;
-    rec.pnl += pnl;
-    const reason = (closes[closes.length - 1].reason || 'inconnu');
-    rec.reasons[reason] = (rec.reasons[reason] || 0) + 1;
-    totalPnl += pnl;
-    totalClosed += 1;
-  }
-  const rows = [...perSymbol.entries()].map(([symbol, r]) => ({
-    symbol, n: r.n, wr: r.n ? (r.win / r.n) * 100 : 0, pnl: r.pnl,
-    avg: r.n ? r.pnl / r.n : 0, reasons: r.reasons,
-  })).sort((a, b) => b.n - a.n);
-  const first = Math.min(...deals.map((d) => d.time || 0));
-  const last = Math.max(...deals.map((d) => d.time || 0));
-  return { rows, totalPnl, totalClosed, deals: deals.length, first, last };
-}
-
-function fmtD(ts) {
-  if (!ts) return '—';
-  const d = new Date(ts * 1000);
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
-}
-
-/* exposition globale : le module entier est une IIFE, donc ces fonctions
-   doivent être attachées à window pour être appelées depuis l'extérieur. */
-try {
-  window.loadMT5Reality = loadMT5Reality;
-  window.renderRealityBox = renderRealityBox;
-  window.__SMC_BT_MTF_REALITY__ = true;
-} catch (e) {}
-
-function renderRealityBox(box, real, simRows, meta) {
-  if (!real) {
-    return '<div class="card"><h2>Référentiel MT5 réel</h2>' +
-      '<div class="empty">Liaison MT5 non connectée — impossible de comparer avec le compte réel. ' +
-      'Connecte-toi dans l\'onglet MT5 pour voir l\'écart entre le backtest et tes trades réels.</div></div>';
-  }
-  const simBySym = new Map();
-  for (const r of simRows) {
-    const best = r.perMode[meta.best];
-    simBySym.set(r.symbol, best);
-  }
-  const lines = real.rows.slice(0, 15).map((r) => {
-    const sim = simBySym.get(r.symbol);
-    const simTxt = sim ? (sim.n + ' · ' + sim.wr.toFixed(0) + '%') : '—';
-    const diff = sim ? (sim.wr - r.wr) : null;
-    const diffCls = diff === null ? '' : (Math.abs(diff) <= 10 ? 'up' : 'down');
-    return '<tr><td>' + esc(symName(r.symbol)) + '</td>' +
-      '<td class="mono">' + r.n + ' · ' + r.wr.toFixed(0) + '%</td>' +
-      '<td class="mono">' + simTxt + '</td>' +
-      '<td class="mono ' + diffCls + '">' + (diff === null ? '—' : (diff >= 0 ? '+' : '') + diff.toFixed(0) + ' pts') + '</td>' +
-      '<td class="mono ' + (r.pnl >= 0 ? 'up' : 'down') + '">' + (r.pnl >= 0 ? '+' : '') + r.pnl.toFixed(2) + ' $</td>' +
-      '<td class="mono ' + (r.avg >= 0 ? 'up' : 'down') + '">' + (r.avg >= 0 ? '+' : '') + r.avg.toFixed(2) + ' $</td></tr>';
-  }).join('');
-  const simAvgWr = simRows.length
-    ? simRows.reduce((a, r) => a + r.perMode[meta.best].wr, 0) / simRows.length : 0;
-  const realAvgWr = real.rows.length
-    ? real.rows.reduce((a, r) => a + r.wr, 0) / real.rows.length : 0;
-  return `
-  <div class="card"><h2>Backtest vs compte réel MT5</h2>
-  <div class="hint">Le backtest doit ressembler au compte réel. Un écart de winrate supérieur à
-  <b>10 points</b> signale un problème de règles ou de données (visible en rouge).</div>
-  <div class="grid3" style="margin:10px 0">
-    <div class="field"><label>Positions réelles fermées</label><b class="mono">${real.totalClosed}</b></div>
-    <div class="field"><label>P&amp;L réel</label><b class="mono ${real.totalPnl >= 0 ? 'up' : 'down'}">${real.totalPnl >= 0 ? '+' : ''}${real.totalPnl.toFixed(2)} $</b></div>
-    <div class="field"><label>Période</label><b class="mono">${fmtD(real.first)} → ${fmtD(real.last)}</b></div>
-  </div>
-  <div class="grid2" style="margin-bottom:10px">
-    <div class="field"><label>Winrate moyen RÉEL</label><b class="mono">${realAvgWr.toFixed(1)} %</b></div>
-    <div class="field"><label>Winrate moyen SIMULÉ (${meta.best})</label><b class="mono">${simAvgWr.toFixed(1)} %</b></div>
-  </div>
-  <div class="scroll"><table class="tbl">
-  <tr><th>Instrument</th><th>Réel (n · wr)</th><th>Simulé (n · wr)</th><th>Écart wr</th><th>P&amp;L réel</th><th>Moyenne/trade</th></tr>
-  ${lines}
-  </table></div>
-  <div class="hint" style="margin-top:8px">Deals MT5 analysés : ${real.deals}. Le backtest ne peut pas reproduire
-  exactement le réel (exécution, spread, interventions manuelles) : on cherche la cohérence, pas l'égalité.</div>
-  </div>`;
-}
 
   const symName = (x) => (typeof window.symLabel === 'function' ? window.symLabel(x) : String(x));
   const sgnR = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'R';
@@ -568,12 +455,6 @@ function renderMTF(rows, meta) {
       </div>`;
     // comparaison « SMC seul » / « SMC + corrélation » (instruments avec référence)
     if (rows.some((r) => r.corrOn)) box.innerHTML += renderCorr(rows, meta);
-    // comparaison avec les trades réels du compte MT5
-    try {
-      if (typeof renderRealityBox === 'function') {
-        box.innerHTML += renderRealityBox(box, meta.real, rows, { best: meta.best || best, tfs: meta.tfs });
-      }
-    } catch (e) { /* comparateur non bloquant */ }
     // détail position par position + diagnostic de rentabilité (en bas de page)
     try { renderTradeDetail(rows, meta, best); } catch (e) { /* détail non bloquant */ }
   }

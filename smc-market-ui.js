@@ -1,8 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    SMC Trader Pro · MARKET SCANNER UI  (dépend de smc-market.js)
    Panneau : portée (marché / familles / sélection), intervalle, options = Analyse,
-   filtre de volatilité / week-end, envoi MT5 (marché ou limit), journal MT5,
-   rapports journalier et hebdomadaire.
+   filtre de volatilité / week-end, rapports journalier et hebdomadaire.
    Chargé APRÈS le script principal du site.
    ═══════════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -56,7 +55,6 @@
       localStorage.setItem('smc_history', JSON.stringify(h.slice(0, 100)));
       window.toast && window.toast('Analyse sauvegardée ✓');
     });
-    bind('an-send', () => window.anSend && window.anSend());
   }
 
   function build() {
@@ -92,16 +90,8 @@
         <div class="field"><label for="mk-conf">Confiance minimum (%)</label><input id="mk-conf" type="number" value="55" min="30" max="95" step="1"></div>
       </div>
       <div class="grid2">
-        <div class="field"><label for="mk-auto">Envoi MT5</label>
-          <select id="mk-auto"><option value="journal">Journal seulement (alertes)</option><option value="both" selected>Journal + MT5</option></select></div>
-        <div class="field"><label for="mk-entry">Type d'entrée</label>
-          <select id="mk-entry"><option value="market" selected>Position instantanée</option><option value="limit">Position en attente (limit)</option></select></div>
-      </div>
-      <div class="grid3">
-        <div class="field"><label for="mk-max">Positions MT5 max</label><input id="mk-max" type="number" value="3" min="1" max="50" step="1"></div>
         <div class="field"><label for="mk-scope">Limite par scan</label><input id="mk-scope" type="number" value="120" min="5" step="5"></div>
       </div>
-      <p class="hint">L'envoi automatique est bloqué si le pont MT5 ne peut pas confirmer le volume, le risque réel et le R/R.</p>
       <div class="grid2">
         <label class="chip"><input type="checkbox" id="mk-atr"> Exiger une volatilité minimale</label>
         <label class="chip"><input type="checkbox" id="mk-week"> Week-ends fermés</label>
@@ -110,17 +100,9 @@
       <button class="btn primary" id="mk-toggle">▶️ Démarrer le scan du marché</button>
       <button class="btn" id="mk-once">🎯 Scanner maintenant</button>
       <p class="hint" id="mk-state">Inactif</p>
-      <p class="hint">Chaque 15 min : tout le marché (ou familles / sélection), mêmes règles que l'onglet Analyse. Les signaux valides entrent au journal et, si choisi, partent vers MT5 en position instantanée ou en attente. Filtres anti-bruit : confiance, R/R, volatilité, week-end.</p>
+      <p class="hint">Chaque 15 min : tout le marché (ou familles / sélection), mêmes règles que l'onglet Analyse. Les signaux valides entrent au journal comme alertes (aucune position automatique) et partent sur Telegram. Filtres anti-bruit : confiance, R/R, volatilité, week-end.</p>
     `;
     host.insertBefore(card, host.firstChild);
-
-    const cardJ = document.createElement('div');
-    cardJ.className = 'card';
-    cardJ.id = 'mk-journal-card';
-    cardJ.innerHTML = `<h2>Journal MT5 (temps réel)</h2>
-      <div id="mk-journal"><div class="empty">Non synchronisé</div></div>
-      <button class="btn" id="mk-sync">🔄 Synchroniser maintenant</button>`;
-    host.appendChild(cardJ);
 
     const cardR = document.createElement('div');
     cardR.className = 'card';
@@ -142,8 +124,7 @@
     const cfg = M.cfg();
     const set = (id, v) => { const e = $(id); if (e) e.value = v; };
     set('mk-mode', cfg.mode); set('mk-every', cfg.every); set('mk-mtf', cfg.mtf);
-    set('mk-rr', cfg.rr); set('mk-conf', cfg.conf); set('mk-auto', cfg.auto);
-    set('mk-entry', cfg.entry); set('mk-max', cfg.maxPos); set('mk-scope', cfg.scopeLimit);
+    set('mk-rr', cfg.rr); set('mk-conf', cfg.conf); set('mk-scope', cfg.scopeLimit);
     $('mk-atr').checked = !!cfg.filterATR; $('mk-week').checked = !!cfg.weekdaysOnly;
 
     const toggleBlocks = () => {
@@ -152,7 +133,7 @@
     };
     toggleBlocks();
     $('mk-mode').onchange = () => { toggleBlocks(); if ($('mk-mode').value === 'selection') renderSymbols(); M.saveCfg(read()); };
-    ['mk-every', 'mk-mtf', 'mk-rr', 'mk-conf', 'mk-auto', 'mk-entry', 'mk-max', 'mk-scope'].forEach((id) => {
+    ['mk-every', 'mk-mtf', 'mk-rr', 'mk-conf', 'mk-scope'].forEach((id) => {
       $(id).onchange = () => { M.saveCfg(read()); };
     });
     ['mk-atr', 'mk-week'].forEach((id) => { $(id).onchange = () => { M.saveCfg(read()); }; });
@@ -171,10 +152,6 @@
       else { M.start(); $('mk-toggle').textContent = '⏹ Arrêter le scan'; }
     };
     $('mk-once').onclick = () => { M.saveCfg(read()); M.scanOnce(); };
-    $('mk-sync').onclick = async () => {
-      const r = await M.syncJournal();
-      renderJournal(r && r.data ? r : M.journal());
-    };
     $('mk-rep-d').onclick = () => M.reportNow('jour');
     $('mk-rep-w').onclick = () => M.reportNow('hebdo');
 
@@ -186,8 +163,6 @@
     return {
       mode: $('mk-mode').value, every: +$('mk-every').value, mtf: $('mk-mtf').value,
       rr: +$('mk-rr').value || 2, conf: +$('mk-conf').value || 55,
-      auto: $('mk-auto').value, entry: $('mk-entry').value,
-      maxPos: +$('mk-max').value || 3,
       scopeLimit: +$('mk-scope').value || 120,
       filterATR: $('mk-atr').checked, weekdaysOnly: $('mk-week').checked,
       families: [...document.querySelectorAll('.mk-fam:checked')].map((c) => c.value),
@@ -240,30 +215,9 @@
     if (window.SMC_MARKET) window.SMC_MARKET.saveCfg({ symbols: sel });
   }
 
-  function renderJournal(data) {
-    const box = $('mk-journal'); if (!box) return;
-    const j = (data && data.positions) ? data : (window.SMC_MARKET ? window.SMC_MARKET.journal() : {});
-    if (!j || (!j.positions && !j.orders)) { box.innerHTML = '<div class="empty">Non synchronisé</div>'; return; }
-    const acc = j.account || {};
-    const pos = (j.positions || []).map((p) => `<div class="row"><span>${esc(p.symbol)} · ${p.volume} lot ${p.type === 'BUY' ? '🟢' : '🔴'}</span><span class="mono ${p.profit >= 0 ? 'up' : 'down'}">${(p.profit >= 0 ? '+' : '') + (+p.profit).toFixed(2)}</span></div>`).join('');
-    const ord = (j.orders || []).map((o) => `<div class="row"><span>⏳ ${esc(o.symbol)} · ${o.type}</span><span class="mono">${o.price}</span></div>`).join('');
-    const closed = (j.deals || []).filter((d) => d.entry === 1).slice(-8).reverse().map((d) =>
-      `<div class="row"><span>${esc(d.symbol)} · ${(d.reason || '').toUpperCase()}</span><span class="mono ${d.profit >= 0 ? 'up' : 'down'}">${(d.profit >= 0 ? '+' : '') + (+d.profit).toFixed(2)}</span></div>`).join('');
-    box.innerHTML = `<div class="hint">Compte ${esc(acc.login || '—')} · ${esc(acc.server || '')} · solde ${acc.balance != null ? acc.balance.toFixed(2) : '—'} · maj ${new Date(j.updatedAt || Date.now()).toLocaleTimeString('fr-FR')}</div>` +
-      (pos || '<div class="empty">Aucune position MT5</div>') + (ord ? '<h2 style="margin-top:10px">En attente</h2>' + ord : '') +
-      (closed ? '<h2 style="margin-top:10px">Dernières clôtures</h2>' + closed : '');
-  }
-
   ready(function () {
     build();
     rebindOrphans();
-    // resynchronisation douce toutes les 60 s quand l'onglet Scan est ouvert
-    setInterval(async () => {
-      if (!window.SMC_MARKET) return;
-      if (!document.getElementById('p-scan') || !document.getElementById('p-scan').classList.contains('on')) return;
-      const r = await window.SMC_MARKET.syncJournal();
-      if (r && r.data) renderJournal(r);
-    }, 60000);
     if (window.SMC_MARKET) window.SMC_MARKET.paint();
   });
 })();

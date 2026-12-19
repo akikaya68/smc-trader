@@ -2,17 +2,18 @@
    SMC Trader Pro · GARDE-FOUS DURS (point 4 de l'audit)
    ---------------------------------------------------------------------------
    Aujourd'hui :
-   - la perte journalière est bloquée dans autoSend(), mais le DRAWDOWN TOTAL
-     du compte n'est surveillé nulle part : après -30 %, le robot continue ;
    - l'exposition corrélée (SMC_CORR.exposureCheck) ne fait qu'AVERTIR :
      un signal qui double une position corrélée part quand même.
 
-   CE MODULE, chargé en dernier, enrobe window.autoSend et BLOQUE l'ordre :
+   CE MODULE, chargé après le site, enrobe l'envoi Telegram des signaux
+   (window.tgSendSignal) et BLOQUE l'envoi :
    1. Drawdown total : haut de compte (high-water mark) suivi en stockage
-      local. Si (hwm - solde actuel) / hwm ≥ maxDDPct (défaut 10 %), tout
-      envoi automatique est arrêté et ne reprend qu'après un reset manuel.
+      local, calculé depuis le JOURNAL (capital de référence + P&L réalisé
+      et flottant des positions suivies). Si (hwm - solde actuel) / hwm ≥
+      maxDDPct (défaut 10 %), tout envoi est arrêté et ne reprend qu'après
+      un reset manuel.
    2. Exposition corrélée : si le signal double une position ouverte (même
-      instrument, ou instrument corrélé dans le même sens), l'ordre est
+      instrument, ou instrument corrélé dans le même sens), l'envoi est
       refusé — plus un simple avertissement.
 
    API : window.SMC_RISKGUARD { cfg, status, resetHalt, checkDrawdown }
@@ -55,15 +56,41 @@
     ls.set(HALT_KEY, false);
   }
 
-  /* Retourne {ok, why, ddPct} — ok:false signifie « ordre refusé ». */
+  /* Solde et P&L du jour, calculés depuis le journal (suivi manuel).
+     Base = capital de référence du dernier trade (smc_paper_cap par défaut),
+     P&L réalisé des trades clos + flottant estimé des positions ouvertes
+     (prix courant du suivi, s'il existe). Retourne null si le journal est vide. */
+  function journalAccount() {
+    let list;
+    try { list = JSON.parse(localStorage.getItem('smc_trades')) || []; } catch (e) { return null; }
+    if (!list.length) return null;
+    const cap = Number(list[0] && list[0].capital) ||
+      (function () { try { return Number(JSON.parse(localStorage.getItem('smc_paper_cap')) || 1000); } catch (e) { return 1000; } })();
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    let pnlToday = 0;
+    for (const t of list) {
+      if (t.status === 'closed') {
+        const d = Number(t.pnl && t.pnl.dollars) || 0;
+        if ((t.closedAt || 0) >= dayStart.getTime()) pnlToday += d;
+      } else if (t.status === 'open' && Number.isFinite(+t.currentPrice) && Number.isFinite(+t.entry)) {
+        const dir = t.direction === 'buy' ? 1 : -1;
+        const size = Number(t.size) || 0;
+        const cs = (typeof W.contractSize === 'function') ? (Number(W.contractSize(t.instrument)) || 1) : 1;
+        pnlToday += (+t.currentPrice - +t.entry) * dir * size * cs;
+      }
+    }
+    const balance = cap + list.reduce((s, t) => s + (t.status === 'closed' ? (Number(t.pnl && t.pnl.dollars) || 0) : 0), 0);
+    if (!(balance > 0)) return null;
+    return { balance, pnl: pnlToday, currency: '' };
+  }
+
+  /* Retourne {ok, why, ddPct} — ok:false signifie « envoi refusé ». */
   async function checkDrawdown() {
     const c = cfg();
     if (!c.enabled) return { ok: true, skipped: 'désactivé' };
     if (ls.get(HALT_KEY, false)) return { ok: false, why: 'ARRÊT DE SÉCURITÉ : drawdown total maximal atteint — reset manuel requis (Réglages)' };
-    if (typeof W.mt5TodayPnl !== 'function') return { ok: true, skipped: 'solde MT5 indisponible' };
-    let daily;
-    try { daily = await W.mt5TodayPnl(); } catch (e) { return { ok: true, skipped: 'solde MT5 indisponible' }; }
-    if (!daily || !Number.isFinite(daily.balance) || daily.balance <= 0) return { ok: true, skipped: 'solde MT5 indisponible' };
+    const daily = journalAccount();
+    if (!daily) return { ok: true, skipped: 'journal vide : solde indisponible' };
     let hwm = ls.get(HWM_KEY, null);
     if (!Number.isFinite(hwm) || hwm <= 0) { ls.set(HWM_KEY, daily.balance); return { ok: true, ddPct: 0, hwm: daily.balance }; }
     hwm = Math.max(hwm, daily.balance);
@@ -71,17 +98,18 @@
     const ddPct = (hwm - daily.balance) / hwm * 100;
     if (ddPct >= c.maxDDPct) {
       ls.set(HALT_KEY, true);
-      return { ok: false, why: 'ARRÊT DE SÉCURITÉ : drawdown total ' + ddPct.toFixed(1) + '% ≥ limite ' + c.maxDDPct + '% — plus aucun envoi automatique avant reset manuel', ddPct };
+      return { ok: false, why: 'ARRÊT DE SÉCURITÉ : drawdown total ' + ddPct.toFixed(1) + '% ≥ limite ' + c.maxDDPct + '% — plus aucun envoi avant reset manuel', ddPct };
     }
     return { ok: true, ddPct, hwm };
   }
 
-  /* Enrobe autoSend : appelé après smc-fixes.js et smc-correlation.js. */
-  function wrapAutoSend() {
-    const legacy = W.autoSend;
+  /* Enrobe l'envoi Telegram des signaux : appelé après smc-fixes.js et
+     smc-correlation.js, donc voit les signaux qui ont passé leurs filtres. */
+  function wrapTgSendSignal() {
+    const legacy = W.tgSendSignal;
     if (typeof legacy !== 'function' || W.__SMC_RG_WRAP__) return false;
     W.__SMC_RG_WRAP__ = true;
-    W.autoSend = async function (s) {
+    W.tgSendSignal = async function (s) {
       const c = cfg();
       if (c.enabled) {
         const dd = await checkDrawdown();
@@ -89,7 +117,7 @@
           if (typeof W.notify === 'function') W.notify('Garde-fou', dd.why);
           if (typeof W.toast === 'function') W.toast(dd.why, 'err', 8000);
           if (W.SMC_JOURNAL) W.SMC_JOURNAL.record(s, { source: 'analyse', sendResult: { ok: false, ambiguous: false, why: dd.why } });
-          return;
+          return false;
         }
         if (c.blockCorrelated && W.SMC_CORR && typeof W.SMC_CORR.exposureCheck === 'function' && s && s.sym && s.signal) {
           try {
@@ -99,7 +127,7 @@
                 ex.conflicts.map((k) => k.s + ' ' + k.dir + (k.same ? ' [même instrument]' : ' ρ=' + (+k.r).toFixed(2))).join(', ') + ').';
               if (typeof W.toast === 'function') W.toast(why, 'warn', 8000);
               if (W.SMC_JOURNAL) W.SMC_JOURNAL.record(s, { source: 'analyse', sendResult: { ok: false, ambiguous: false, why } });
-              return;
+              return false;
             }
           } catch (e) { /* corrélation non calculable : les autres garde-fous s'appliquent */ }
         }
@@ -136,7 +164,7 @@
     function renderState() {
       const s = status();
       $('rg-state').textContent = s.halted
-        ? '⛔ ARRÊT ACTIF : drawdown total maximal atteint. Vérifie ton compte sur MT5 avant de débloquer — déblocage manuel uniquement.'
+        ? '⛔ ARRÊT ACTIF : drawdown total maximal atteint. Vérifie ton journal avant de débloquer — déblocage manuel uniquement.'
         : '✅ Surveil actif — drawdown total depuis le haut de compte bloquera tout envoi automatique au-delà de ' + s.cfg.maxDDPct + '%.';
     }
     renderState();
@@ -162,7 +190,7 @@
   }
 
   function boot() {
-    wrapAutoSend();
+    wrapTgSendSignal();
     if (typeof document === 'undefined') return;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectCard);
     else injectCard();

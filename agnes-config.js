@@ -2,7 +2,7 @@
    SMC Trader Pro · AGNES AI — CONFIGURATION (cahier des charges §4.3, §10, §11)
    ---------------------------------------------------------------------------
    Agnes AI est un moteur CONSULTATIF : aucune autorité d'exécution, jamais
-   d'appel MT5, jamais de modification des décisions des moteurs existants.
+   d'ordre envoyé, jamais de modification des décisions des moteurs existants.
 
    Sécurité :
    - la clé API n'est JAMAIS écrite dans le code ni dans les fichiers ; elle

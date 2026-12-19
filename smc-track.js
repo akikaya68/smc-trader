@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   SMC Trader Pro · SUIVI DES POSITIONS VALIDÉES (mode manuel, MT5 désactivé)
+   SMC Trader Pro · SUIVI DES POSITIONS VALIDÉES (mode manuel)
    ---------------------------------------------------------------------------
-   Tu places les positions à la main sur MT5. L'application :
+   Tu places les positions à la main chez ton broker. L'application :
    1) enregistre chaque signal validé (OUI sur Telegram, « Nouvelle position »,
       ou « Valider et suivre » depuis le journal) ;
    2) suit chaque position sur les bougies fermées reçues du flux Deriv
@@ -36,7 +36,6 @@
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
   const trades = () => load('smc_trades', []);
   const saveTrades = (l) => store('smc_trades', l);
-  const mt5On = () => { try { return localStorage.getItem('smc_mt5_enabled') === '1'; } catch (e) { return false; } };
   const dirOf = (t) => (t.direction === 'buy' ? 1 : -1);
   const num = (x) => (x === null || x === undefined || x === '' ? NaN : +x);
   const round3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
@@ -439,11 +438,11 @@
 
   /* ── Intégrations avec l'index (sans modifier son code) ───────────────── */
 
-  /* OUI sur Telegram, MT5 désactivé : la position est enregistrée pour suivi, sans aucun appel au pont */
+  /* OUI sur Telegram : la position est enregistrée pour suivi, sans aucun ordre automatique */
   const legacyAskRisk = window.tgAskRiskMode;
   window.tgAskRiskMode = async function (st) {
-    if (mt5On() || typeof legacyAskRisk !== 'function') {
-      return typeof legacyAskRisk === 'function' ? legacyAskRisk.apply(this, arguments) : undefined;
+    if (typeof legacyAskRisk === 'function') {
+      return legacyAskRisk.apply(this, arguments);
     }
     const s = st.signal;
     const row = recordFromSignal(s, 'telegram', null);
@@ -452,13 +451,13 @@
     if (typeof tgSaveState === 'function') tgSaveState(st.id, st);
     const side = s.signal === 'ACHAT' ? 'achat' : 'vente';
     notifyTg('✅ *Position validée et suivie*\n' + s.sym + ' · ' + side + '\nEntrée `' + fmtP(num(s.en)) + '` · SL `' +
-      fmtP(num(s.sl)) + '` · TP `' + fmtP(num(s.tp)) + '`\nPlace-la sur MT5 à la main. Si tu entres au marché, corrige le prix réel dans le journal. Le résultat te sera envoyé ici.');
+      fmtP(num(s.sl)) + '` · TP `' + fmtP(num(s.tp)) + '`\nPlace-la à la main chez ton broker. Si tu entres au marché, corrige le prix réel dans le journal. Le résultat te sera envoyé ici.');
   };
 
-  /* Bouton « Envoyer à MT5 » des signaux non tradés : devient « Valider et suivre » */
+  /* Bouton des signaux non tradés : « Valider et suivre » (prise de position manuelle) */
   const legacyJSend = window.jSendSignal;
   window.jSendSignal = function (id) {
-    if (mt5On() && typeof legacyJSend === 'function') return legacyJSend.apply(this, arguments);
+    if (typeof legacyJSend === 'function') return legacyJSend.apply(this, arguments);
     const list = trades(), i = list.findIndex((x) => String(x.id) === String(id));
     if (i < 0 || list[i].status !== 'signal') { if (typeof toast === 'function') toast('Signal introuvable', 'warn'); return; }
     const t = list[i];
@@ -470,16 +469,16 @@
   const legacyClose = window.closeTrade;
   window.closeTrade = function (id, result, price) {
     const t = trades().find((x) => x.id === id);
-    if (!t || t.mtOrder || typeof legacyClose !== 'function') {
+    if (!t || typeof legacyClose !== 'function') {
       return typeof legacyClose === 'function' ? legacyClose.apply(this, arguments) : undefined;
     }
     const exit = result === 'tp' ? num(t.tp) : (result === 'sl' || result === 'be') ? num(t.sl) : num(price);
     return finalize(id, result, exit, 'live');
   };
 
-  /* Libellés du journal quand MT5 est désactivé */
+  /* Libellés du journal (prise de position manuelle) */
   function relabel() {
-    if (mt5On() || typeof document.querySelectorAll !== 'function') return;
+    if (typeof document.querySelectorAll !== 'function') return;
     document.querySelectorAll('button[onclick^="jSendSignal"]').forEach((b) => { b.textContent = '✅ Valider et suivre'; });
     const pl = document.getElementById('pending-list');
     const h = pl && pl.parentElement ? pl.parentElement.querySelector('h2') : null;
@@ -509,5 +508,5 @@
     riskOf, rOf, simulate, finalize, trackOne, trackAll, recordFromSignal, setEntry, closeByUser,
     report, textReport, csv, confBucket, monthKey, renderCard,
   };
-  console.info('[SMC] suivi des positions validées actif (MT5 ' + (mt5On() ? 'activé' : 'désactivé') + ')');
+  console.info('[SMC] suivi des positions validées actif (mode manuel)');
 })();

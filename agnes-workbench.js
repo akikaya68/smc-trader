@@ -127,7 +127,7 @@
         <div class="grid2">
           <div class="field"><label for="agn-code-lang">Langage</label>
             <select id="agn-code-lang"><option value="javascript">JavaScript</option><option value="python">Python</option><option value="mql5">MQL5</option><option value="sql">SQL</option></select></div>
-          <div class="field"><label for="agn-code-ctx">Contexte (facultatif)</label><input id="agn-code-ctx" type="text" placeholder="ex. module de risque, pont MT5"></div>
+          <div class="field"><label for="agn-code-ctx">Contexte (facultatif)</label><input id="agn-code-ctx" type="text" placeholder="ex. module de risque, moteur de niveaux"></div>
         </div>
         <div class="field"><label for="agn-code-src">Code à relire</label><textarea id="agn-code-src" rows="8" style="width:100%;font-family:monospace"></textarea></div>
         <button class="btn primary" id="agn-code-run">Auditer le code</button>

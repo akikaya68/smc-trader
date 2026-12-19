@@ -1,6 +1,6 @@
 # SMC PRO TRADER
 
-Application web (PWA) d'analyse multi-timeframe **Smart Money Concepts (SMC)** avec gestion du risque, journal de trading et exécution assistée via MetaTrader 5.
+Application web (PWA) d'analyse multi-timeframe **Smart Money Concepts (SMC)** avec gestion du risque, journal de trading et suivi manuel des positions. **Aucune exécution automatique** : le signal est validé sur Telegram (OUI/NON), puis la position est passée à la main chez votre broker et suivie par l'application sur les bougies.
 
 ## Fonctionnalités
 
@@ -8,9 +8,9 @@ Application web (PWA) d'analyse multi-timeframe **Smart Money Concepts (SMC)** a
 - Scan du marché et backtest multi-timeframe (`smc-backtest-mtf.js`, `smc-mtf-engine.js`)
 - Confirmation par corrélation (`smc-correlation.js`) : verdict « confirmé / contredit » mesuré sur les données, modes `off`, `info`, `filter`
 - Niveaux et décisions (`smc-levels.js`, `smc-decide.js`)
-- Journal de trading (`smc-journal-honest.js`) : positions, ordres en attente, annulations
-- Pont MT5 (`mt5-link.js`, `mt5-link-init.js`) : connexion sécurisée par clé API, aucune donnée d'identification dans l'URL
-- Alertes et confirmation OUI/NON via Telegram avant tout envoi d'ordre
+- Journal de trading honnête (`smc-journal-honest.js`) : signaux, refus et positions suivies manuellement (`smc-track.js` sur les bougies)
+- Cascade 3 styles (Tendance de fond / Intraday / Scalping) avec dédoublonnage et audit IA (`agnes-*.js`)
+- Alertes et confirmation OUI/NON via Telegram avant tout suivi de position
 - Données de cours via l'API Twelve Data, cotations via l'API Deriv (WebSocket)
 - Installation en application (PWA) : `manifest.json`, `sw.js`, icônes 192/512
 
@@ -26,7 +26,6 @@ Puis configurez dans l'onglet **Réglages** :
 
 1. **Twelve Data** : collez votre clé API
 2. **Telegram** : bot token + chat ID (bouton « Tester »)
-3. **Pont MT5** : URL du tunnel + clé API
 
 Aucune clé n'est stockée dans le code : tout est saisi dans l'interface et conservé en local.
 

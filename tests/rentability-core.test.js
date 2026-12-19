@@ -99,6 +99,7 @@ test('SMC_WF : statistiques, fenêtres ancrées et choix IS', () => {
 /* ── smc-riskguard.js ─────────────────────────────────────────────────────── */
 function riskguardHarness() {
   const store = new Map();
+  const state = { sent: 0 };
   const sandbox = {
     console: { info() {} },
     localStorage: {
@@ -106,35 +107,55 @@ function riskguardHarness() {
       setItem: (k, v) => store.set(k, String(v)),
       removeItem: (k) => store.delete(k),
     },
-    mt5TodayPnl: async () => ({ balance: 1000, pnl: 0 }),
+    tgSendSignal: async () => { state.sent++; return true; },
     toast() {}, notify() {},
   };
   const ctx = runModule('smc-riskguard.js', sandbox);
-  return { ctx, store, RG: ctx.SMC_RISKGUARD, sandbox };
+  return { ctx, store, RG: ctx.SMC_RISKGUARD, state };
 }
 
-test('SMC_RISKGUARD : drawdown total en dur avec halt manuel', async () => {
-  const { ctx, RG, store, sandbox } = riskguardHarness();
-  let bal = 1000;
-  ctx.mt5TodayPnl = async () => ({ balance: bal, pnl: 0 });
+/* Journal minimal : capital 1000, une entrée fermée dont le P&L pilote le
+   solde (depuis la suppression de MT5, le risque est calculé sur le journal). */
+function journalEntry(pnlDollars) {
+  return [{ id: 1, capital: 1000, status: 'closed', pnl: { pips: 0, dollars: pnlDollars }, openedAt: Date.now(), closedAt: Date.now() }];
+}
+
+test('SMC_RISKGUARD : drawdown total calculé depuis le journal, avec halt manuel', async () => {
+  const { ctx, RG, store } = riskguardHarness();
+  const setJournal = (pnl) => store.set('smc_trades', JSON.stringify(journalEntry(pnl)));
+  setJournal(0);
   let r = await RG.checkDrawdown();
   assert.ok(r.ok, 'premier contrôle : hwm fixé, pas de blocage');
   assert.equal(r.hwm, 1000);
-  bal = 950;
+  setJournal(-50);
   r = await RG.checkDrawdown();
   assert.ok(r.ok, 'drawdown 5 % < limite 10 %');
   assert.equal(r.ddPct, 5);
-  bal = 880;
+  setJournal(-120);
   r = await RG.checkDrawdown();
-  assert.equal(r.ok, false, 'drawdown 12 % ≥ limite : ordre refusé');
+  assert.equal(r.ok, false, 'drawdown 12 % ≥ limite : envoi refusé');
   assert.ok(/ARRÊT/.test(r.why));
-  bal = 990;
+  setJournal(-10);
   r = await RG.checkDrawdown();
   assert.equal(r.ok, false, 'l\'arrêt persiste même si le solde remonte');
   RG.resetHalt();
   r = await RG.checkDrawdown();
   assert.ok(r.ok, 'seul le reset manuel débloque');
   assert.ok(store.has('smc_rg_hwm'));
+});
+
+test('SMC_RISKGUARD : wrapTgSendSignal bloque l\'envoi pendant l\'arrêt de sécurité', async () => {
+  const { ctx, RG, store, state } = riskguardHarness();
+  assert.equal(ctx.__SMC_RG_WRAP__, true, 'wrap installé au chargement du module');
+  store.set('smc_trades', JSON.stringify(journalEntry(0)));
+  let ok = await ctx.tgSendSignal({ sym: 'X', signal: 'ACHAT' });
+  assert.equal(ok, true, 'envoi autorisé hors arrêt');
+  assert.equal(state.sent, 1);
+  store.set('smc_trades', JSON.stringify(journalEntry(-200)));
+  await RG.checkDrawdown();
+  ok = await ctx.tgSendSignal({ sym: 'X', signal: 'ACHAT' });
+  assert.equal(ok, false, 'envoi bloqué pendant l\'arrêt');
+  assert.equal(state.sent, 1, 'l\'envoi Telegram n\'a pas eu lieu');
 });
 
 /* ── smc-backtest-mtf.js : diagnostic par position ────────────────────────── */
@@ -203,62 +224,53 @@ test('SMC_MTF_BG : hiérarchie H4→H1→M15 résumée et confrontée au signal'
   assert.ok(/H4 haussier · H1 neutre/.test(noSignal.text));
 });
 
-/* ── smc-reconcile.js ─────────────────────────────────────────────────────── */
-test('SMC_RECONCILE : détection STALE / FANTÔME / ORPHELIN sans suppression', () => {
-  const ctx = runModule('smc-reconcile.js', { console: { info() {} } });
-  const R = ctx.SMC_RECONCILE;
-  assert.ok(R, 'SMC_RECONCILE exposé');
-  const journal = [
-    { id: 1, instrument: 'X', status: 'open', mtPos: '111' },
-    { id: 2, instrument: 'Y', status: 'open', mtPos: '999' },
-    { id: 3, instrument: 'Z', status: 'closed', mtPos: '222' },
-    { id: 4, instrument: 'W', status: 'open', mtPos: null },
-  ];
-  const snap = {
-    positions: [{ id: '111', symbol: 'X', type: 'POSITION_TYPE_BUY' }],
-    deals: [
-      { positionId: '111', entry: 1, profit: -12.5, price: 1.1 },
-      { positionId: '222', entry: 0, price: 2 },
-      { positionId: '222', entry: 1, profit: 4, price: 2.05 },
-      { positionId: '333', entry: 0, symbol: 'V', type: 'DEAL_TYPE_BUY' },
-    ],
+/* ── smc-journal-honest.js ────────────────────────────────────────────────── */
+function journalHarness() {
+  const store = new Map();
+  const win = {};
+  const sandbox = {
+    console: { info() {} },
+    window: win,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
   };
-  const d = R.diff(journal, snap);
-  assert.equal(d.summary.STALE, 1);
-  assert.equal(d.summary.FANTOME, 1);
-  assert.equal(d.summary.SANS_MT5, 1);
-  assert.equal(d.summary.ORPHELIN, 1);
-  assert.equal(d.rows.length, 4);
-  const stale = d.rows.find((r) => r.kind === 'STALE');
-  assert.equal(stale.fix.status, 'closed');
-  assert.equal(stale.fix.pnl.dollars, -12.5, 'P&L réel du serveur proposé');
-  const orphan = d.rows.find((r) => r.kind === 'ORPHELIN');
-  assert.equal(orphan.server.id, '333');
-  const concordant = R.diff([{ id: 9, status: 'open', mtPos: '111' }], { positions: [{ id: '111', symbol: 'X', type: 'POSITION_TYPE_BUY' }], deals: [] });
-  assert.equal(concordant.rows.length, 0, 'position ouverte des deux côtés : aucun écart');
+  runModule('smc-journal-honest.js', sandbox);
+  return { store, J: win.SMC_JOURNAL, win };
+}
+
+test('SMC_JOURNAL : signal validé = entrée « signal », refus = entrée « refused », jamais de position ouverte automatiquement', () => {
+  const { store, J } = journalHarness();
+  const sig = { sym: 'EUR/USD', signal: 'ACHAT', entry: 1.1, sl: 1.09, tp: 1.12, conf: 80, rr: '2.0' };
+
+  J.record(sig, { source: 'analyse' });
+  let list = JSON.parse(store.get('smc_trades'));
+  assert.equal(list.length, 1);
+  assert.equal(list[0].status, 'signal', 'sans envoi tenté : signal seul, jamais open');
+  assert.equal(list[0].label, 'signal (non tradé)');
+
+  J.record(sig, { source: 'analyse', sendResult: { ok: false, why: 'ARRÊT DE SÉCURITÉ' } });
+  list = JSON.parse(store.get('smc_trades'));
+  assert.equal(list[0].status, 'refused');
+  assert.equal(list[0].reason, 'ARRÊT DE SÉCURITÉ');
+
+  J.record(sig, { source: 'analyse', sendResult: { ok: true } });
+  list = JSON.parse(store.get('smc_trades'));
+  assert.equal(list[0].status, 'signal');
+
+  assert.equal(J.openCount(), 0, 'aucune position ouverte automatiquement');
+  assert.equal(J.signalCount(), 3);
 });
 
-/* ── smc-procmetrics.js ───────────────────────────────────────────────────── */
-test('SMC_PROCMETRICS : agrégation slippage, taux de placement et refus', () => {
-  const ctx = runModule('smc-procmetrics.js', { console: { info() {} } });
-  const P = ctx.SMC_PROCMETRICS;
-  assert.ok(P, 'SMC_PROCMETRICS exposé');
-  const m = P.aggregate([
-    { type: 'exec', outcome: 'placed', intended: 100, fill: 100.05 },
-    { type: 'exec', outcome: 'placed', intended: 200, fill: 200.10 },
-    { type: 'exec', outcome: 'refused', reason: 'TRADE_RETCODE_INVALID' },
-    { type: 'exec', outcome: 'blocked', reason: 'garde-fou' },
-    { type: 'exec', outcome: 'error', reason: 'timeout' },
-    { type: 'exec', outcome: 'placed', intended: 0, fill: 1 },
-  ]);
-  assert.equal(m.attempts, 6);
-  assert.equal(m.placed, 3);
-  assert.equal(m.refused, 1);
-  assert.equal(m.blocked, 1);
-  assert.equal(m.errors, 1);
-  assert.ok(Math.abs(m.followRate - 0.5) < 1e-9);
-  assert.equal(m.slippage.n, 2, 'le prix voulu 0 est exclu du slippage');
-  assert.ok(Math.abs(m.slippage.avgBp - 5) < 1e-9, 'slippage moyen 5 bp + 5 bp');
-  assert.ok(Math.abs(m.slippage.p90Bp - 5) < 1e-6);
-  assert.ok(m.refusReasons['TRADE_RETCODE_INVALID'] === 1);
+test('SMC_JOURNAL : sigToJournal sans Telegram enregistre une alerte seule avec anti-doublon', async () => {
+  const { store, win } = journalHarness();
+  await win.sigToJournal({ sym: 'X', signal: 'VENTE', entry: 100 }, 'scan');
+  let list = JSON.parse(store.get('smc_trades'));
+  assert.equal(list.length, 1);
+  assert.equal(list[0].status, 'signal');
+  assert.ok(/alertes seules/.test(list[0].reason));
+  await win.sigToJournal({ sym: 'X', signal: 'VENTE', entry: 100 }, 'scan');
+  assert.equal(JSON.parse(store.get('smc_trades')).length, 1, 'anti-doublon 4 h : la seconde passe est ignorée');
 });

@@ -167,3 +167,20 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Durcissement cascade** : le câblage du bouton de backtest cascade est blindé (`if (btn && !btn.dataset.cascadeWired)`) — un bouton manquant ne fait plus avorter l'installation du module.
 
 **Test de démarrage** (`tests/boot-smoke.test.js`) : charge l'application entière (script inline + tous les modules, dans l'ordre réel de la page) dans un DOM simulé, déclenche DOMContentLoaded, et asserte que `AGNES_UI`/`AGNES_ENGINE`/`SMC_CASCADE` sont exposés, que `window.getCandles`/`window.tgCfg` existent, et que le panneau `p-agnes`, le bouton de nav 🤖 et la carte `agn-signal-card` sont bien injectés. Toute disparition future d'un onglet ou d'une carte fera échouer ce test.
+
+## Suppression complète de MT5 (flux 100 % manuel)
+
+**Décision** : tout ce qui reliait l'application à MetaTrader 5 est retiré. L'application ne passe plus aucun ordre et ne se connecte plus à aucun broker : le flux est **signal → Telegram (validation OUI/NON humaine) → enregistrement dans le journal → suivi des bougies par `smc-track.js`**. La prise de position reste une décision humaine, passée à la main chez le broker ; l'application ne fait qu'analyser, alerter et suivre.
+
+**Modules supprimés** : `mt5-link.js`, `mt5-link-init.js` (pont tunnel + clé API), `smc-reconcile.js` (réconciliation journal↔serveur MT5), `smc-procmetrics.js` (métriques d'exécution serveur). Le service worker, `index.html` et tous les modules applicatifs ne référencent plus MT5 (vérifié par grep, 0 occurrence hors documentation historique).
+
+**Flux Telegram repensé** :
+- `tgSendSignal` (enrobée par `smc-riskguard.js`) reste la seule porte d'envoi ; le garde-fou drawdown est désormais calculé **depuis le journal** (`journalAccount()` : capital de référence + P&L réalisé + flottant estimé du suivi), plus aucune dépendance à un solde serveur ;
+- réponse OUI → `tgAskRiskMode` (smc-track.js) : enregistrement dans le journal + message « Place-la à la main chez ton broker » — jamais d'ordre ;
+- réponse NON / expiration → entrée « signal (non tradé) ».
+
+**Garde-fous conservés et renforcés** : drawdown total avec haut de compte (halt + reset manuel uniquement), refus des signaux qui doublent une exposition corrélée, calculateur de risque = TradeCalc seul (sources Deriv/Welltrade). Le verdict de corrélation transite par les entrées du journal (aucune perte).
+
+**Tests** : 44/44 — les tests `SMC_RECONCILE` et `SMC_PROCMETRICS` (modules supprimés) sont remplacés par des tests du journal honnête (`record`, `sigToJournal`, anti-doublon, jamais de position `open` automatique) et du garde-fou journal-based (drawdown, `wrapTgSendSignal` qui bloque pendant l'arrêt).
+
+**Limite honnête** : la suppression de MT5 ne change rien à la performance de la stratégie — le seul indicateur de rentabilité qui vaille reste le walk-forward hors échantillon (OOS).

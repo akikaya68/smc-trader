@@ -80,7 +80,7 @@
     section.innerHTML = `
       <div class="card" style="border-color:#8b5cf6">
         <h2>🤖 Agnes AI — Second avis consultatif</h2>
-        <p class="hint">Agnes analyse et critique les signaux du moteur SMC. Elle ne décide rien, n'exécute rien et ne touche jamais à MT5. Le trading continue normalement même si Agnes est indisponible.</p>
+        <p class="hint">Agnes analyse et critique les signaux du moteur SMC. Elle ne décide rien et n'exécute rien. Le trading continue normalement même si Agnes est indisponible.</p>
         <p class="hint">Connexion, fournisseur et clé API : onglet <b>Réglages → Connexion IA</b>.</p>
       </div>
       <div class="card"><h2>Consommation & statistiques</h2><div id="agn-usage" class="hint"></div></div>
