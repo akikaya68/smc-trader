@@ -139,7 +139,34 @@
     });
   }
 
+  /* Réduction côté navigateur : une photo de téléphone en data-URL pèse
+     plusieurs Mo et ralentit (voire fait échouer) l'appel. Redimensionne
+     à 1600 px max et ré-encode en JPEG si canvas est disponible. */
+  function downscaleDataUrl(dataUrl, maxDim) {
+    return new Promise((resolve) => {
+      try {
+        if (typeof Image === 'undefined' || typeof document === 'undefined') { resolve(dataUrl); return; }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            if (scale >= 1) { resolve(dataUrl); return; }
+            const cv = document.createElement('canvas');
+            cv.width = Math.round(img.width * scale);
+            cv.height = Math.round(img.height * scale);
+            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+            resolve(cv.toDataURL('image/jpeg', 0.85));
+          } catch (e) { resolve(dataUrl); }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      } catch (e) { resolve(dataUrl); }
+    });
+  }
+
   /* ── Analyse des images chargées ───────────────────────────────────────── */
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
   async function analyzeImages(items, onProgress) {
     const C = W.AGNES_CLIENT, CFG = W.AGNES_CONFIG;
     if (!C || typeof C.callChat !== 'function') throw new Error('client IA indisponible (agnes-client.js)');
@@ -147,13 +174,26 @@
       const gate = CFG.canCall();
       if (!gate.ok) throw new Error(gate.why || 'appel IA bloqué');
     }
+    /* L'appel IA impose un intervalle minimum entre requêtes (anti-rafale,
+       défaut 20 s) : respecter cet espacement ENTRE les images, sinon les
+       appels 2..n sont refusés localement avant même de partir. */
+    const interval = (CFG && typeof CFG.cfg === 'function') ? (+CFG.cfg().minIntervalMs || 0) : 0;
     const out = [];
-    for (const it of items) {
-      if (onProgress) onProgress(it);
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (i > 0 && interval > 0) await sleep(interval + 500);
+      if (onProgress) onProgress(it, i, items.length);
       let r;
       try {
         r = await C.callChat({ kind: 'vision', system: SYSTEM, user: prompt(it.symbol, it.tf), images: [it.dataUrl], maxTokens: 1024 });
       } catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
+      /* Si l'appel a été bloqué par l'anti-rafale, attendre puis réessayer une fois. */
+      if (!r.ok && r.code === 'RATE_LIMITED') {
+        await sleep(interval + 500);
+        try {
+          r = await C.callChat({ kind: 'vision', system: SYSTEM, user: prompt(it.symbol, it.tf), images: [it.dataUrl], maxTokens: 1024 });
+        } catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
+      }
       if (!r.ok) { out.push({ ok: false, why: r.why || 'appel IA échoué', tf: it.tf, symbol: it.symbol }); continue; }
       out.push(normalizeVision(r.content, { symbol: it.symbol, tf: it.tf }));
     }
@@ -231,13 +271,16 @@
     }
     const btn = $('ph-run');
     if (btn) btn.disabled = true;
-    if (state) state.textContent = 'Lecture des ' + items.length + ' image(s) par l\'IA… (une requête par image)';
-    for (const it of items) { try { it.dataUrl = await readImageFile(it.file); } catch (e) { it.dataUrl = null; } }
+    if (state) state.textContent = 'Lecture des ' + items.length + ' image(s) par l\'IA… (une requête par image, espacée de ' + Math.round(((W.AGNES_CONFIG && W.AGNES_CONFIG.cfg ? +W.AGNES_CONFIG.cfg().minIntervalMs : 0) || 0) / 1000) + ' s)';
+    for (const it of items) {
+      try { it.dataUrl = await readImageFile(it.file); } catch (e) { it.dataUrl = null; continue; }
+      it.dataUrl = await downscaleDataUrl(it.dataUrl, 1600);
+    }
     const usable = items.filter((it) => it.dataUrl);
     if (!usable.length) { if (state) state.textContent = 'Aucune image lisible.'; if (btn) btn.disabled = false; return; }
     let list;
     try {
-      list = await analyzeImages(usable, (it) => { if (state) state.textContent = 'Analyse de ' + it.file.name + ' (' + (it.tf === 'AUTO' ? 'TF auto-détecté' : it.tf) + ')…'; });
+      list = await analyzeImages(usable, (it, i, total) => { if (state) state.textContent = 'Analyse ' + (i + 1) + '/' + total + ' : ' + it.file.name + '…'; });
     } catch (e) {
       if (state) state.textContent = 'Analyse impossible : ' + (e.message || e);
       if (btn) btn.disabled = false;
@@ -245,7 +288,9 @@
     }
     const merged = mergeVisionResults(list);
     renderResults(list, merged);
-    if (state) state.textContent = 'Terminé : ' + list.filter((r) => r.ok).length + '/' + list.length + ' image(s) exploitée(s).';
+    const okN = list.filter((r) => r.ok).length;
+    const fails = list.filter((r) => !r.ok).map((r) => String(r.why || '').slice(0, 60));
+    if (state) state.textContent = 'Terminé : ' + okN + '/' + list.length + ' image(s) exploitée(s).' + (fails.length ? ' Échecs : ' + fails.join(' | ') : '');
     if (btn) btn.disabled = false;
   }
 
@@ -288,7 +333,7 @@
   }
 
   W.AGNES_VISION = {
-    SYSTEM, prompt, normTf, normalizeVision, mergeVisionResults, readImageFile,
+    SYSTEM, prompt, normTf, normalizeVision, mergeVisionResults, readImageFile, downscaleDataUrl,
     analyzeImages, TF_RANK, TFS,
   };
 })();

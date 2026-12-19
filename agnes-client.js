@@ -52,7 +52,12 @@
        autoModel est désactivé, le repli est coupé. */
     const chain = (typeof c.chainFor === 'function') ? c.chainFor(conf.provider, hasImages ? 'vision' : 'text') : [];
     const attempts = [conf.model].concat(chain.filter((m) => m && m !== conf.model));
-    const tryList = (conf.autoModel === false) ? [conf.model] : attempts;
+    /* Appel avec images : ne gaspille pas une tentative sur un modèle texte —
+       si une chaîne vision existe, elle constitue la liste d'essai. */
+    let tryList;
+    if (conf.autoModel === false) tryList = [conf.model];
+    else if (hasImages && chain.length) tryList = chain.slice();
+    else tryList = attempts;
 
     const kind = opts.kind || 'generic';
     const ck = cacheKey(kind, opts.system || '', opts.user || '', conf.model);
