@@ -225,7 +225,7 @@ test('SMC_MTF_BG : hiérarchie H4→H1→M15 résumée et confrontée au signal'
 });
 
 /* ── smc-journal-honest.js ────────────────────────────────────────────────── */
-function journalHarness() {
+function journalHarness(doc) {
   const store = new Map();
   const win = {};
   const sandbox = {
@@ -237,6 +237,7 @@ function journalHarness() {
       removeItem: (k) => store.delete(k),
     },
   };
+  if (doc) sandbox.document = doc;
   runModule('smc-journal-honest.js', sandbox);
   return { store, J: win.SMC_JOURNAL, win };
 }
@@ -273,4 +274,26 @@ test('SMC_JOURNAL : sigToJournal sans Telegram enregistre une alerte seule avec 
   assert.ok(/alertes seules/.test(list[0].reason));
   await win.sigToJournal({ sym: 'X', signal: 'VENTE', entry: 100 }, 'scan');
   assert.equal(JSON.parse(store.get('smc_trades')).length, 1, 'anti-doublon 4 h : la seconde passe est ignorée');
+});
+
+test('SMC_JOURNAL : style, timeframe, session et heure enregistrés (base des analyses Agnes)', () => {
+  const { store, J } = journalHarness();
+  J.record({ sym: 'X', signal: 'ACHAT', entry: 100 }, { source: 'analyse' });
+  let e = JSON.parse(store.get('smc_trades'))[0];
+  assert.ok(['Asie', 'Londres', 'Londres/New York', 'New York', 'Fin de journée'].includes(e.session), 'session déduite de l heure');
+  assert.ok(Number.isFinite(e.hourUtc) && e.hourUtc >= 0 && e.hourUtc <= 23);
+  assert.equal(e.style, null, 'sans sélecteur ni style fourni : style absent (pas inventé)');
+  assert.equal(e.tf, null);
+
+  const { store: store2, J: J2 } = journalHarness({ getElementById: (id) => (id === 'mtf' ? { value: 'h1m15m5' } : null) });
+  J2.record({ sym: 'Y', signal: 'VENTE', entry: 50 }, { source: 'analyse' });
+  e = JSON.parse(store2.get('smc_trades'))[0];
+  assert.equal(e.tf, 'h1m15m5', 'timeframe déduit du sélecteur multi-TF');
+  assert.equal(e.style, 'Scalping', 'style déduit du mode multi-TF');
+
+  const { store: store3, J: J3 } = journalHarness();
+  J3.record({ sym: 'Z', signal: 'ACHAT', entry: 10, style: 'Tendance de fond', tf: 'd1h4h1' }, { source: 'cascade' });
+  e = JSON.parse(store3.get('smc_trades'))[0];
+  assert.equal(e.style, 'Tendance de fond', 'style explicite conservé');
+  assert.equal(e.tf, 'd1h4h1');
 });

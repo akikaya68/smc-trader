@@ -29,7 +29,10 @@
     const incomplete = closedAll.length - closed.length;
     if (incomplete > 0) notes.push(incomplete + ' trade(s) clôturé(s) exclu(s) : P&L absent ou invalide');
     if (open.length > 0) notes.push(open.length + ' position(s) non clôturée(s) non comptée(s)');
-    notes.push('timeframe et conditions de marché non enregistrés par le journal : ces dimensions ne peuvent pas être analysées');
+    const hasStyle = closed.some((t) => t.style || (t.styles && t.styles.length));
+    const hasTf = closed.some((t) => t.tf || t.timeframe);
+    if (!hasStyle) notes.push('style de cascade non enregistré pour ce journal : la dimension style ne peut pas être analysée');
+    if (!hasTf) notes.push('timeframe non enregistré pour ce journal : cette dimension ne peut pas être analysée');
 
     const ordered = closed.slice().sort((a, b) => (+a.closedAt || +a.openedAt || 0) - (+b.closedAt || +b.openedAt || 0));
     const wins = ordered.filter((t) => +t.pnl.dollars > 0);
@@ -66,6 +69,10 @@
       avgLoss: n - wins.length ? r2(gl / (n - wins.length)) : 0,
       byInstrument: groupBy((t) => String(t.instrument || '')),
       byDirection: groupBy((t) => String(t.direction || '')),
+      byStyle: hasStyle ? groupBy((t) => String(t.style || (t.styles && t.styles.join(' + ')) || '')) : null,
+      byTimeframe: hasTf ? groupBy((t) => String(t.tf || t.timeframe || '')) : null,
+      bySession: groupBy((t) => String(t.session || '')),
+      byHourUtc: groupBy((t) => (Number.isFinite(+t.hourUtc) ? String(+t.hourUtc) : null)),
       byMonth: groupBy((t) => { const d = +t.closedAt || +t.openedAt; return d ? new Date(d).toISOString().slice(0, 7) : null; }),
       openCount: open.length,
       incompleteCount: incomplete,

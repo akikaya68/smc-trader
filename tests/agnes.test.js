@@ -385,3 +385,81 @@ test('AGNES_ENGINE : sigToJournal bloqué si la corrélation contredit, envoyé 
   await sb.window.sigToJournal({ sym: 'R_75', signal: 'ACHAT', en: 100, sl: 99, tp: 102 }, 'test');
   assert.equal(sent, 3, 'pas de référence de corrélation (na) : jamais bloquant — le synthétique sort quand même');
 });
+
+/* ── Contexte cascade + audit walk-forward (chantier « Agnes plus utile ») ── */
+test('AGNES_ENGINE : contexte cascade transmis dans le payload du signal', () => {
+  const sb = loadAgnes();
+  const E = loadEngine(sb);
+  const p = E.buildSignalPayload(
+    { sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12, conf: 80 },
+    { source: 'cascade', styles: ['Tendance de fond', 'Intraday'], styleLabel: 'Tendance de fond', mergedCount: 2 },
+  );
+  assert.ok(p.cascade_context, 'cascade_context présent pour un signal cascade');
+  assert.deepEqual(Array.from(p.cascade_context.styles), ['Tendance de fond', 'Intraday']);
+  assert.equal(p.cascade_context.confirmed_styles_count, 2);
+  assert.equal(p.cascade_context.style_label, 'Tendance de fond');
+  const p2 = E.buildSignalPayload({ sym: 'X', signal: 'ACHAT', conf: 50 }, { source: 'analyse' });
+  assert.equal(p2.cascade_context, null, 'pas de contexte cascade hors cascade');
+});
+
+test('AGNES_ENGINE : payload du rapport walk-forward structuré et assaini', () => {
+  const sb = loadAgnes();
+  const E = loadEngine(sb);
+  const payload = E.buildWFPayload({
+    count: 2000, folds: 4, bal: 1000, riskPct: 0.5, minOosTrades: 100,
+    summary: [
+      {
+        symbol: 'Volatility 75 <b>Index</b>',
+        styles: {
+          d1h4h1: { k: 'pass', oosTrades: 120, oosTotalR: 3.4, oosWinRate: 0.55 },
+          h1m15: { k: 'fail', oosTrades: 130, oosTotalR: -1, oosWinRate: 0.4 },
+          h1m15m5: { k: 'insufficient', oosTrades: 40, oosTotalR: 0, oosWinRate: 0 },
+        },
+        verdict: { k: 'pass', text: 'Edge OOS : Tendance de fond (120 tr, +3.40 R)' },
+      },
+    ],
+  });
+  assert.equal(payload.instruments.length, 1);
+  const row = payload.instruments[0];
+  assert.equal(row.instrument.includes('<'), false, 'symbole assaini');
+  assert.equal(row.styles.d1h4h1.oos_trades, 120);
+  assert.equal(row.styles.d1h4h1.verdict, 'pass');
+  assert.equal(row.global_verdict, 'Edge OOS : Tendance de fond (120 tr, +3.40 R)');
+  assert.equal(payload.config.min_oos_trades, 100);
+  assert.equal(E.buildWFPayload({ summary: [] }).instruments.length, 0, 'rapport vide : aucun instrument');
+});
+
+test('AGNES_PROMPTS : prompt dédié à l\'audit walk-forward (sur-ajustement, advisory)', () => {
+  const sb = loadAgnes();
+  const P = sb.window.AGNES_PROMPTS;
+  assert.ok(P.SYSTEM_WF, 'SYSTEM_WF exposé');
+  assert.ok(/SUR-AJUSTEMENT/i.test(P.SYSTEM_WF), 'recherche de signes de sur-ajustement');
+  assert.ok(/edge OOS positif/.test(P.SYSTEM_WF), 'rappel : edge OOS exploratoire');
+  assert.ok(P.buildWFUser({}).includes('non fiable'), 'données non fiables dans le message utilisateur');
+  assert.ok(P.PROMPT_VERSION === '1.2', 'version du prompt incrémentée');
+});
+
+test('AGNES_PERF : dimensions style/timeframe/session analysées quand le journal les porte', () => {
+  const sb = loadAgnes();
+  runModule('agnes-performance.js', sb);
+  const P = sb.window.AGNES_PERF;
+  const mk = (o) => Object.assign({ status: 'closed', pnl: { dollars: 10 }, closedAt: 1700000000000, openedAt: 1700000000000 }, o);
+  const trades = [
+    mk({ instrument: 'A', direction: 'buy', style: 'Tendance de fond', tf: 'd1h4h1', session: 'Londres', hourUtc: 9 }),
+    mk({ instrument: 'A', direction: 'sell', style: 'Scalping', tf: 'h1m15m5', session: 'New York', hourUtc: 15, pnl: { dollars: -5 } }),
+  ];
+  const p = P.computePerformance(trades);
+  assert.ok(p.byStyle, 'byStyle présent');
+  assert.equal(p.byStyle['Tendance de fond'].n, 1);
+  assert.ok(p.byTimeframe, 'byTimeframe présent');
+  assert.equal(p.byTimeframe['h1m15m5'].net, -5);
+  assert.ok(p.bySession['Londres']);
+  assert.ok(p.byHourUtc['9'] && p.byHourUtc['15']);
+  assert.ok(!p.notes.some((s) => /timeframe/.test(s)), 'plus de note « timeframe manquant » quand il est enregistré');
+
+  const p2 = P.computePerformance([mk({ instrument: 'B', direction: 'buy' })]);
+  assert.equal(p2.byStyle, null, 'byStyle absent si le journal ne porte pas le style');
+  assert.equal(p2.byTimeframe, null);
+  assert.ok(p2.notes.some((s) => /style/.test(s)), 'dimension manquante signalée, pas devinée');
+  assert.ok(p2.notes.some((s) => /timeframe/.test(s)));
+});

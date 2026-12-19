@@ -54,6 +54,11 @@
         pass: !!ctx.correlation.pass,
         refs: W.AGNES_SCHEMAS.cleanList(ctx.correlation.refs || [], 8),
       } : null,
+      cascade_context: (ctx && (ctx.styles || ctx.styleLabel || ctx.mergedCount != null)) ? {
+        styles: W.AGNES_SCHEMAS.cleanList(ctx.styles || [], 6),
+        style_label: W.AGNES_SCHEMAS.cleanText(ctx.styleLabel || '', 120),
+        confirmed_styles_count: num(ctx.mergedCount),
+      } : null,
       source: W.AGNES_SCHEMAS.cleanText((ctx && ctx.source) || '', 40),
       generated_at: new Date().toISOString(),
     };
@@ -125,8 +130,7 @@
 
   /* Deuxième avis corrélation (§5.2) : les coefficients viennent du moteur
      statistique (SMC_CORR), Agnes ne les recalcule pas. */
-  async function auditCorrelation(payload) {
-    const P = W.AGNES_PROMPTS, C = W.AGNES_CLIENT;
+  async function auditCorrelation(payload) {    const P = W.AGNES_PROMPTS, C = W.AGNES_CLIENT;
     if (!P || !C) return { ok: false, why: 'module Agnes manquant' };
     const r = await C.callChat({ kind: 'correlation', system: P.SYSTEM_CORR, user: P.buildCorrelationUser(payload) });
     if (!r.ok) return r;
@@ -134,6 +138,37 @@
       const v = W.AGNES_SCHEMAS.validateAnalysis(W.AGNES_SCHEMAS.parseJsonLoose(r.content));
       return v.ok ? { ok: true, analysis: v.value, latencyMs: r.latencyMs } : { ok: false, why: v.errors.join('; ') };
     } catch (e) { return { ok: false, why: 'JSON invalide : ' + e.message }; }
+  }
+
+  /* Audit du rapport de validation walk-forward (OOS) : consultatif,
+     n'influence aucun verdict de la plateforme. */
+  function buildWFPayload(report) {
+    const r = report || {};
+    return {
+      generated_at: W.AGNES_SCHEMAS ? new Date().toISOString() : null,
+      config: { count: num(r.count), folds: num(r.folds), balance: num(r.bal), risk_pct: num(r.riskPct), min_oos_trades: num(r.minOosTrades) },
+      instruments: (r.summary || []).map((row) => ({
+        instrument: sanitizeSym(row.symbol),
+        styles: Object.keys(row.styles || {}).reduce((acc, k) => {
+          const c = row.styles[k] || {};
+          acc[k] = { oos_trades: num(c.oosTrades), oos_total_r: num(c.oosTotalR), oos_win_rate: num(c.oosWinRate), verdict: W.AGNES_SCHEMAS.cleanText(c.k || '', 20) };
+          return acc;
+        }, {}),
+        global_verdict: W.AGNES_SCHEMAS.cleanText((row.verdict && row.verdict.text) || '', 200),
+      })),
+    };
+  }
+
+  async function auditWalkForward(report) {
+    const P = W.AGNES_PROMPTS, C = W.AGNES_CLIENT;
+    if (!P || !C) return { ok: false, why: 'module Agnes manquant' };
+    const payload = buildWFPayload(report);
+    if (!payload.instruments.length) return { ok: false, why: 'rapport vide' };
+    const rec = await request('walkforward', {
+      system: P.SYSTEM_WF, user: P.buildWFUser(payload), payload,
+      instrument: 'PORTFOLIO', timeframe: 'walk-forward',
+    });
+    return { ok: rec && rec.status === 'ok', record: rec, payload };
   }
 
   /* Rubrique Telegram (§9) : jamais présentée comme une autorisation. */
@@ -219,6 +254,13 @@
     const legacy = W.sigToJournal;
     W.sigToJournal = async function (s, source) {
       const ctx = { source };
+      if (s) {
+        if (s.style || s.styleLabel) ctx.styleLabel = s.style || s.styleLabel;
+        if (Array.isArray(s.styles) && s.styles.length) {
+          ctx.styles = s.styles.map((k) => (W.SMC_CASCADE && typeof W.SMC_CASCADE.styleLabel === 'function') ? W.SMC_CASCADE.styleLabel(k) : String(k));
+        }
+        if (s.mergedCount != null) ctx.mergedCount = s.mergedCount;
+      }
       let corr = null;
       try {
         if (W.SMC_CORR && typeof W.SMC_CORR.liveVerdict === 'function' && s && s.sym) {
@@ -258,6 +300,6 @@
   }
   boot();
 
-  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, auditSignal, auditCorrelation, request, verdictAllows, analyses, stats, tgBlock, clearHistory };
+  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, buildWFPayload, auditSignal, auditCorrelation, auditWalkForward, request, verdictAllows, analyses, stats, tgBlock, clearHistory };
   console.info('[AGNES] moteur consultatif prêt — aucun accès aux ordres, jamais bloquant, garde-fou d\'envoi Telegram : ' + (W.AGNES_CONFIG && W.AGNES_CONFIG.cfg().gateTelegram !== false ? 'actif' : 'désactivé'));
 })();

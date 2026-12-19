@@ -98,6 +98,7 @@
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
         <button class="btn primary" id="wfr-run">▶️ Générer le rapport</button>
+        <button class="btn" id="wfr-audit" disabled>🤖 Faire auditer par Agnes</button>
         <button class="btn" id="wfr-export" disabled>⬇️ Exporter le rapport (JSON)</button>
       </div>
       <div id="wfr-progress" class="hint" style="margin-top:6px"></div>
@@ -176,10 +177,55 @@
         $('wfr-progress').textContent = 'Rapport terminé (' + syms.length + ' instrument(s) × 3 styles).';
         $('wfr-out').innerHTML = renderSummary(sum);
         $('wfr-export').disabled = false;
+        $('wfr-audit').disabled = !(W.AGNES_ENGINE && W.AGNES_CONFIG && W.AGNES_CONFIG.hasKey && W.AGNES_CONFIG.hasKey());
       } catch (e) {
         $('wfr-progress').textContent = 'Erreur : ' + ((e && e.message) || e);
       }
       $('wfr-run').disabled = false;
+    });
+
+    /* Audit consultatif du rapport par Agnes : n'influence aucun verdict de la
+       plateforme, respecte le plafond d'appels et le délai maximal (45 s). */
+    $('wfr-audit').addEventListener('click', async () => {
+      const E = W.AGNES_ENGINE;
+      const out = $('wfr-audit-out') || $('wfr-out');
+      if (!E || !lastReport) return;
+      const CFG = W.AGNES_CONFIG;
+      if (!CFG || !CFG.hasKey() || !CFG.canCall().ok) { $('wfr-progress').textContent = 'Audit Agnes indisponible : clé absente ou plafond quotidien atteint (consultatif — le rapport reste valable).'; return; }
+      $('wfr-audit').disabled = true;
+      $('wfr-progress').textContent = 'Agnes analyse le rapport (second avis, jusqu\'à 45 s)…';
+      try {
+        let rec = null;
+        try {
+          rec = await Promise.race([
+            E.auditWalkForward(lastReport),
+            new Promise((r) => setTimeout(() => r(null), 45000)),
+          ]);
+        } catch (e) { }
+        if (!rec || !rec.ok || !rec.record || !rec.record.analysis) {
+          $('wfr-progress').textContent = 'Agnes indisponible ou trop lente : aucun second avis (jamais bloquant).';
+        } else {
+          const A = rec.record.analysis;
+          const list = (xs) => (xs && xs.length ? '<ul style="margin:4px 0;padding-left:18px">' + xs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<p class="hint">(aucun)</p>');
+          if (!$('wfr-audit-out')) {
+            const d = document.createElement('div');
+            d.id = 'wfr-audit-out';
+            card.appendChild(d);
+          }
+          $('wfr-audit-out').innerHTML = `
+            <div class="card" style="margin-top:8px">
+              <strong>🤖 Second avis Agnes — ${esc(A.assessment)} · ${esc(A.recommendation)}</strong>
+              <p style="margin:6px 0"><em>Points favorables :</em></p>${list(A.strengths)}
+              <p style="margin:6px 0"><em>Points à examiner :</em></p>${list(A.weaknesses)}
+              <p style="margin:6px 0"><em>Contradictions :</em></p>${list(A.contradictions)}
+              <p style="margin:6px 0"><em>Risques identifiés :</em></p>${list(A.risk_observations)}
+              <p class="hint" style="margin-top:6px">${esc(A.limitations || '')} (Avis consultatif — ne constitue pas une validation.)</p>
+            </div>`;
+          $('wfr-progress').textContent = 'Second avis Agnes ajouté sous le rapport.';
+        }
+      } finally {
+        $('wfr-audit').disabled = false;
+      }
     });
 
     $('wfr-export').addEventListener('click', () => {
