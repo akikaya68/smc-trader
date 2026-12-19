@@ -231,3 +231,19 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **2. Rapport narratif (`smc-journal-report.js`)** — carte « 🧾 Rapport du journal » en tête de l'onglet Journal, recalculée à chaque rendu : un texte narratif (gabarits rotatifs pour varier le ton) qui nomme les paires/indices qui performent le mieux et le moins bien **par style**, chiffres réels à l'appui, plus un verdict « ton terrain de jeu » (meilleur style). Honnêteté : calculé exclusivement depuis `smc_trades` ; sous 100 trades pour un couple style×instrument, la phrase signale « échantillon insuffisant » au lieu de conclure ; statistique descriptive — ni prédiction, ni garantie (rappel affiché).
 
 **Tests** : 62/62 — nouveaux (`tests/journal-report.test.js`) : `buildReport` (star/maillon faible par style, seuil 100), narrative (noms cités, insuffisant signalé, rappel walk-forward, journal vide = message honnête), `typeOf` (priorités et repli), backfill (mode multi-TF complété, tf ambigu jamais inventé).
+
+## Audit de chargement des mises à jour
+
+**Constat utilisateur** : après déploiement, impression que les mises à jour « ne chargeaient pas » — warnings et comportements déroutants au démarrage de la page.
+
+**Méthode** : script d'audit hors dépôt qui charge l'inline + les 16 modules dans l'ordre réel de la page dans un DOM simulé, puis vérifie : erreurs de chargement, messages console, ids référencés introuvables, globals manquants, modules installés.
+
+**Problème réel trouvé et corrigé** : le module `smc-mtf-backtest.js` — un kill-switch historique d'une époque où l'ancien simulateur était jugé non représentatif — était encore chargé. Il n'exposait que `SMC_MTF_BT.available=false` et écrivait à **chaque chargement** : `[SMC] backtest multi-timeframe désactivé : simulateur non représentatif` — un warning alarmant qui laissait croire que quelque chose était cassé, alors que le vrai moteur (`smc-backtest-mtf.js`, avec coûts, `simulateMTF`, diagnostic) tournait normalement depuis longtemps. Supprimé : le fichier, son tag script, et le code mort qui le référençait dans le dashboard multi-TF dormantes (bouton « Backtest des 3 stratégies », carte, fonctions `mtfBacktest`/`initMtfBt` — inaccessibles puisque le bouton de navigation de ce dashboard a été retiré, et inopérants sans leur moteur).
+
+**Faux positifs écartés (vérifiés, rien à corriger)** : les ids `corr-card`, `track-card`, `p-agnes`, `journal-report-card`, `mtf-bg` sont créés dynamiquement par leurs modules (`card.id = '…'`) ; `SMC_FIXES` n'a jamais exposé ce nom (il installe `window.checkSetup`, `DUP_MS`, `window.__SMC_FIXES__`) ; `devicePixelRatio` et `Element.after` existent dans un vrai navigateur.
+
+**Résultat après correction** : chargement 100 % silencieux — zéro erreur, zéro warning, tous les modules installés, tous les globals présents.
+
+**Rappel** : si une page déployée semble ancienne, faire Ctrl+Shift+R (le service worker est network-first, mais le cache navigateur peut servir une vieille copie).
+
+**Tests** : 62/62.
