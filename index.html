@@ -539,15 +539,25 @@ function tgSaveState(id,v){const all=tgStates();all[id]=v;store(TG_STATE_KEY,all
 function tgGetState(id){return tgStates()[id]||null;}
 function tgExpire(st){return !st||Date.now()>Number(st.expiresAt||0);}
 function tgKeyboard(rows){return {inline_keyboard:rows.map(r=>r.map(b=>({text:b.text,callback_data:b.data}))) };}
+function rrText(s){
+ const n=Number(s.rrNum!=null?s.rrNum:s.rr);
+ let rr=(Number.isFinite(n)&&n>0)?n:null;
+ if(rr==null){const en=+s.en,sl=+s.sl,tp=+s.tp;
+  const risk=s.signal==='VENTE'?(sl-en):(en-sl);
+  const reward=s.signal==='VENTE'?(en-tp):(tp-en);
+  rr=(Number.isFinite(risk)&&Number.isFinite(reward)&&risk>0&&reward>0)?reward/risk:null;
+ }
+ return rr!=null?('1:'+rr.toFixed(2)):'non calculé';
+}
 function tgSignalText(s){
  const corr=s.correlation||s.correlationResult||s.correlationConfirmation||null;
  let corrText='Non disponible — confirmation statistique non fournie par le moteur';
  if(corr){const v=typeof corr==='string'?corr:(corr.label||corr.status||corr.summary||'Résultat disponible');corrText=String(v);}
- return '🧠 *SMC PRO TRADER — SIGNAL*\n'+s.sym+' · *'+s.signal+'*\n\nEntrée : `'+fmt(s.en)+'`\nStop Loss : `'+fmt(s.sl)+'`\nTake Profit : `'+fmt(s.tp)+'`\nRisk/Reward : `1:'+Number(s.rr||0).toFixed(2)+'`\n\nConfirmation SMC : '+(s.conf!=null?String(s.conf)+'/100':'disponible')+'\nConfirmation de corrélation : '+corrText+'\n\nSouhaites-tu envoyer cet ordre sur MT5 ?';
+ return '🧠 *SMC PRO TRADER — SIGNAL*\n'+s.sym+' · *'+s.signal+'*\n\nEntrée : `'+fmt(s.en)+'`\nStop Loss : `'+fmt(s.sl)+'`\nTake Profit : `'+fmt(s.tp)+'`\nRisk/Reward : `'+rrText(s)+'`\n\nConfirmation SMC : '+(s.conf!=null?String(s.conf)+'/100':'disponible')+'\nConfirmation de corrélation : '+corrText+'\n\nSouhaites-tu envoyer cet ordre sur MT5 ?';
 }
 async function tgSendSignal(s,source='analyse'){
  const id=String(Date.now())+'_'+Math.random().toString(36).slice(2,7);
- const st={id,signal:{sym:s.sym,signal:s.signal,en:+s.en,sl:+s.sl,tp:+s.tp,conf:s.conf,rr:s.rr,source},stage:'pending',createdAt:Date.now(),expiresAt:Date.now()+20*60*1000};
+ const st={id,signal:{sym:s.sym,signal:s.signal,en:+s.en,sl:+s.sl,tp:+s.tp,conf:s.conf,rr:s.rr,rrNum:s.rrNum,source},stage:'pending',createdAt:Date.now(),expiresAt:Date.now()+20*60*1000};
  tgSaveState(id,st);
  try{await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:tgSignalText(s),parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'✅ OUI, continuer',data:'smc_yes_'+id},{text:'❌ NON',data:'smc_no_'+id}]])});return true;}
  catch(e){toast('Telegram : '+e.message,'err',5000);return false;}
@@ -961,7 +971,7 @@ async function runAnalysis(){
   const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
   renderReport(res,fin,lv,price,sym);
   window.lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
-  if(fin.signal!=='ATTENDRE')sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr},'analyse');
+  if(fin.signal!=='ATTENDRE')sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr,rrNum:lv.rrNum},'analyse');
   toast('Analyse complète ✓');
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
  finally{status(null);btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
@@ -1593,7 +1603,7 @@ async function runBatchAnalysis(list){
     const chk=_d2?{ok:_d2.ok,lv,reason:_d2.reason}:(syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:checkSetup(lv,minRR,price));
     const L=chk.lv||lv;
     rows.push({sym,signal:syn.signal,conf:syn.conf,lv:L,ok:chk.ok,reason:chk.reason});
-    if(chk.ok)await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr},'analyse-lot');
+    if(chk.ok)await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr,rrNum:L.rrNum},'analyse-lot');
    }catch(e){rows.push({sym,err:e.message});}
   }
   renderBatch(rows);
@@ -3050,7 +3060,7 @@ async function init(){
  $('sync').onclick=async()=>{status('Synchronisation…');await syncPrices();status(null);toast('Prix synchronisés ✓');};
  $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
  $('an-send').onclick=anSend;
- $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const ok=await tgSendSignal({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr},'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
+ $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const ok=await tgSendSignal({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr,rrNum:a.lv.rrNum},'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
  renderJournal();renderStats();
  if(useDeriv())await derivConnect();else await tdConnect();
  startTicker();
