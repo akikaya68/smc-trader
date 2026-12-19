@@ -184,3 +184,16 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Tests** : 44/44 — les tests `SMC_RECONCILE` et `SMC_PROCMETRICS` (modules supprimés) sont remplacés par des tests du journal honnête (`record`, `sigToJournal`, anti-doublon, jamais de position `open` automatique) et du garde-fou journal-based (drawdown, `wrapTgSendSignal` qui bloque pendant l'arrêt).
 
 **Limite honnête** : la suppression de MT5 ne change rien à la performance de la stratégie — le seul indicateur de rentabilité qui vaille reste le walk-forward hors échantillon (OOS).
+
+## Rapport de validation walk-forward (OOS · 3 styles) en un clic
+
+**Objectif** : la seule preuve de rentabilité qui vaille est un verdict hors échantillon (OOS). Nouvelle carte **« 📋 Rapport de validation (OOS · 3 styles) »** dans l'onglet Backtest (`smc-wf-report.js`) : pour chaque instrument indiqué, elle gèle une fois les TF nécessaires (D1, H4, H1, M15, M5 — bougie ouverte exclue), enchaîne le walk-forward IS/OOS de `smc-walkforward.js` sur les **3 styles de la cascade** (Tendance de fond D1+H4+H1, Intraday H1+M15, Scalping H1+M15+M5), puis produit :
+- un tableau de synthèse : par style, trades OOS / total R / réussite, avec verdict ✅ (edge OOS positif, ≥ 100 trades), ⚠️ (données insuffisantes — aucun verdict), ❌ (aucun edge) ou ⛔ (erreur de données) ;
+- un verdict global par instrument (meilleur style positif, sinon insuffisant, sinon aucun edge) ;
+- le détail par fenêtre OOS (repliable) et l'export JSON du rapport complet (daté, rejouable).
+
+**Changements associés** : `smc-walkforward.js` accepte désormais le mode `d1h4h1` (TF_OF + option dans le sélecteur de la carte walk-forward existante) ; progression affichée instrument par instrument (le rapport peut prendre plusieurs minutes).
+
+**Règle d'honnêteté** (identique au walk-forward) : sous 100 trades OOS cumulés, aucun verdict de rentabilité n'est affiché. Un edge OOS positif reste exploratoire et porte sur le jeu figé du moment : mettre le jeu de données à jour et relancer avant toute décision.
+
+**Tests** : 48/48 — nouveau `tests/wf-report.test.js` : `SMC_WF.run` en mode `d1h4h1` (séquences D1/H4/H1 transmises au moteur), `cellVerdict` (erreur/insuffisant/pass/fail), `summarize` (verdict global par instrument, meilleur style par total R, précédence insuffisant, comptages).
