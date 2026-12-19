@@ -252,25 +252,10 @@
     };
   }
 
-  /* Interrupteur MT5 : si MT5 est coupé, les positions viennent du journal (suivi manuel) */
-  function mt5On() {
-    try { return localStorage.getItem('smc_mt5_enabled') === '1'; } catch (e) { return false; }
-  }
-
   /* ── EXPOSITION ─────────────────────────────────────────────────────────── */
 
-  /* Positions et ordres ouverts : MT5 si connecté, sinon le journal local */
+  /* Positions et ordres ouverts : le journal local (suivi manuel) */
   async function openItems() {
-    const mt = window.MT;
-    const connected = mt5On() && !!(mt && typeof mt.call === 'function' && mt.cfg && (mt.cfg().url || mt.cfg().bridge));
-    if (connected) {
-      try {
-        const [pos, ord] = await Promise.all([mt.call('/positions'), mt.call('/orders')]);
-        return [...(pos || []), ...(ord || [])]
-          .map((x) => ({ symbol: x.symbol, buy: /BUY/.test(String(x.type || '')) }))
-          .filter((x) => x.symbol);
-      } catch (e) { /* repli sur le journal */ }
-    }
     return trades()
       .filter((t) => (t.status === 'open' || t.status === 'pending') && t.instrument)
       .map((t) => ({ symbol: t.instrument, buy: t.direction === 'buy' }));
@@ -501,36 +486,6 @@
     if (sig.correlation) verdictByKey.set(sig.sym + '|' + sig.signal, { v: sig.correlation, at: Date.now() });
     return legacySigToJournal.call(this, sig, source);
   };
-
-  /* Après OUI Telegram + CONFIRMER : le verdict suit l'ordre jusqu'au journal */
-  let execVerdict = null;
-  const legacyAutoSend = window.autoSend;
-  if (typeof legacyAutoSend === 'function' && !window.__SMC_CORR_EXEC__) {
-    window.autoSend = async function (s) {
-      const prev = execVerdict;
-      const hit = s && verdictByKey.get(s.sym + '|' + s.signal);
-      execVerdict = (s && s.correlation) || (hit && Date.now() - hit.at < EXEC_TTL_MS ? hit.v : null);
-      try { return await legacyAutoSend.apply(this, arguments); }
-      finally { execVerdict = prev; }
-    };
-    window.__SMC_CORR_EXEC__ = true;
-  }
-  const legacyMtJournalAdd = window.mtJournalAdd;
-  if (typeof legacyMtJournalAdd === 'function' && !window.__SMC_CORR_TRADE__) {
-    window.mtJournalAdd = function (p) {
-      const out = legacyMtJournalAdd.apply(this, arguments);
-      if (execVerdict && p && p.orderId != null) {
-        const list = trades();
-        const t = list.find((x) => String(x.mtOrder) === String(p.orderId));
-        if (t) {
-          t.corr = { status: execVerdict.status, pass: !!execVerdict.pass, refs: execVerdict.refs || [], expo: execVerdict.expo || [] };
-          saveTrades(list);
-        }
-      }
-      return out;
-    };
-    window.__SMC_CORR_TRADE__ = true;
-  }
 
   function boot() {
     if (buildCard()) return;

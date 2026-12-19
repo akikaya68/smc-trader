@@ -2,8 +2,8 @@
    SMC Trader Pro · AGNES AI — MOTEUR CONSULTATIF (cahier des charges §5, §6, §9, §12)
    ---------------------------------------------------------------------------
    Orchestration du deuxième avis. Règles absolues :
-   - Agnes n'a AUCUNE autorité d'exécution : ce module n'appelle jamais MT5,
-     jamais autoSend, et ne modifie jamais un signal ;
+   - Agnes n'a AUCUNE autorité d'exécution : ce module n'envoie jamais
+     d'ordre et ne modifie jamais un signal ;
    - Agnes n'est jamais un point de défaillance bloquant (§6) : l'analyse est
      déclenchée APRÈS l'enregistrement du signal, en tâche de fond ; toute
      erreur est silencieuse pour le flux de trading ;

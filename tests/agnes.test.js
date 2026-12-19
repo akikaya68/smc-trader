@@ -308,7 +308,7 @@ test('AGNES_ENGINE.request : analyse Performance enregistrée et consultable', a
   assert.equal(rec.analysis.assessment, 'MIXED');
   const list = E.analyses();
   assert.equal(list.length, 1);
-  assert.equal(list[0].kind, 'performance', 'consultable indépendamment du journal MT5 (§12)');
+  assert.equal(list[0].kind, 'performance', 'consultable indépendamment du journal de trades (§12)');
 });
 
 /* ── Fournisseurs : profils pré-remplis et bascule ────────────────────────── */

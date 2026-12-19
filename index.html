@@ -109,7 +109,6 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <button data-p="backtest">🎯 Backtest</button>
   <button data-p="journal">📓 Journal</button>
   <button data-p="stats">📊 Stats</button>
-  <button data-p="mt5">🔗 MT5</button>
   <button data-p="calc">🧮 Calculateur</button>
   <button data-p="settings">⚙️ Réglages</button>
 </nav>
@@ -179,15 +178,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       </div>
       <p class="hint" id="an-progress-text" style="margin-top:4px"></p>
     </div>
-    <p class="hint">Chaque cycle analyse <strong>la portée choisie ci-dessus</strong> (un instrument, une famille, ma sélection ou tout le marché) avec les mêmes règles que l'analyse manuelle. Les setups valides sont enregistrés au Journal, puis envoyés à MT5 selon le réglage « Envoi vers MT5 ». La recherche continue tant que l'onglet reste ouvert.</p>
-  </div>
-  <div class="field">
-    <label for="an-auto">Envoi vers MT5 après l'analyse</label>
-    <select id="an-auto">
-      <option value="off" selected>Non, journal seulement</option>
-      <option value="limit">Oui, en position en attente (limit sur la zone)</option>
-      <option value="market">Oui, en position instantanée</option>
-    </select>
+    <p class="hint">Chaque cycle analyse <strong>la portée choisie ci-dessus</strong> (un instrument, une famille, ma sélection ou tout le marché) avec les mêmes règles que l'analyse manuelle. Les setups valides sont enregistrés au Journal et envoyés sur Telegram pour validation. La recherche continue tant que l'onglet reste ouvert.</p>
   </div>
   <div id="an-batch"></div>
 </div>
@@ -218,7 +209,6 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="card"><h2>Scénarios</h2><div id="scen"></div></div>
     <button class="btn" id="save-an">💾 Sauvegarder</button>
     <button class="btn" id="tg-an">📤 Envoyer sur Telegram</button>
-    <button class="btn" id="an-send">🚀 Envoyer sur MT5</button>
   </div>
 
   <div class="card" id="cascade-box" style="margin-top:10px;border:1px solid var(--blue,#3b82f6);border-radius:12px">
@@ -286,11 +276,11 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div style="margin-top:8px"><button class="btn ok" id="f-save">💾 Enregistrer</button><button class="btn" id="f-cancel">Annuler</button></div>
   </div>
   <div class="card"><h2>Positions ouvertes <span id="n-open"></span></h2><div id="open-list"></div></div>
-  <div class="card"><h2>Ordres en attente MT5 <span id="n-pending"></span></h2><div id="pending-list"></div></div>
+  <div class="card"><h2>Positions en attente de déclenchement <span id="n-pending"></span></h2><div id="pending-list"></div></div>
   <div class="card"><h2>Signaux enregistrés (non tradés) <span id="n-signal"></span></h2>
-    <p class="hint">Ces setups ont été détectés et enregistrés sans être envoyés à MT5. Tu peux les envoyer manuellement si le prix est encore dans la zone.</p>
+    <p class="hint">Ces setups ont été détectés et enregistrés sans être tradés. Tu peux les valider manuellement si le prix est encore dans la zone.</p>
     <div id="signal-list"></div></div>
-  <div class="card"><h2>Refusés par MT5 <span id="n-refused"></span></h2><div id="refused-list"></div></div>
+  <div class="card"><h2>Refusés <span id="n-refused"></span></h2><div id="refused-list"></div></div>
   <div class="card"><h2>Positions fermées <span id="n-closed"></span></h2><div id="closed-list"></div></div>
 </section>
 
@@ -341,7 +331,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="field"><label for="gr-daily">Perte journalière maximale (% du solde)</label><input id="gr-daily" type="number" value="2" step="0.5" min="0.5" max="20"></div>
     </div>
     <button class="btn" id="gr-save">Enregistrer</button>
-    <p class="hint">Le volume de chaque ordre automatique est calculé pour que le stop coûte ce pourcentage du solde MT5. Les envois sont bloqués si la perte du jour atteint la limite.</p>
+    <p class="hint">Ces seuils alimentent les garde-fous de risque : le drawdown total est suivi depuis le journal (capital de référence + P&amp;L des positions suivies) et tout envoi est bloqué au-delà de la limite.</p>
   </div>
   <div class="card"><h2>Rapports Telegram</h2>
     <p class="hint">Envoi automatique : quotidien à 19h01, hebdomadaire le dimanche à 6h01. Les rapports sont calculés à partir du journal.</p>
@@ -376,42 +366,22 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   </div>
 </section>
 
-<!-- ════════ MT5 ════════ -->
-<section class="panel" id="p-mt5"><div id="mtl-root"></div>
-  <div class="card" id="inv-card">
-    <h2>Invalidations des ordres en attente</h2>
-    <p class="hint">Un ordre en attente est invalidé quand une bougie CLÔTURE au-delà de la limite opposée de son Order Block (sur le timeframe d'origine de l'OB). Une mèche ne suffit jamais. Aucune expiration temporelle.</p>
-    <div class="grid3">
-      <div class="field"><label for="inv-f-sym">Instrument</label><select id="inv-f-sym"><option value="">Tous</option></select></div>
-      <div class="field"><label for="inv-f-tf">Timeframe OB</label><select id="inv-f-tf"><option value="">Tous</option><option>M5</option><option>M15</option><option>H1</option><option>H4</option></select></div>
-      <div class="field"><label for="inv-f-st">Statut</label><select id="inv-f-st"><option value="">Tous</option></select></div>
-    </div>
-    <button class="btn" id="inv-refresh">🔄 Actualiser</button>
-    <p class="hint" id="inv-state">—</p>
-    <div id="inv-signals"></div>
-    <div id="inv-rows"></div>
-  </div>
-</section>
-
 <!-- ════════ CALCULATEUR DE POSITION ════════ -->
 <section class="panel" id="p-calc">
   <div class="card">
     <h2>Calculateur de position</h2>
-    <p class="hint">Utilise les caractéristiques réelles du contrat lues sur ton terminal MT5
-    (taille de contrat, valeur du tick, lot minimum, pas de volume, stops, Bid/Ask/Spread).</p>
+    <p class="hint">Utilise les caractéristiques réelles du contrat (taille de contrat, valeur du tick, lot minimum, pas de volume) via le Calculateur Trading.</p>
     <div class="grid2">
       <div class="field"><label for="cal-source">Source des données</label>
         <select id="cal-source">
-          <option value="mt5" selected>MT5 (mon broker)</option>
-          <option value="deriv">Calculateur Trading · Deriv (102 synthétiques + forex…)</option>
+          <option value="deriv" selected>Calculateur Trading · Deriv (102 synthétiques + forex…)</option>
           <option value="welltrade">Calculateur Trading · WellTrade (41 synthétiques)</option>
         </select></div>
       <div class="field"><label for="cal-sym">Instrument</label><select id="cal-sym"></select></div>
     </div>
     <div class="grid3">
       <div class="field"><label for="cal-bal">Capital ($) <span id="cal-equity-hint" class="hint"></span></label>
-        <input id="cal-bal" type="number" value="1000" step="any">
-        <button class="btn" id="cal-use-equity" style="margin:4px 0 0">📥 Utiliser l'equity MT5</button></div>
+        <input id="cal-bal" type="number" value="1000" step="any"></div>
       <div class="field"><label for="cal-risk">Risque accepté (%)</label><input id="cal-risk" type="number" value="0.5" step="0.1"></div>
       <div class="field"><label for="cal-cur">Devise du compte</label>
         <select id="cal-cur"><option>USD</option><option>EUR</option><option>GBP</option></select></div>
@@ -436,7 +406,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div id="cal-result"></div>
   </div>
   <div class="card" id="cal-contract-card" hidden>
-    <h2>Caractéristiques du contrat (MT5)</h2>
+    <h2>Caractéristiques du contrat</h2>
     <div id="cal-contract"></div>
   </div>
 </section>
@@ -523,7 +493,7 @@ async function notify(title,body){
  try{const reg=await navigator.serviceWorker.ready;await reg.showNotification(title,{body,vibrate:[200,100,200],tag:'smc-'+Date.now()});return true;}catch(e){return false;}
 }
 
-/* ═══════════════ TELEGRAM : SIGNAL → VALIDATION → RISQUE → MT5 ═══════════════ */
+/* ═══════════════ TELEGRAM : SIGNAL → VALIDATION → SUIVI ═══════════════ */
 const tgCfg=()=>load(LS.tg,{});
 window.tgCfg=tgCfg; /* const ≠ propriété window : exposition requise pour agnes-engine, smc-cascade */
 async function tgApi(method,payload={}){
@@ -553,7 +523,7 @@ function tgSignalText(s){
  const corr=s.correlation||s.correlationResult||s.correlationConfirmation||null;
  let corrText='Non disponible — confirmation statistique non fournie par le moteur';
  if(corr){const v=typeof corr==='string'?corr:(corr.label||corr.status||corr.summary||'Résultat disponible');corrText=String(v);}
- return '🧠 *SMC PRO TRADER — SIGNAL*\n'+s.sym+' · *'+s.signal+'*\n\nEntrée : `'+fmt(s.en)+'`\nStop Loss : `'+fmt(s.sl)+'`\nTake Profit : `'+fmt(s.tp)+'`\nRisk/Reward : `'+rrText(s)+'`\n\nConfirmation SMC : '+(s.conf!=null?String(s.conf)+'/100':'disponible')+'\nConfirmation de corrélation : '+corrText+'\n\nSouhaites-tu envoyer cet ordre sur MT5 ?';
+ return '🧠 *SMC PRO TRADER — SIGNAL*\n'+s.sym+' · *'+s.signal+'*\n\nEntrée : `'+fmt(s.en)+'`\nStop Loss : `'+fmt(s.sl)+'`\nTake Profit : `'+fmt(s.tp)+'`\nRisk/Reward : `'+rrText(s)+'`\n\nConfirmation SMC : '+(s.conf!=null?String(s.conf)+'/100':'disponible')+'\nConfirmation de corrélation : '+corrText+'\n\nSouhaites-tu enregistrer ce trade dans le journal de suivi ?';
 }
 async function tgSendSignal(s,source='analyse'){
  const id=String(Date.now())+'_'+Math.random().toString(36).slice(2,7);
@@ -562,23 +532,6 @@ async function tgSendSignal(s,source='analyse'){
  try{await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:tgSignalText(s),parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'✅ OUI, continuer',data:'smc_yes_'+id},{text:'❌ NON',data:'smc_no_'+id}]])});return true;}
  catch(e){toast('Telegram : '+e.message,'err',5000);return false;}
 }
-async function tgAskRiskMode(st){
- const snap=await mt5TodayPnl();const currency=String(snap.currency||'devise du compte');
- st.stage='choose_mode';st.accountCurrency=currency;tgSaveState(st.id,st);store(TG_ACTIVE_KEY,st.id);
- await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:'Quel type de risque souhaites-tu définir pour '+st.signal.sym+' ?\nDevise du compte MT5 : *'+currency+'*\n\nChoisis le mode, puis envoie la valeur numérique.',parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'Montant fixe ('+currency+')',data:'smc_fixed_'+st.id}],[{text:'Pourcentage du capital (%)',data:'smc_pct_'+st.id}]])});
-}
-function tgParseAmount(txt){const v=Number(String(txt||'').trim().replace(',','.').replace(/[^0-9.]/g,''));return Number.isFinite(v)&&v>0?v:NaN;}
-async function tgPrepareRisk(st,value){
- if(tgExpire(st)){await tgSend('⌛ Ce signal a expiré. Aucun ordre ne sera envoyé.');return;}
- const mode=st.riskMode,req={mode,value};
- const s=st.signal,buy=s.signal==='ACHAT';
- const minRR=+($('an-rr')||{}).value||2;
- const result=await calcVolume(mt5Sym(s.sym),s.en,s.sl,s.tp,buy?'buy':'sell',minRR,req);
- st.stage='await_confirm';st.riskRequest=req;st.preview={vol:result.vol,risk:result.risk};tgSaveState(st.id,st);
- const r=result.risk,cur=st.accountCurrency||r.currency||'compte';
- const txt='📋 *RÉCAPITULATIF AVANT EXÉCUTION*\n'+s.sym+' · '+s.signal+'\nEntrée : `'+fmt(s.en)+'`\nSL : `'+fmt(s.sl)+'` · TP : `'+fmt(s.tp)+'`\nMode de risque : '+(mode==='fixed'?'Montant fixe':'Pourcentage')+'\nValeur demandée : '+value+(mode==='fixed'?' '+cur:' %')+'\nLot calculé : *'+result.vol+'*\nPerte estimée au SL : *'+Number(r.actualRisk).toFixed(2)+' '+cur+'*\nGain estimé au TP : '+(Number.isFinite(Number(r.reward))?Number(r.reward).toFixed(2)+' '+cur:'non disponible')+'\n\nConfirmer l’envoi sur MT5 ?';
- await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:txt,parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'✅ CONFIRMER L’ORDRE',data:'smc_confirm_'+st.id},{text:'❌ ANNULER',data:'smc_cancel_'+st.id}]])});
-}
 async function tgHandleCallback(q){
  const c=tgCfg(),chat=q.message&&q.message.chat;
  try{await tgApi('answerCallbackQuery',{callback_query_id:q.id});}catch(e){}
@@ -586,31 +539,21 @@ async function tgHandleCallback(q){
  const data=String(q.data||''),m=data.match(/^smc_(yes|no|fixed|pct|confirm|cancel)_(.+)$/);if(!m)return;
  const action=m[1],id=m[2],st=tgGetState(id);if(!st)return;
  if(tgExpire(st)){st.stage='expired';tgSaveState(id,st);await tgSend('⌛ Signal expiré (20 minutes). Exécution refusée.');return;}
- if(action==='no'||action==='cancel'){st.stage='refused';tgSaveState(id,st);if(load(TG_ACTIVE_KEY,'')===id)store(TG_ACTIVE_KEY,'');await tgSend('❌ Signal annulé. Aucun ordre envoyé sur MT5.');return;}
- if(action==='yes'&&st.stage==='pending'){try{await tgAskRiskMode(st);}catch(e){await tgSend('Impossible de lire le compte MT5 : '+e.message+'. Aucun ordre envoyé.');}return;}
- if((action==='fixed'||action==='pct')&&st.stage==='choose_mode'){
-  st.riskMode=action==='fixed'?'fixed':'percent';st.stage='await_value';tgSaveState(id,st);store(TG_ACTIVE_KEY,id);
-  await tgSend(action==='fixed'?'Envoie le montant à risquer dans la devise du compte MT5 (ex. 10).':'Envoie le pourcentage du capital à risquer (ex. 1 ou 0,5).');return;
+ if(action==='no'||action==='cancel'){st.stage='refused';tgSaveState(id,st);if(load(TG_ACTIVE_KEY,'')===id)store(TG_ACTIVE_KEY,'');await tgSend('❌ Signal annulé. Aucune position enregistrée.');return;}
+ if(action==='yes'&&st.stage==='pending'){
+  try{
+   if(typeof window.tgAskRiskMode!=='function')throw new Error('module de suivi non chargé');
+   await window.tgAskRiskMode(st);
+  }catch(e){await tgSend('❌ Enregistrement impossible : '+e.message);}
+  return;
  }
- if(action==='confirm'&&st.stage==='await_confirm'){
-  st.stage='processing';tgSaveState(id,st);
-  try{await autoSend({...st.signal,riskRequest:st.riskRequest,telegramApproved:true});st.stage='done';tgSaveState(id,st);store(TG_ACTIVE_KEY,'');}
-  catch(e){st.stage='error';tgSaveState(id,st);await tgSend('❌ Exécution non effectuée : '+e.message);}
- }
-}
-async function tgHandleMessage(msg){
- const c=tgCfg();if(!msg.chat||String(msg.chat.id)!==String(c.chatId)||msg.chat.type!=='private'||String(msg.from&&msg.from.id)!==String(c.chatId))return;
- const id=load(TG_ACTIVE_KEY,'');if(!id)return;const st=tgGetState(id);if(!st||st.stage!=='await_value')return;
- if(tgExpire(st)){st.stage='expired';tgSaveState(id,st);store(TG_ACTIVE_KEY,'');await tgSend('⌛ Signal expiré. Aucun ordre envoyé.');return;}
- const value=tgParseAmount(msg.text);if(!Number.isFinite(value)){await tgSend('Valeur invalide. Envoie uniquement un nombre positif, par exemple 10 ou 1,5.');return;}
- try{await tgPrepareRisk(st,value);}catch(e){await tgSend('❌ Calcul impossible : '+e.message+'. Aucun ordre envoyé.');st.stage='error';tgSaveState(id,st);store(TG_ACTIVE_KEY,'');}
 }
 async function tgPoll(){
  if(tgPolling)return;const c=tgCfg();if(!c.token||!c.chatId)return;tgPolling=true;
  try{
   const offset=Number(load(TG_OFFSET_KEY,0))||0;
   const result=await tgApi('getUpdates',{offset,timeout:0,allowed_updates:['message','callback_query']});
-  for(const u of result||[]){store(TG_OFFSET_KEY,Number(u.update_id)+1);if(u.callback_query)await tgHandleCallback(u.callback_query);else if(u.message)await tgHandleMessage(u.message);}
+  for(const u of result||[]){store(TG_OFFSET_KEY,Number(u.update_id)+1);if(u.callback_query)await tgHandleCallback(u.callback_query);}
  }catch(e){if(/webhook|409/i.test(e.message))console.warn('Telegram polling indisponible : un webhook est peut-être actif.',e.message);else console.warn('Telegram polling:',e.message);}
  finally{tgPolling=false;}
 }
@@ -1218,7 +1161,7 @@ async function syncPrices(){
  }
  renderJournal();renderStats();
 }
-window.closeManual=(id,r)=>{if(!confirm('Confirmer : '+r.toUpperCase()+' ?'))return;const t=trades().find(x=>x.id===id);if(t&&t.mtOrder)return toast('Position MT5 : ferme-la depuis l\'onglet MT5','warn');if(t)closeTrade(id,r,t.currentPrice||t.entry);};
+window.closeManual=(id,r)=>{if(!confirm('Confirmer : '+r.toUpperCase()+' ?'))return;const t=trades().find(x=>x.id===id);if(t)closeTrade(id,r,t.currentPrice||t.entry);};
 /* ═══════════════ SMC_JOURNAL_V2 : 5 catégories ═══════════════ */
 function jTag(txt,color){return '<span class="tag" style="background:'+color+'22;color:'+color+'">'+esc(txt)+'</span>';}
 function jDate(ts){return ts?new Date(ts).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';}
@@ -1226,30 +1169,20 @@ function jLevels(t){
  return '<div class="pr"><div>Entrée<b class="mono">'+fmt(t.entry)+'</b></div><div>SL<b class="mono">'+fmt(t.sl)+'</b></div><div>TP<b class="mono">'+fmt(t.tp)+'</b></div></div>'+
   '<div class="hint">'+(t.rr?'R/R '+t.rr+' · ':'')+(t.conf?'confiance '+t.conf+'% · ':'')+jDate(t.openedAt)+'</div>';
 }
-/* Envoyer un signal enregistré vers MT5 (manuellement, depuis le Journal) */
+/* Valider un signal enregistré (prise de position manuelle, suivie par smc-track) */
 window.jSendSignal=async function(id){
  const j=trades(),i=j.findIndex(x=>String(x.id)===String(id));
  if(i<0)return toast('Signal introuvable','err');
  const t=j[i];
- const isBuy=t.direction==='buy';
- const kind=confirm('Envoyer '+t.instrument+' '+t.direction.toUpperCase()+' à MT5 ?\n\nOK = position en ATTENTE (limit sur la zone)\nAnnuler = position INSTANTANÉE au marché');
- try{
-  const r=await MT.call('/trade',{method:'POST',body:JSON.stringify(kind
-    ?{actionType:isBuy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT',symbol:mt5Sym(t.instrument),volume:+(t.fixedVolume||0.01),stopLoss:t.sl,takeProfit:t.tp,price:t.entry}
-    :{actionType:isBuy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:mt5Sym(t.instrument),volume:+(t.fixedVolume||0.01),stopLoss:t.sl,takeProfit:t.tp})});
-  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
-  if(done){
-   j[i].status=t.mtOrder?'pending':'open';
-   j[i].mtOrder=String(r.orderId||'');
-   j[i].label='envoyé manuellement depuis le Journal';
-   saveTrades(j);renderJournal();
-   toast('Envoyé à MT5 ✓','ok');
-  }else{
-   j[i].status='refused';j[i].reason=(r&&(r.comment||r.stringCode))||'refusé';
-   saveTrades(j);renderJournal();
-   toast('MT5 a refusé : '+((r&&(r.comment||r.stringCode))||'?'),'err',5000);
-  }
- }catch(e){toast('Erreur : '+e.message,'err',4500);}
+ if(t.status!=='signal')return toast('Ce signal a déjà été traité','warn');
+ if(window.SMC_TRACK&&typeof window.SMC_TRACK.recordFromSignal==='function'){
+  window.SMC_TRACK.recordFromSignal({sym:t.instrument,signal:t.direction==='buy'?'ACHAT':'VENTE',en:t.entry,sl:t.sl,tp:t.tp,conf:t.conf,rr:t.rr},t.source||'journal',t.corr||null);
+  toast('Position validée et suivie ✓','ok',3000);
+  return;
+ }
+ j[i].status='pending';j[i].reason='position validée · suivi';
+ saveTrades(j);renderJournal();
+ toast('Position validée ✓','ok',3000);
 };
 
 window.jDropSignal=function(id){const j=trades().filter(x=>String(x.id)!==String(id));saveTrades(j);renderJournal();toast('Signal retiré','warn',2000);};
@@ -1263,28 +1196,28 @@ function renderJournal(){
  const setN=(id,n)=>{const e=$(id);if(e)e.textContent=n?'('+n+')':'';};
  setN('n-open',open.length);setN('n-pending',pending.length);setN('n-signal',signals.length);
  setN('n-refused',refused.length);setN('n-closed',closed.length);
- /* --- ordres en attente MT5 --- */
+ /* --- positions en attente de déclenchement --- */
  if($('pending-list'))$('pending-list').innerHTML=pending.length?pending.map(t=>
   '<div class="trade be"><div class="t1"><span>'+esc(t.instrument)+'</span>'+
   jTag(t.direction==='buy'?'ACHAT (limit)':'VENTE (limit)','#d9a21b')+'</div>'+jLevels(t)+
-  '<div class="hint">Ticket MT5 : '+esc(t.mtOrder||'—')+'</div></div>').join(''):'<div class="empty">Aucun ordre en attente</div>';
+  '</div>').join(''):'<div class="empty">Aucune position en attente</div>';
  /* --- signaux non tradés --- */
  if($('signal-list'))$('signal-list').innerHTML=signals.length?signals.map(t=>
   '<div class="trade"><div class="t1"><span>'+esc(t.instrument)+'</span>'+
   jTag(t.direction==='buy'?'ACHAT':'VENTE',t.direction==='buy'?'#1f9d63':'#d64545')+'</div>'+jLevels(t)+
-  '<div class="hint">Motif : '+esc(t.reason||'envoi MT5 désactivé')+(t.source?' · source : '+esc(t.source):'')+'</div>'+
-  '<div class="acts"><button class="btn" onclick="jSendSignal(\''+esc(String(t.id))+'\')">📤 Envoyer à MT5</button>'+
+  '<div class="hint">Motif : '+esc(t.reason||'signal non tradé')+(t.source?' · source : '+esc(t.source):'')+'</div>'+
+  '<div class="acts"><button class="btn" onclick="jSendSignal(\''+esc(String(t.id))+'\')">✅ Valider et suivre</button>'+
   '<button class="btn bad" onclick="jDropSignal(\''+esc(String(t.id))+'\')">🗑 Retirer</button></div></div>').join(''):'<div class="empty">Aucun signal en attente de décision</div>';
  /* --- refusés --- */
  if($('refused-list'))$('refused-list').innerHTML=refused.length?refused.map(t=>
   '<div class="trade '+(t.status==='unknown'?'be':'sl')+'"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTag(t.status==='unknown'?'À VÉRIFIER':'REFUSÉ',t.status==='unknown'?'#d9a21b':'#d64545')+'</div>'+jLevels(t)+
-  '<div class="hint down">'+esc(t.reason||'refusé par MT5')+'</div></div>').join(''):'<div class="empty">Aucun refus</div>';
+  '<div class="hint down">'+esc(t.reason||'refusé')+'</div></div>').join(''):'<div class="empty">Aucun refus</div>';
  $('open-list').innerHTML=open.length?open.map(t=>{
   const cur=t.currentPrice||t.entry,p=pnlOf(t,cur);
   return `<div class="trade"><div class="t1"><span>${esc(t.instrument)}</span><span class="tag ${t.direction==='buy'?'bull':'bear'}">${t.direction==='buy'?'ACHAT':'VENTE'}</span></div>
   <div class="pr"><div>Entrée<b class="mono">${fmt(t.entry)}</b></div><div>SL${t.beMoved?' (BE)':''}<b class="mono">${fmt(t.sl)}</b></div><div>TP<b class="mono">${fmt(t.tp)}</b></div></div>
   <div class="row" style="border:0;padding:6px 0 0"><span>Prix ${fmt(cur)}</span><b class="${p.dollars>=0?'up':'down'}">${p.pips>0?'+':''}${p.pips} pips</b></div>
-  ${routeBar(t.entry,t.sl,t.tp,cur,t.direction)}${t.mtOrder?'<div class="hint">Ticket MT5 : '+esc(t.mtOrder)+'</div>':''}<div class="acts"><button class="btn" onclick="closeManual('${t.id}','tp')">TP</button><button class="btn" onclick="closeManual('${t.id}','be')">BE</button><button class="btn bad" onclick="closeManual('${t.id}','sl')">SL</button></div></div>`;
+  ${routeBar(t.entry,t.sl,t.tp,cur,t.direction)}<div class="acts"><button class="btn" onclick="closeManual('${t.id}','tp')">TP</button><button class="btn" onclick="closeManual('${t.id}','be')">BE</button><button class="btn bad" onclick="closeManual('${t.id}','sl')">SL</button></div></div>`;
  }).join(''):'<div class="empty">Aucune position ouverte</div>';
  $('closed-list').innerHTML=closed.length?closed.map(t=>{
   const p=t.pnl||{dollars:0};const lbl=t.result==='tp'?'✅ TP':t.result==='be'?'⚖️ BE':t.result==='cancel'?'⛔ Annulé':'❌ SL';
@@ -1340,51 +1273,6 @@ function contractSize(sym){
  if(/^[A-Z]{6}$/.test(sym))return 100000;   // paires forex
  return 1;                                   // indices, synthétiques, crypto : à vérifier
 }
-async function calcVolume(sym,en,sl,tp,side,minRR,riskRequest=null){
- const rk=load('smc_risk',{risk:0.5,dailyMaxPct:2});
- let riskPct=+rk.risk,targetRisk=null,account=null;
- if(riskRequest){
-  if(!(Number(riskRequest.value)>0))throw new Error('Montant ou pourcentage de risque invalide');
-  const snap=await mt5TodayPnl();account=snap;
-  if(riskRequest.mode==='fixed'){
-   if(!(Number.isFinite(snap.balance)&&snap.balance>0))throw new Error('Solde MT5 indisponible');
-   targetRisk=Number(riskRequest.value);riskPct=targetRisk/snap.balance*100;
-  }else if(riskRequest.mode==='percent'){
-   riskPct=Number(riskRequest.value);targetRisk=snap.balance*riskPct/100;
-  }else throw new Error('Mode de risque inconnu');
- }
- if(!(riskPct>0&&riskPct<=10))throw new Error('Risque invalide : le moteur accepte un maximum de 10 % du solde');
- const r=await MT.call('/risk/calculate',{method:'POST',body:{symbol:sym,entry:en,sl:sl,tp:tp,side:side,riskPct}});
- const vol=Number(r&&r.volume),actualRisk=Number(r&&r.actualRisk),riskMoney=Number(r&&r.riskMoney),rr=Number(r&&r.rr);
- if(!(Number.isFinite(vol)&&vol>0&&Number.isFinite(actualRisk)&&actualRisk>0&&Number.isFinite(riskMoney)&&riskMoney>0&&Number.isFinite(rr)))
-  throw new Error('Réponse incomplète du calculateur de risque MT5');
- if(targetRisk!==null&&Math.abs(riskMoney-targetRisk)>Math.max(0.02,targetRisk*0.03))throw new Error('Le calculateur MT5 ne confirme pas le risque demandé dans la devise du compte');
- if(actualRisk>riskMoney*1.02)throw new Error('Lot minimum du broker supérieur au risque autorisé');
- if(rr<minRR)throw new Error('R/R calculé '+rr.toFixed(2)+' inférieur au minimum '+minRR);
- return {vol,risk:r,riskPct,targetRisk,currency:account&&account.currency};
-}
-async function mt5TodayPnl(){
- const dayStart=new Date();dayStart.setHours(0,0,0,0);
- const snap=await MT.call('/snapshot?since='+Math.floor(dayStart.getTime()/1000));
- if(!snap||!snap.account||!Array.isArray(snap.deals)||!Array.isArray(snap.positions))
-  throw new Error('Historique MT5 incomplet : contrôle de perte journalière impossible');
- const closed=snap.deals.filter(d=>Number(d.entry)===1).filter(d=>{
-  const timestamp=Number(d.time);
-  if(!Number.isFinite(timestamp))throw new Error('Horodatage MT5 invalide dans l’historique');
-  return timestamp*1000>=dayStart.getTime();
- });
- const realized=closed.reduce((sum,d)=>{
-  const amounts=['profit','swap','commission','fee'].map(k=>Number(d[k]||0));
-  if(amounts.some(v=>!Number.isFinite(v)))throw new Error('P&L MT5 invalide dans l’historique');
-  return sum+amounts.reduce((a,v)=>a+v,0);
- },0);
- const floating=snap.positions.reduce((sum,p)=>{
-  const value=Number(p.profit||0);
-  if(!Number.isFinite(value))throw new Error('P&L MT5 invalide dans les positions ouvertes');
-  return sum+value;
- },0);
- return {pnl:realized+floating,balance:Number(snap.account.balance),currency:String(snap.account.currency||snap.account.currencyCode||'')};
-}
 /* ═══════════════ SIGNAUX VALIDES → JOURNAL (scan et analyse) ═══════════════ */
 async function sigToJournal(s,source){
  const sent=load('smc_jsent',{}),now=Date.now();
@@ -1394,14 +1282,10 @@ async function sigToJournal(s,source){
  cloudSignal(s,source).catch(()=>{});
  if(tgCfg().token&&tgCfg().chatId){
   const ok=await tgSendSignal(s,source);
-  if(ok)toast('Signal envoyé sur Telegram : validation et risque requis avant MT5 ✓','ok',4500);
+  if(ok)toast('Signal envoyé sur Telegram : en attente de ta validation ✓','ok',4500);
   return; // aucun ordre n'est envoyé avant validation Telegram et saisie du risque
  }
- if(load('smc_auto_send',false)){                       // comportement historique si Telegram n'est pas configuré
-  await autoSend({sym:s.sym,signal:s.signal,en:s.en,sl:s.sl,tp:s.tp,conf:s.conf,rr:s.rr});
-  return;
- }
- // sans envoi MT5 : position "papier" suivie dans le journal, taille basée sur un capital de référence
+ // sans Telegram : position "papier" suivie dans le journal, taille basée sur un capital de référence
  const direction=s.signal==='ACHAT'?'buy':'sell';
  const cap=+load('smc_paper_cap',1000), rk=load('smc_risk',{risk:1}).risk;
  const size=Math.max(0.01,Math.floor(cap*rk/100/(Math.abs(s.en-s.sl)*contractSize(s.sym))*100)/100);
@@ -1474,7 +1358,7 @@ function reportText(title,days){
  if(c.length){
   out+='\n\n🧾 TRADES CLÔTURÉS (20 derniers)\n'+[...c].sort((a,b)=>(a.closedAt||0)-(b.closedAt||0)).slice(-20).map(lineTrade).join('\n');
   out+=groupTxt(c,t=>t.instrument,'📈 PAR INSTRUMENT');
-  out+=groupTxt(c,t=>t.source||(t.mtOrder?'MT5':'manuel'),'🔎 PAR SOURCE');
+  out+=groupTxt(c,t=>t.source||'manuel','🔎 PAR SOURCE');
   out+=groupTxt(c,t=>t.direction==='buy'?'achat':'vente','↕️ PAR SENS');
   if(days>1)out+=groupTxt(c,t=>fd(t.closedAt||0),'📅 PAR JOUR');
  }
@@ -1742,173 +1626,10 @@ function renderDetailed(all){
   '<div class="chart" style="margin-top:10px"><canvas id="st-eq"></canvas></div>'+
   table('Par instrument',group(t=>t.instrument))+
   table('Par sens',group(t=>t.direction==='buy'?'Achat':'Vente'))+
-  table('Par source',group(t=>t.source||(t.mtOrder?'MT5':'manuel')))+
+  table('Par source',group(t=>t.source||'manuel'))+
   table('Par résultat',group(t=>({tp:'TP',sl:'SL',be:'Sortie manuelle',cancel:'Annulé'})[t.result]||t.result))+
   table('14 derniers jours',Object.fromEntries(dayKeys.map(k=>[k,days[k]])));
  setTimeout(()=>drawLine($('st-eq'),curve,0),30);
-}
-const ORDER_EXPIRY_MIN=480;
-const AUTO_SEND_IN_FLIGHT=new Set();
-async function autoSend(s){
- const sent=load('smc_sent',{}),now=Date.now();
- const dupKey=s.sym+'|'+s.signal;
- if(sent[dupKey]&&now-sent[dupKey]<DUP_MS)return;
- if(AUTO_SEND_IN_FLIGHT.has(dupKey))return;
- AUTO_SEND_IN_FLIGHT.add(dupKey);
- let submitted=false;
- try{
-  const sym=mt5Sym(s.sym),buy=s.signal==='ACHAT',isLimit=load('smc_entry_mode','market')==='limit';
-  const open=await MT.call('/positions');
-  const orders=await MT.call('/orders');
-  if(open.some(p=>p.symbol===sym&&/BUY/.test(p.type)===buy))return;
-  if(orders.some(o=>o.symbol===sym&&/BUY/.test(o.type)===buy))return;
-  if(open.length+orders.length>=MAX_OPEN_AUTO){toast('Auto MT5 : limite de '+MAX_OPEN_AUTO+' positions/ordres atteinte','warn',4000);return;}
-  const minRR=+($('an-rr')||{}).value||2;
-  const {vol,risk,currency}=await calcVolume(sym,s.en,s.sl,s.tp,buy?'buy':'sell',minRR,s.riskRequest||null);
-  const dailyMaxPct=Number(load('smc_risk',{dailyMaxPct:2}).dailyMaxPct);
-  if(!(Number.isFinite(dailyMaxPct)&&dailyMaxPct>0)){toast('Auto MT5 : limite de perte journalière invalide','err',5000);return;}
-  const daily=await mt5TodayPnl();
-  if(!(Number.isFinite(daily.balance)&&daily.balance>0&&Number.isFinite(daily.pnl)))
-   throw new Error('Solde ou P&L quotidien MT5 indisponible');
-  if(daily.pnl<=-(daily.balance*dailyMaxPct/100)){toast('Auto MT5 : perte journalière maximale atteinte, envoi bloqué','err',5000);return;}
-  const payload={actionType:isLimit?(buy?'ORDER_TYPE_BUY_LIMIT':'ORDER_TYPE_SELL_LIMIT'):(buy?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL'),symbol:sym,volume:vol,stopLoss:s.sl,takeProfit:s.tp};
-  if(isLimit){payload.price=s.en;payload.expiryMin=ORDER_EXPIRY_MIN;}
-  sent[dupKey]=now;store('smc_sent',sent);submitted=true;
-  const r=await MT.call('/trade',{method:'POST',body:JSON.stringify(payload)});
-  if(r&&r.stringCode==='TRADE_RETCODE_DONE')mtJournalAdd({sym,direction:buy?'buy':'sell',pending:isLimit,en:s.en,price:r.price,sl:s.sl,tp:s.tp,vol,orderId:r.orderId});
-  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
-  if(!done&&r&&r.stringCode){delete sent[dupKey];store('smc_sent',sent);submitted=false;}
-  if(!done&&!(r&&r.stringCode)){
-   if(window.SMC_JOURNAL)window.SMC_JOURNAL.record(s,{source:'analyse',sendResult:{ok:false,ambiguous:true,why:'réponse MT5 indéterminée; vérifier le terminal avant tout nouvel envoi'}});
-   toast('Auto MT5 : réponse indéterminée; nouvel essai bloqué 4 h','err',4500);
-   return;
-  }
-  const txt=(done?'✅ ':'⚠️ ')+(isLimit?'Limit ':'Marché ')+sym+' '+s.signal+' '+vol+' lot · risque estimé '+(risk&&risk.actualRisk?Number(risk.actualRisk).toFixed(2)+' '+(risk.currency||'devise compte'):'—')+' · entrée '+fmt(s.en)+' · SL '+fmt(s.sl)+' · TP '+fmt(s.tp)+(done?'':' · refusé : '+(r&&r.comment||r&&r.stringCode||'?'));
-  toast(done?(isLimit?'Ordre limit placé ✓':'Position ouverte ✓'):'Ordre refusé',done?'ok':'warn',4500);
-  notify('MT5 auto',txt);
-  tgSend(txt);
-  mtOrdersRender();
- }catch(e){
-  if(submitted&&window.SMC_JOURNAL)window.SMC_JOURNAL.record(s,{source:'analyse',sendResult:{ok:false,ambiguous:true,why:'résultat indéterminé; vérifier MT5 avant tout nouvel envoi'}});
-  toast(submitted?'Auto MT5 : résultat indéterminé; nouvel essai bloqué 4 h — '+e.message:'Auto MT5 : '+e.message,'err',4500);
- }
- finally{AUTO_SEND_IN_FLIGHT.delete(dupKey);}
-}
-async function mtOrdersRender(){
- const box=$('mt-orders');if(!box)return;
- try{
-  const rows=await MT.call('/orders');
-  box.innerHTML=rows.length?rows.map(o=>{const buy=/BUY/.test(o.type);return `<div class="trade"><div class="t1"><span>${esc(o.symbol)} · ${o.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'LIMIT ACHAT':'LIMIT VENTE'}</span></div>
-  <div class="pr"><div>Entrée<b class="mono">${fmt(o.price)}</b></div><div>SL<b class="mono">${o.sl?fmt(o.sl):'—'}</b></div><div>TP<b class="mono">${o.tp?fmt(o.tp):'—'}</b></div></div>
-  <div class="acts"><button class="btn bad" onclick="mtCancel('${esc(o.id)}')">Annuler</button></div></div>`;}).join(''):'<div class="empty">Aucun ordre en attente</div>';
- }catch(e){box.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}
-}
-window.mtCancel=async id=>{
- if(!confirm('Annuler cet ordre en attente ?'))return;
- try{await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'ORDER_CANCEL',orderId:id})});toast('Ordre annulé ✓');mtOrdersRender();}
- catch(e){toast('Erreur : '+e.message,'err',4000);}
-};
-/* Le client moderne (mt5-link.js) fournit window.MT (MTCompat).
-   On ne redéclare PAS de MT local : cela masquerait le module et renverrait
-   une configuration vide (smc_mt n'existe plus depuis la migration).
-   Le module gère lui-même l'authentification et les appels REST. */
-/* Le client moderne (mt5-link.js) est chargé APRÈS ce script inline.
-   On résout le client au moment de l'appel via MT5Link (référence directe)
-   et JAMAIS via window.MT, qui peut pointer sur cet objet (récursion). */
-const MT = {
-  ws: null, ready: null, seq: 0, pending: new Map(),
-  _client() {
-    // Le vrai client est window.MT (MTCompat, doté de .call) posé par mt5-link.js.
-    // window.MT5Link expose `api` (HTTP brut), pas `call`.
-    const c = window.MT;
-    return (c && typeof c.call === 'function') ? c : null;
-  },
-  cfg() {
-    const c = this._client();
-    if (c && typeof c.cfg === 'function') {
-      const v = c.cfg();
-      return { url: v.url, bridge: v.url, key: v.key, account: v.name, name: v.name };
-    }
-    return load('smc_mt', { key: '', bridge: '' });
-  },
-  async connect() {
-    const c = this._client();
-    if (c && typeof c.connect === 'function') return c.connect();
-    throw new Error('Client MT5 non chargé');
-  },
-  async call(path, opts) {
-    const c = this._client();
-    if (c && typeof c.call === 'function') return c.call(path, opts);
-    throw new Error('Client MT5 non chargé');
-  },
-};
-/* ═══════════════ JOURNAL ↔ MT5 : suivi des ordres et résultats ═══════════════ */
-let mtTracking=false;
-function mtJournalAdd(p){
- const j=trades();
- j.unshift({id:Date.now()+Math.random(),instrument:p.sym,direction:p.direction,
-  entry:p.pending?p.en:p.price,sl:p.sl,tp:p.tp,size:String(p.vol),capital:0,risk:0,
-  status:'open',beMoved:false,openedAt:Date.now(),
-  mtOrder:String(p.orderId),mtPos:null,pending:!!p.pending,
-  pnl:{pips:0,dollars:0}});
- saveTrades(j);renderJournal();
-}
-async function mtTrack(){
- if(mtTracking)return;
- const tracked=trades().filter(t=>t.mtOrder&&t.status==='open');
- if(!tracked.length)return;
- mtTracking=true;
- try{
-  const since=Math.min(...tracked.map(t=>t.openedAt))-60000;
-  const [orders,positions,hist]=await Promise.all([
-   MT.call('/orders'),MT.call('/positions'),
-   MT.call('/history',{method:'POST',body:JSON.stringify({since})})]);
-  const pendIds=new Set(orders.map(o=>String(o.id)));
-  const posIds=new Set(positions.map(p=>String(p.id)));
-  const hOrd=new Map(hist.orders.map(o=>[String(o.ticket),o]));
-  const deals=hist.deals;
-  const all=trades();let changed=false;
-  for(const t of all){
-   if(!t.mtOrder||t.status!=='open')continue;
-   if(!t.mtPos){
-    if(pendIds.has(t.mtOrder))continue;          // ordre encore en attente
-    const ho=hOrd.get(t.mtOrder);
-    if(!ho)continue;
-    if(ho.state==='filled'&&ho.positionId){     // ordre exécuté -> position ouverte
-     const fill=deals.find(d=>String(d.positionId)===String(ho.positionId)&&d.entry===0);
-     t.mtPos=String(ho.positionId);
-     if(fill)t.entry=fill.price;
-     changed=true;
-    }else{                                       // expiré ou annulé sans exécution
-     t.status='closed';t.result='cancel';t.closedAt=Date.now();t.pnl={pips:0,dollars:0};
-     changed=true;notify('Ordre non exécuté',t.instrument+' — annulé ou expiré');
-     continue;
-    }
-   }
-   const pmt=positions.find(p=>String(p.id)===t.mtPos);
-   if(pmt&&pmt.currentPrice){t.currentPrice=pmt.currentPrice;changed=true;}
-   if(!posIds.has(t.mtPos)){                    // position fermée : résultat réel MT5
-    const out=deals.filter(d=>String(d.positionId)===t.mtPos&&d.entry===1).sort((a,b)=>b.time-a.time)[0];
-    if(!out)continue;
-    t.result=out.reason===5?'tp':out.reason===4?'sl':'be';   // 5 = TP, 4 = SL
-    const pp=pnlOf(t,out.price);
-    t.status='closed';t.closedAt=out.time*1000;t.exitPrice=out.price;
-    t.pnl={pips:pp.pips,dollars:+out.profit.toFixed(2)};
-    changed=true;
-    const lbl={tp:'TAKE PROFIT',sl:'STOP LOSS',be:'SORTIE MANUELLE'}[t.result];
-    const txt='📕 Position fermée : '+t.instrument+' — '+lbl+' — '+fmtMoney(t.pnl.dollars);
-    notify('Position fermée',txt);tgSend(txt);
-   }
-  }
-  if(changed){saveTrades(all);renderJournal();renderStats();}
- }catch(e){/* bridge indisponible : nouvel essai au prochain cycle */}
- finally{mtTracking=false;}
-}
-async function anSend(){
- if(!lastAnalysis)return toast('Lance d\'abord une analyse','warn');
- const a=lastAnalysis;
- if(a.signal==='ATTENDRE')return toast('Signal ATTENDRE : rien à envoyer','warn');
- await autoSend({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr});
 }
 /* ═══════════════ PROGRESSION EN % (SL = -100 %, entrée = 0 %, TP = +100 %) ═══════════════ */
 function routeBar(entry,sl,tp,price,direction){
@@ -1925,13 +1646,6 @@ function routeBar(entry,sl,tp,price,direction){
    <div style="position:absolute;top:0;bottom:0;left:${pct>=0?50:50+pct/2}%;width:${Math.abs(pct)/2}%;background:${col}"></div>
   </div></div>`;
 }
-function mtRouteRender(pos){
- const box=$('mt-route');if(!box)return;
- box.innerHTML=pos.length?pos.map(p=>{const buy=/BUY/.test(p.type);
-  return `<div class="trade"><div class="t1"><span>${esc(p.symbol)} · ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>`+
-   (routeBar(p.openPrice,p.stopLoss,p.takeProfit,p.currentPrice,buy?'buy':'sell')||'<div class="hint">SL ou TP absent : progression non calculable</div>')+`</div>`;
- }).join(''):'<div class="empty">Aucune position</div>';
-}
 /* ═══════════════ FILTRE DE QUALITÉ DES SETUPS (R/R min/max, distance du stop) ═══════════════ */
 function qualityCheck(en,sl,tp,rr,minRR){
  const q=load('smc_quality',{maxRR:5.1,minStop:0.1,maxStop:3});
@@ -1945,79 +1659,6 @@ function qualityCheck(en,sl,tp,rr,minRR){
  if(sp>q.maxStop)return 'stop trop large ('+sp.toFixed(2)+' % > '+q.maxStop+' %)';
  return null;
 }
-/* ═══════════════ MT5 · METAAPI (ancien, inutilisé) ═══════════════ */
-const MT_HTTP_UNUSED={
- cfg(){return load('smc_mt',{key:'',bridge:''});},
- async call(path,opts={}){
-  const c=MT.cfg();
-  if(!c.bridge||!c.key)throw new Error('URL du bridge ou clé manquante');
-  const r=await fetch(c.bridge.replace(/\/$/,'')+path,{...opts,headers:{'x-api-key':c.key,'Content-Type':'application/json'}});
-  if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).message||m;}catch(e){}throw new Error(m);}
-  return r.status===204?null:r.json();
- }
-};
-async function mtRefresh(){
- const box=$('mt-status');
- try{
-  const a=await MT.call('/account-information');
-  box.innerHTML=`<div class="stats">${stat('Balance',a.balance.toFixed(2)+' '+a.currency)}${stat('Equity',a.equity.toFixed(2))}${stat('Flottant',fmtMoney(a.equity-a.balance),a.equity>=a.balance?'up':'down')}${stat('Levier','1:'+a.leverage)}</div>`;
-  const pos=await MT.call('/positions');
-  await mtOrdersRender();
-  mtRouteRender(pos);
-  $('mt-pos').innerHTML=pos.length?pos.map(p=>{const buy=/BUY/.test(p.type);return `<div class="trade ${p.profit>=0?'tp':'sl'}">
-   <div class="t1"><span>${esc(p.symbol)} · ${p.volume} lot</span><span class="tag ${buy?'bull':'bear'}">${buy?'ACHAT':'VENTE'}</span></div>
-   <div class="pr"><div>Ouverture<b class="mono">${fmt(p.openPrice)}</b></div><div>SL<b class="mono">${p.stopLoss?fmt(p.stopLoss):'—'}</b></div><div>TP<b class="mono">${p.takeProfit?fmt(p.takeProfit):'—'}</b></div></div>
-   <div class="row" style="border:0;padding:6px 0 0"><span>P&amp;L</span><b class="${p.profit>=0?'up':'down'}">${fmtMoney(p.profit)}</b></div>
-   <div class="acts"><button class="btn bad" onclick="mtClose('${esc(p.id)}')">Fermer la position</button></div></div>`;}).join(''):'<div class="empty">Aucune position ouverte sur MT5</div>';
- }catch(e){
-  box.innerHTML='<div class="empty">'+esc(e.message)+'</div>';
-  $('mt-pos').innerHTML='';
- }
-}
-async function mtOrder(){
- const sym=$('mt-sym').value.trim(),dir=$('mt-dir').value,vol=+$('mt-vol').value;
- const sl=+$('mt-sl').value||undefined,tp=+$('mt-tp').value||undefined;
- if(!sym||!(vol>0))return toast('Symbole et volume requis','warn');
- if(sl&&tp&&((dir==='buy'&&!(sl<tp))||(dir==='sell'&&!(sl>tp))))return toast('Vérifie le sens : SL et TP incohérents','err');
- const ok=confirm(`Envoyer un ordre réel sur MT5 ?\n\n${dir==='buy'?'ACHAT':'VENTE'} ${vol} lot(s) ${sym}\nSL : ${sl||'aucun'} · TP : ${tp||'aucun'}\nCompte : ${MT.cfg().account}`);
- if(!ok)return;
- const btn=$('mt-send');btn.disabled=true;
- try{
-  const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:dir==='buy'?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:sym,volume:vol,stopLoss:sl,takeProfit:tp})});
-  const done=r&&r.stringCode==='TRADE_RETCODE_DONE';
-  toast(done?'Ordre exécuté ✓':'Réponse MT5 : '+((r&&r.stringCode)||'inconnue'),done?'ok':'warn',4000);
-  notify('MT5 · ordre '+(done?'exécuté':'refusé'),sym+' '+dir.toUpperCase()+' '+vol);
-  mtRefresh();
- }catch(e){toast('Erreur MT5 : '+e.message,'err',5000);}
- finally{btn.disabled=false;}
-}
-window.mtClose=async id=>{
- if(!confirm('Fermer cette position au marché ?'))return;
- try{const r=await MT.call('/trade',{method:'POST',body:JSON.stringify({actionType:'POSITION_CLOSE_ID',positionId:String(id)})});if(r&&r.stringCode==='TRADE_RETCODE_DONE'){toast('Position fermée sur MT5 ✓');}else{toast('MT5 n\'a pas fermé la position : '+((r&&r.comment)||(r&&r.stringCode)||'refus'),'err',6000);}mtRefresh();}
- catch(e){toast('Erreur : '+e.message,'err',5000);}
-};
-function mtPrefill(){
- if(!lastAnalysis)return toast('Lance d\'abord une analyse','warn');
- const a=lastAnalysis;
- if(a.signal==='ATTENDRE')toast('Signal ATTENDRE : rien à préremplir de fiable','warn');
- $('mt-sym').value=a.sym.replace('/','');
- $('mt-dir').value=a.signal==='VENTE'?'sell':'buy';
- $('mt-sl').value=a.lv.sl.toFixed(decimals(a.lv.sl));
- $('mt-tp').value=a.lv.tp.toFixed(decimals(a.lv.tp));
- toast('Champs préremplis : vérifie le prix avant d\'envoyer');
-}
-function initMT5(){ return;
- const c=MT.cfg();
- $('mt-token').value=c.key||'';$('mt-account').value=c.bridge||'';
- $('mt-save').onclick=async()=>{
-  store('smc_mt',{key:$('mt-token').value.trim(),bridge:$('mt-account').value.trim()});
-  toast('Configuration enregistrée');await mtRefresh();
- };
- $('mt-refresh').onclick=mtRefresh;
- $('mt-pre').onclick=mtPrefill;
- $('mt-send').onclick=mtOrder;
-}
-
 /* ═══════════════ INIT ═══════════════ */
 function fillSelect(sel,def){
  sel.innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>`<optgroup label="${esc(cat)}">${list.map(s=>`<option ${s===def?'selected':''}>${esc(s)}</option>`).join('')}</optgroup>`).join('');
@@ -2089,9 +1730,7 @@ function initTabs(){
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
   if(b.dataset.p==='journal')renderJournal();
- if(b.dataset.p==='mt5'){try{renderInvalidations();}catch(e){}}
   if(b.dataset.p==='stats')renderStats();
-  if(b.dataset.p==='mt5')mtRefresh();
  });
 }
 function initTheme(){
@@ -2265,328 +1904,14 @@ function initAnalysisExtras(){
  if(allBtn)allBtn.onclick=()=>{document.querySelectorAll('.an-pick').forEach(c=>c.checked=true);store('smc_an_picks',[...document.querySelectorAll('.an-pick:checked')].map(c=>c.value));};
  if(noneBtn)noneBtn.onclick=()=>{document.querySelectorAll('.an-pick').forEach(c=>c.checked=false);store('smc_an_picks',[]);};
  const srch=$('an-pick-search');if(srch)srch.addEventListener('input',renderAnalysisPicks);
- // 3) réglage d'envoi MT5
- const autoS=$('an-auto');
- if(autoS){
-  autoS.value=load('smc_an_auto','off');
-  autoS.onchange=()=>{
-   store('smc_an_auto',autoS.value);
-   store('smc_auto_send',autoS.value!=='off');
-   store('smc_entry_mode',autoS.value==='limit'?'limit':'market');
-  };
- }
-  renderAnalysisPicks();
+ renderAnalysisPicks();
  initAnAuto();
- ['inv-refresh','inv-f-sym','inv-f-tf','inv-f-st'].forEach(id=>{
-  const el=$(id);if(!el)return;
-  if(id==='inv-refresh')el.onclick=()=>renderInvalidations();
-  else el.addEventListener('change',()=>renderInvalidations());
- });
 }
 
-/* ═══════════════ INVALIDATIONS (§9) ═══════════════ */
-const INV_STATE_COLOR={PENDING:'#1f9d63',VALIDATED:'#1f9d63',DETECTED:'#6b7280',
- INVALIDATED:'#d9a21b',CANCEL_REQUESTED:'#d9a21b',CANCELLED:'#d64545',
- REVIEW:'#8b5cf6',TRIGGERED:'#2563eb',EXECUTED:'#2563eb',ERROR:'#d64545'};
-
-function invDate(ts){
- if(!ts)return '—';
- const d=new Date(ts*1000);
- return d.toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-}
-function invPip(v){
- if(v===null||v===undefined||v==='')return '—';
- const n=Number(v);
- return Number.isFinite(n)?n.toLocaleString('fr-FR',{maximumFractionDigits:6}):String(v);
-}
-async function renderInvalidations(){
- const boxS=$('inv-signals'),boxR=$('inv-rows'),st=$('inv-state');
- if(!boxS||!boxR)return;
- st.textContent='Chargement…';
- if(!window.MT||!MT.cfg||!(MT.cfg().url||MT.cfg().bridge)){
-  boxS.innerHTML='<div class="empty">Liaison MT5 non configurée (onglet Connexion)</div>';
-  boxR.innerHTML='';st.textContent='—';return;
- }
- try{
-  const qs=new URLSearchParams();
-  const f1=$('inv-f-sym').value,f2=$('inv-f-tf').value,f3=$('inv-f-st').value;
-  if(f1)qs.set('symbol',f1); if(f2)qs.set('tf',f2); if(f3)qs.set('state',f3);
-  const r=await MT.call('/invalidations?'+qs.toString());
-  const sigs=(r&&r.signals)||[],rows=(r&&r.rows)||[];
-  /* remplir les filtres */
-  try{
-   const sel=$('inv-f-sym');
-   if(sel.options.length<=1){
-    const uniq=[...new Set(sigs.map(x=>x.symbol))].sort();
-    uniq.forEach(u=>{const o=document.createElement('option');o.value=u;o.textContent=u;sel.appendChild(o);});
-   }
-   const selSt=$('inv-f-st');
-   if(selSt.options.length<=1&&r&&r.states){
-    r.states.forEach(u=>{const o=document.createElement('option');o.value=u;o.textContent=u;selSt.appendChild(o);});
-   }
-  }catch(e){}
-  /* suivi des ordres */
-  boxS.innerHTML=sigs.length
-   ?'<h3 style="margin:14px 0 6px">Suivi des ordres ('+sigs.length+')</h3><div class="scroll"><table class="tbl">'+
-     '<tr><th>Instrument</th><th>Sens</th><th>TF OB</th><th>Low OB</th><th>High OB</th><th>Ticket</th><th>Mitigations</th><th>Statut</th><th>Motif</th></tr>'+
-     sigs.map(x=>'<tr><td>'+esc(x.symbol)+'</td><td>'+(x.direction==='buy'?'ACHAT':'VENTE')+'</td><td>'+esc(x.ob_tf||'—')+
-      '</td><td>'+invPip(x.ob_low)+'</td><td>'+invPip(x.ob_high)+'</td><td>'+esc(String(x.ticket||'—'))+
-      '</td><td>'+(x.mitigation_count||0)+'</td><td><b style="color:'+(INV_STATE_COLOR[x.state]||'#fff')+'">'+esc(x.state)+
-      '</b></td><td class="hint">'+esc((x.reason||'').slice(0,80))+'</td></tr>').join('')+'</table></div>'
-   :'<div class="empty">Aucun ordre en attente suivi</div>';
-  /* historique des invalidations */
-  boxR.innerHTML=rows.length
-   ?'<h3 style="margin:14px 0 6px">Historique des invalidations ('+rows.length+')</h3><div class="scroll"><table class="tbl">'+
-     '<tr><th>Date</th><th>Instrument</th><th>Sens</th><th>TF</th><th>OB Low</th><th>OB High</th><th>Entrée</th>'+
-     '<th>Clôture invalidante</th><th>Motif</th><th>Ticket</th><th>Annulation</th><th>Confirmé le</th></tr>'+
-     rows.map(x=>'<tr><td>'+invDate(x.detected_at)+'</td><td>'+esc(x.symbol)+'</td><td>'+
-      (x.direction==='buy'?'ACHAT':'VENTE')+'</td><td>'+esc(x.tf)+'</td><td>'+invPip(x.ob_low)+
-      '</td><td>'+invPip(x.ob_high)+'</td><td>'+invPip(x.entry)+'</td><td>'+invPip(x.close_price)+
-      '</td><td class="hint">'+esc((x.reason||'').slice(0,90))+'</td><td>'+esc(String(x.ticket||'—'))+
-      '</td><td>'+esc(x.cancel_status||'—')+'</td><td>'+invDate(x.cancel_confirmed_at)+'</td></tr>').join('')+
-     '</table></div>'
-   :'<div class="empty">Aucune invalidation enregistrée</div>';
-  st.textContent=sigs.length+' ordre(s) suivi(s) · '+rows.length+' invalidation(s)';
- }catch(e){
-  boxS.innerHTML='<div class="empty down">Erreur : '+esc(e.message)+'</div>';
-  boxR.innerHTML='';st.textContent='erreur';
- }
-}
-
-/* ═══════════════ SMC_CALC : calculateur de position (données MT5) ═══════════════ */
+/* ═══════════════ SMC_CALC : calculateur de position (Calculateur Trading) ═══════════════ */
 const CAL={spec:null,lastSymbol:null,timer:null};
 
 function calNum(id){const e=$(id);if(!e)return NaN;const v=parseFloat(String(e.value).replace(',','.'));return Number.isFinite(v)?v:NaN;}
-
-/* Résolution du nom de symbole : le pont MT5 fait la conversion réelle
-   (via /resolve et resolve_symbol). Côté frontend, on ne devine plus un nom
-   "MT5" — on laisse le pont résoudre à chaque appel. */
-function mt5Sym(s){ return String(s||'').trim(); }
-
-/* Taille de position théorique.
-   risque en devise / (distance au SL en prix / tickSize * tickValue) = lots */
-function calCompute(spec,capital,riskPct,entry,sl,tp,dir){
-  const pointDistance = Math.abs(entry - sl);
-  const tpDistance = (tp===tp && isFinite(tp)) ? Math.abs(tp - entry) : NaN;
-  const tickSize = spec.tickSize || spec.point || 0.01;
-  const tickValue = spec.tickValueProfit || spec.tickValue || 0;
-  const cs = spec.contractSize || 1;
-  const riskMoney = capital * riskPct / 100;
-  if(!(pointDistance > 0)) return {error:'La distance au Stop Loss est nulle.'};
-
-  // perte d'un lot sur la distance du SL
-  let lossPerLot;
-  if(tickValue > 0 && tickSize > 0){
-    lossPerLot = (pointDistance / tickSize) * tickValue;
-  } else {
-    lossPerLot = pointDistance * cs;   // repli : valeur au point = contrat
-  }
-  if(!(lossPerLot > 0)) return {error:'Impossible de valoriser la distance (contrat sans valeur de tick).'};
-
-  const rawLots = riskMoney / lossPerLot;
-  const step = spec.volumeStep || 0.01;
-  const minV = spec.minVolume || step;
-  const maxV = spec.maxVolume || 100;
-  let lots;
-  if(rawLots < minV){
-    // le lot minimum coûte plus que le risque accepté : on le signale
-    lots = minV;
-  } else {
-    // arrondi INFÉRIEUR au pas de volume (approche conservatrice du risque)
-    lots = Math.floor(rawLots / step) * step;
-    lots = Math.round(lots * 1e8) / 1e8;
-    if(lots < minV) lots = minV;
-  }
-  if(lots > maxV) lots = maxV;
-
-  const actualRisk = lossPerLot * lots;
-  const reward = (tpDistance === tpDistance) ? (tpDistance / tickSize) * tickValue * lots : NaN;
-  const rr = (tpDistance === tpDistance && pointDistance > 0) ? tpDistance / pointDistance : NaN;
-  const capped = rawLots < minV ? 'minimum' : (lots > rawLots ? 'arrondi' : (rawLots > maxV ? 'maximum' : ''));
-
-  return {
-    lots, rawLots, riskMoney, lossPerLot, actualRisk, reward, rr,
-    pointDistance, tpDistance, capped,
-    riskPctActual: capital > 0 ? actualRisk / capital * 100 : NaN,
-    spreadCost: (spec.spread && tickValue) ? (spec.spread * tickValue * lots) : NaN,
-    margin: null,
-  };
-}
-
-async function calLoadSymbol(symbol){
-  if(!window.MT || !MT.cfg || !(MT.cfg().url||MT.cfg().bridge)) throw new Error('Liaison MT5 non configurée');
-  const spec = await MT.call('/symbol/' + encodeURIComponent(symbol));
-  if(!spec || !spec.name) throw new Error('Symbole introuvable sur MT5 : ' + symbol);
-  CAL.spec = spec; CAL.lastSymbol = symbol;
-  return spec;
-}
-
-function calRenderContract(spec){
-  const card=$('cal-contract-card'),box=$('cal-contract');
-  if(!card||!box)return;
-  card.hidden=false;
-  const rows=[
-    ['Nom MT5',spec.name],['Description',spec.description||'—'],
-    ['Devise du profit',spec.currencyProfit||'—'],
-    ['Taille de contrat',spec.contractSize],['Taille du tick',spec.tickSize],
-    ['Valeur du tick (profit)',spec.tickValueProfit],['Valeur du tick (perte)',spec.tickValueLoss],
-    ['Lot minimum',spec.minVolume],['Pas de volume',spec.volumeStep],['Lot maximum',spec.maxVolume],
-    ['Stops level (points)',spec.stopsLevel],['Freeze level',spec.freezeLevel],
-    ['Bid',spec.bid],['Ask',spec.ask],['Spread (points)',spec.spread],
-  ];
-  box.innerHTML='<div class="scroll"><table class="tbl">'+
-    rows.map(r=>'<tr><td>'+esc(String(r[0]))+'</td><td class="mono">'+esc(String(r[1]===undefined?'—':r[1]))+'</td></tr>').join('')+
-    '</table></div>';
-}
-
-/* Rendu du résultat du Risk Engine natif MT5 (source de vérité unique).
-   Corrige : unités de "points", arrondi tick, coût de spread négatif, double signe. */
-function renderRiskResult(risk,spec){
-  const card=$('cal-result-card'),box=$('cal-result');
-  if(!card||!box)return;
-  card.hidden=false;
-  if(risk.error){box.innerHTML='<div class="empty down">'+esc(risk.error)+'</div>';return;}
-  const warn=[];
-  if(risk.capped)warn.push('Volume plafonné : '+(risk.rawVolume<risk.minVolume?'lot minimum imposé (risque réel supérieur au risque cible)':'lot maximum du broker'));
-  if(risk.warnings&&risk.warnings.length)risk.warnings.forEach(w=>warn.push(w));
-  if(risk.rr!=null&&risk.rr<2)warn.push('R/R = 1:'+risk.rr.toFixed(2)+' : sous le minimum de 2.');
-  if(risk.margin==null)warn.push('Marge non calculable.');
-
-  const vol = risk.volume;
-  const riskMoney = risk.riskMoney;
-  const actualRisk = risk.actualRisk;
-  const gain = risk.gainNative;
-  const profitCur = risk.currency||spec.currencyProfit||'';
-  const gainTxt = (gain!=null && isFinite(gain)) ? (gain<0?'-':'+') + Math.abs(gain).toFixed(2) + ' ' + profitCur : '—';
-
-  box.innerHTML=
-   '<div class="grid3">'+
-    '<div class="field"><label>Volume à ouvrir</label><b class="mono" style="font-size:20px">'+vol.toFixed(2)+' lot</b></div>'+
-    '<div class="field"><label>Risque réel</label><b class="mono '+(actualRisk<=riskMoney*1.02?'up':'down')+'">'+actualRisk.toFixed(2)+' '+profitCur+' ('+risk.actualRiskPct.toFixed(2)+' %)</b></div>'+
-    '<div class="field"><label>Risque cible</label><b class="mono">'+riskMoney.toFixed(2)+' '+profitCur+'</b></div>'+
-   '</div>'+
-   '<div class="grid3">'+
-    '<div class="field"><label>Gain potentiel au TP</label><b class="mono '+(gain>=0?'up':'down')+'">'+gainTxt+'</b></div>'+
-    '<div class="field"><label>Ratio R/R</label><b class="mono">'+(risk.rr!=null?'1 : '+risk.rr.toFixed(2):'—')+'</b></div>'+
-    '<div class="field"><label>Marge estimée</label><b class="mono">'+(risk.margin!=null?risk.margin.toFixed(2)+' '+profitCur:'—')+'</b></div>'+
-   '</div>'+
-   '<div class="grid3">'+
-    '<div class="field"><label>Distance au SL</label><b class="mono">'+risk.stopDistance.toFixed(4)+'</b></div>'+
-    '<div class="field"><label>Perte par lot au SL</label><b class="mono down">-'+risk.perLotRisk.toFixed(2)+' '+profitCur+'</b></div>'+
-    '<div class="field"><label>Base</label><b class="mono">'+risk.equity+' '+profitCur+' (equity)</b></div>'+
-   '</div>'+
-   (warn.length?'<div style="margin-top:10px">'+warn.map(w=>'<p class="hint down">⚠️ '+esc(w)+'</p>').join('')+'</div>':'');
-
-  const adv=document.createElement('div');
-  adv.style.marginTop='10px';
-  adv.innerHTML='<button class="btn ok" id="cal-send">📤 Envoyer cet ordre à MT5</button>';
-  box.appendChild(adv);
-  const b=$('cal-send');
-  if(b)b.onclick=()=>calSend(spec);
-}
-
-function calRenderResult(r,spec,capital){
-  const card=$('cal-result-card'),box=$('cal-result');
-  if(!card||!box)return;
-  card.hidden=false;
-  if(r.error){box.innerHTML='<div class="empty down">'+esc(r.error)+'</div>';return;}
-  const warn = [];
-  if(r.capped==='minimum') warn.push('Le lot minimum ('+spec.minVolume+') dépasse ton risque : la perte réelle serait de '+fmtMoney(r.actualRisk)+' au lieu de '+fmtMoney(r.riskMoney)+'. Élargis le SL ou augmente le capital.');
-  if(r.capped==='maximum') warn.push('Plafonné au lot maximum du broker ('+spec.maxVolume+').');
-  if(spec.stopsLevel && r.pointDistance/spec.tickSize < spec.stopsLevel)
-    warn.push('Le SL est plus serré que le "stops level" du broker ('+spec.stopsLevel+' points) : MT5 risque de refuser l\'ordre.');
-  if(!(r.rr>=2)) warn.push('R/R = '+(isFinite(r.rr)?r.rr.toFixed(2):'—')+' : sous le minimum de 2 exigé par la stratégie.');
-  box.innerHTML=
-   '<div class="grid3">'+
-    '<div class="field"><label>Volume à ouvrir</label><b class="mono" style="font-size:20px">'+r.lots.toFixed(2)+' lot</b></div>'+
-    '<div class="field"><label>Risque réel</label><b class="mono '+(r.actualRisk<=r.riskMoney*1.02?'up':'down')+'">'+fmtMoney(r.actualRisk)+' ('+r.riskPctActual.toFixed(2)+' %)</b></div>'+
-    '<div class="field"><label>Risque accepté</label><b class="mono">'+fmtMoney(r.riskMoney)+'</b></div>'+
-   '</div>'+
-   '<div class="grid3">'+
-    '<div class="field"><label>Gain potentiel au TP</label><b class="mono '+(r.reward>=0?'up':'down')+'">'+(isFinite(r.reward)?'+'+fmtMoney(r.reward):'—')+'</b></div>'+
-    '<div class="field"><label>Ratio R/R</label><b class="mono">'+(isFinite(r.rr)?'1 : '+r.rr.toFixed(2):'—')+'</b></div>'+
-    '<div class="field"><label>Volume théorique</label><b class="mono">'+r.rawLots.toFixed(4)+' lot</b></div>'+
-   '</div>'+
-   '<div class="grid3">'+
-    '<div class="field"><label>Distance au SL</label><b class="mono">'+r.pointDistance+' ('+(r.pointDistance/spec.tickSize).toFixed(0)+' points)</b></div>'+
-    '<div class="field"><label>Distance au TP</label><b class="mono">'+(isFinite(r.tpDistance)?r.tpDistance+' ('+(r.tpDistance/spec.tickSize).toFixed(0)+' points)':'—')+'</b></div>'+
-    '<div class="field"><label>Coût du spread</label><b class="mono">'+(isFinite(r.spreadCost)?fmtMoney(r.spreadCost):'—')+'</b></div>'+
-   '</div>'+
-   (warn.length?'<div style="margin-top:10px">'+warn.map(w=>'<p class="hint down">⚠️ '+esc(w)+'</p>').join('')+'</div>':'');
-
-  // prochaine étape : pré-remplir le formulaire d'ordre
-  const adv=document.createElement('div');
-  adv.style.marginTop='10px';
-  adv.innerHTML='<button class="btn ok" id="cal-send">📤 Envoyer cet ordre à MT5</button>';
-  box.appendChild(adv);
-  const b=$('cal-send');
-  if(b)b.onclick=()=>calSend(spec);
-}
-
-async function calSend(spec){
-  try{
-    const dir=$('cal-dir').value;
-    const roundTick=(v)=>spec.digits!=null ? +v.toFixed(Math.max(0,spec.digits)) : v;
-    const entry=roundTick(calNum('cal-entry'));
-    const sl=roundTick(calNum('cal-sl'));
-    const tp=roundTick(calNum('cal-tp'));
-    const riskPct=calNum('cal-risk');
-    // MÊME source que l'affichage : le Risk Engine natif MT5.
-    const risk=await MT.call('/risk/calculate',{method:'POST',body:{
-      symbol:spec.name, entry, sl, tp, side:dir, riskPct,
-    }});
-    if(!risk||!risk.volume)return toast('Risk Engine : volume indisponible','warn');
-    const lots=risk.volume;
-    const gain=risk.gainNative;
-    const gainTxt=(gain!=null&&isFinite(gain))?(gain<0?'-':'+')+Math.abs(gain).toFixed(2)+' '+(risk.currency||spec.currencyProfit||''):'—';
-    const msg='Envoyer '+spec.name+' '+dir.toUpperCase()+' '+lots.toFixed(2)+' lot ?\n\n'+
-      'Perte au SL : '+risk.actualRisk.toFixed(2)+' '+(risk.currency||'')+' ('+risk.actualRiskPct.toFixed(2)+' %)\n'+
-      'Gain au TP : '+gainTxt+'\n\n'+
-      'OK = position au marché avec SL/TP\nAnnuler = ordre en attente sur l\'entrée';
-    if(!confirm(msg)){
-      const body={symbol:spec.name,side:dir,kind:'limit',price:entry,volume:lots,sl,tp};
-      const rr=await MT.call('/pending',{method:'POST',body});
-      toast(rr&&rr.success?'Ordre en attente placé ✓':'Refusé : '+((rr&&(rr.comment||rr.stringCode))||'?'),rr&&rr.success?'ok':'warn',5000);
-    }else{
-      const body={actionType:dir==='buy'?'ORDER_TYPE_BUY':'ORDER_TYPE_SELL',symbol:spec.name,volume:lots,stopLoss:sl,takeProfit:tp};
-      const rr=await MT.call('/trade',{method:'POST',body});
-      const done=rr&&(rr.success||rr.stringCode==='TRADE_RETCODE_DONE');
-      toast(done?'Position ouverte ✓':'Refusé : '+((rr&&(rr.comment||rr.stringCode))||'?'),done?'ok':'warn',5000);
-    }
-    if(typeof journalAdd==='function'){/* journal alimenté par le flux MT5 */}
-    try{ if(typeof mtRefresh==='function')mtRefresh(); }catch(e){}
-  }catch(e){toast('Erreur envoi : '+e.message,'err',4500);}
-}
-
-async function calRun(){
-  const st=$('cal-status');
-  const symbol=$('cal-sym').value;
-  const capital=calNum('cal-bal'), riskPct=calNum('cal-risk');
-  let entry=calNum('cal-entry'), sl=calNum('cal-sl'), tp=calNum('cal-tp');
-  if(!symbol){st.textContent='Choisis un instrument.';return;}
-  if(!(capital>0)){st.textContent='Capital invalide.';return;}
-  if(!(riskPct>0)){st.textContent='Risque invalide.';return;}
-  st.textContent='Calcul du risque via MT5…';
-  try{
-    const spec=await calLoadSymbol(symbol);
-    // Pré-remplissage : entrée = ask/bid courant si vide, ARRONDIE à la taille de tick
-    const roundTick=(v)=>spec.digits!=null ? +v.toFixed(Math.max(0,spec.digits)) : v;
-    if(!(entry===entry)){entry=roundTick($('cal-dir').value==='buy'?spec.ask:spec.bid);$('cal-entry').value=entry;}
-    if(!(sl===sl)){st.textContent='Renseigne le Stop Loss.';calRenderContract(spec);return;}
-    // Arrondir entrée / SL / TP à la taille de tick (jamais 12 décimales)
-    entry=roundTick(entry); sl=roundTick(sl);
-    if(tp===tp)tp=roundTick(tp);
-    $('cal-entry').value=entry; $('cal-sl').value=sl; if(tp===tp)$('cal-tp').value=tp;
-
-    // SOURCE DE VÉRITÉ UNIQUE : le Risk Engine natif MT5 (même calcul que calSend)
-    const risk=await MT.call('/risk/calculate',{method:'POST',body:{
-      symbol:spec.name, entry, sl, tp, side:$('cal-dir').value, riskPct,
-    }});
-    calRenderContract(spec);
-    renderRiskResult(risk,spec);
-    st.textContent='Calculé (MT5) · '+spec.name+' · tick '+spec.tickSize+' · volume '+risk.volume;
-  }catch(e){st.textContent='Erreur : '+e.message;}
-}
 
 function calFromAnalysis(){
   // reprend le dernier setup de l'onglet Analyse (variable globale)
@@ -2600,37 +1925,32 @@ function calFromAnalysis(){
   $('cal-tp').value=a.lv.tp;
   $('cal-dir').value=(a.signal==='ACHAT')?'buy':'sell';
   toast('Pré-rempli depuis '+a.sym+' '+a.signal,'ok',3000);
-  calRun();
+  tcRun();
 }
 
 function initCalc(){
   const sel=$('cal-sym');
   if(!sel)return;
-  // remplir la liste selon la source enregistrée (mt5 par défaut, tradecalc sinon)
-  const savedSrc=load('smc_calc_source','mt5');
+  // remplir la liste selon la source enregistrée (tradecalc : Deriv par défaut, WellTrade sinon)
+  const saved=load('smc_calc_source','deriv');
+  const savedSrc=(saved==='deriv'||saved==='welltrade')?saved:'deriv';
   tcFillSymbols(savedSrc).catch(()=>{});
   if($('cal-bal'))$('cal-bal').value=load('smc_calc_cap',1000);
   if($('cal-risk'))$('cal-risk').value=load('smc_calc_risk',0.5);
-  // source : MT5 / Deriv (tradecalc) / WellTrade (tradecalc)
+  // source : Deriv (tradecalc) / WellTrade (tradecalc)
   const src=$('cal-source');
   if(src){
-    src.value=load('smc_calc_source','mt5');
+    src.value=savedSrc;
     src.onchange=async()=>{
       store('smc_calc_source',src.value);
       await tcFillSymbols(src.value);
       tcQuoteLine();
     };
   }
-  $('cal-sym').addEventListener('change',()=>{ CAL.spec=null; tcQuoteLine(); });
+  $('cal-sym').addEventListener('change',()=>tcQuoteLine());
   $('cal-dir').addEventListener('change',tcQuoteLine);
-  $('cal-run').onclick=async()=>{
-    const source=src?src.value:'mt5';
-    const raw=$('cal-sym').value||'';
-    if(source!=='mt5'&&raw.startsWith('tc:'))return tcRun();
-    return calRun();
-  };
+  $('cal-run').onclick=()=>tcRun();
   if($('cal-from-analysis'))$('cal-from-analysis').onclick=calFromAnalysis;
-  if($('cal-use-equity'))$('cal-use-equity').onclick=calSyncEquity;
   ['cal-bal','cal-risk','cal-entry','cal-sl','cal-tp','cal-dir','cal-sym'].forEach(id=>{
     const e=$(id);if(e)e.addEventListener('change',()=>{
       if(id==='cal-bal')store('smc_calc_cap',calNum('cal-bal'));
@@ -2639,7 +1959,7 @@ function initCalc(){
   });
   // onglet : calculer au premier affichage
   document.querySelectorAll('nav button').forEach(b=>{
-    if(b.dataset.p==='calc')b.addEventListener('click',()=>{ setTimeout(()=>{ try{calRun();}catch(e){} },300); });
+    if(b.dataset.p==='calc')b.addEventListener('click',()=>{ setTimeout(()=>{ try{tcRun();}catch(e){} },300); });
   });
 }
 
@@ -2647,7 +1967,7 @@ function initCalc(){
    Endpoints publics validés :
      bootstrap.php  : liste des instruments (769)
      instrument.php : spécifications de contrat
-     quotes.php     : cotations temps réel des collecteurs MT5
+     quotes.php     : cotations temps réel des collecteurs
      calculate.php  : moteur de calcul officiel
    Aucune clé requise. Utilisé pour les instruments hors broker (WellTrade). */
 const TRADECALC={
@@ -2656,22 +1976,8 @@ const TRADECALC={
   providers:[], categories:[], error:'', loading:null, quotesBySym:new Map(),
 };
 
-/* SMC_RISK_UI : TradeCalc passe par la passerelle serveur (résout le CORS).
-   Si la liaison MT5 n'est pas active, on retombe sur l'appel direct. */
+/* SMC_RISK_UI : appel direct du Calculateur Trading */
 async function tcFetch(path,opts){
-  // POST calculate.php passe par la route dédiée
-  if(opts&&opts.method==='POST'&&/calculate/.test(path)){
-    try{
-      const body=JSON.parse(opts.body||'{}');
-      const r=await MT.call('/risk/tc/calculate.php',{method:'POST',body});
-      return r;
-    }catch(e){ /* fallback direct */ }
-  }
-  // GET : passerelle /risk/tc/{path}
-  try{
-    const r=await MT.call('/risk/tc/'+path,{method:'GET'});
-    if(r&&r!==null)return r;
-  }catch(e){ /* fallback direct */ }
   const ctrl=new AbortController();
   const t=setTimeout(()=>ctrl.abort(),15000);
   try{
@@ -2716,12 +2022,6 @@ function tcInstrumentsOf(provider){
 async function tcFillSymbols(source){
   const sel=$('cal-sym');if(!sel)return;
   sel.innerHTML='';
-  if(source==='mt5'){
-    sel.innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>
-      '<optgroup label="'+esc(cat)+'">'+list.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('')+'</optgroup>'
-    ).join('');
-    return;
-  }
   sel.innerHTML='<option>Chargement…</option>';
   try{
     await tcLoadBootstrap();
@@ -2796,16 +2096,15 @@ function tcRenderResult(r,instrumentId){
     '<div class="field"><label>Distance TP</label><b class="mono">'+(r.tp_distance||'—')+' ('+(r.tp_distance_points||'—')+' points)</b></div>'+
     '<div class="field"><label>Perte d\'un lot au SL</label><b class="mono">'+r.loss_per_lot_account+' '+r.loss_currency+'</b></div>'+
    '</div>'+
-   '<p class="hint">'+(inst?esc(inst.symbol)+' · '+esc(inst.provider_label||''):'')+' · contrat '+(r.contract&&r.contract.contract_size)+' · tick '+(r.contract&&r.contract.tick_size)+' · <b>source : TradeCalc (données externes, non validé par MT5)</b></p>'+
+   '<p class="hint">'+(inst?esc(inst.symbol)+' · '+esc(inst.provider_label||''):'')+' · contrat '+(r.contract&&r.contract.contract_size)+' · tick '+(r.contract&&r.contract.tick_size)+' · <b>source : TradeCalc (données externes)</b></p>'+
    (warn.length?'<div style="margin-top:8px">'+warn.map(w=>'<p class="hint down">⚠️ '+esc(w)+'</p>').join('')+'</div>':'');
 }
 
 /* Calcule via tradecalc pour un instrument externe */
 async function tcRun(){
   const st=$('cal-status');
-  const source=$('cal-source').value;
   const raw=$('cal-sym').value||'';
-  if(!raw.startsWith('tc:')){await calRun();return;}
+  if(!raw.startsWith('tc:')){st.textContent='Choisis un instrument dans la liste (Calculateur Trading).';return;}
   const id=raw.slice(3);
   const inst=TRADECALC.byId.get(id);
   const capital=calNum('cal-bal'),riskPct=calNum('cal-risk'),cur=$('cal-cur').value||'USD';
@@ -2845,8 +2144,7 @@ async function tcRun(){
           ['Valeur tick perte',i2.tick_value_loss],['Point size',i2.point_size],
           ['Lot minimum',i2.min_lot],['Pas de volume',i2.lot_step],['Lot maximum',i2.max_lot],
           ['Devise du profit',i2.profit_currency],['Swap long',i2.swap_long],['Swap short',i2.swap_short],
-          ['Stops level',i2.mt5_extra&&i2.mt5_extra.stops_level],['Spread flottant',i2.mt5_extra&&i2.mt5_extra.spread_float],
-          ['Mode de calcul',i2.calc_method],['Chemin MT5',i2.mt5_path],
+          ['Mode de calcul',i2.calc_method],
           ['Vérifié le',i2.verified_at]];
         box.innerHTML='<div class="scroll"><table class="tbl">'+
           rows.map(x=>'<tr><td>'+esc(String(x[0]))+'</td><td class="mono">'+esc(String(x[1]===undefined||x[1]===null?'—':x[1]))+'</td></tr>').join('')+
@@ -2860,10 +2158,9 @@ async function tcRun(){
 
 /* Cotation live affichée sous les champs */
 async function tcQuoteLine(){
-  const source=$('cal-source').value;
   const raw=$('cal-sym').value||'';
   const line=$('cal-quote');if(!line)return;
-  if(source==='mt5'||!raw.startsWith('tc:'))return;
+  if(!raw.startsWith('tc:'))return;
   const id=raw.slice(3);
   try{
     const q=await tcQuotes([id]);
@@ -2875,22 +2172,6 @@ async function tcQuoteLine(){
       $('cal-entry').value=($('cal-dir').value==='buy'?quote.ask:quote.bid);
     }
   }catch(e){line.textContent='Cotation indisponible : '+e.message;}
-}
-
-/* SMC_RISK_UI : synchronisation de l'equity réelle MT5 */
-async function calSyncEquity(){
-  const hint=$('cal-equity-hint');
-  try{
-    if(!window.MT||!MT.cfg||!(MT.cfg().url||MT.cfg().bridge)){toast('Liaison MT5 non configurée','warn');return;}
-    const a=await MT.call('/risk/account');
-    if(!a||!a.equity){toast('Equity indisponible','warn');return;}
-    $('cal-bal').value=a.equity;
-    if($('cal-cur'))$('cal-cur').value=a.currency||'USD';
-    if(hint)hint.textContent='(equity '+a.equity+' '+a.currency+' · 0.5% = '+a.riskBudget+' '+a.currency+')';
-    store('smc_calc_cap',a.equity);
-    toast('Equity synchronisée : '+a.equity+' '+a.currency,'ok');
-    calRun();
-  }catch(e){if(hint)hint.textContent='';toast('Equity : '+e.message,'err',4000);}
 }
 
 /* ═══════════════ SMC MULTI-TIMEFRAME (dashboard) ═══════════════ */
@@ -3026,7 +2307,7 @@ async function init(){
  initTheme();initTabs();
  fillSelect($('symbol'),'EUR/USD');
  $('symbol').addEventListener('change',startTicker);
- initBacktestUI();initSettings();initMT5();
+ initBacktestUI();initSettings();
  initAnalysisExtras();
  try{initCalc();}catch(e){console.warn('calc',e);}
  try{initMtf();}catch(e){console.warn('mtf',e);}
@@ -3059,21 +2340,17 @@ async function init(){
  ['f-inst','f-en','f-sl','f-cap','f-risk'].forEach(id=>$(id).addEventListener('input',updateSize));
  $('sync').onclick=async()=>{status('Synchronisation…');await syncPrices();status(null);toast('Prix synchronisés ✓');};
  $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
- $('an-send').onclick=anSend;
  $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const ok=await tgSendSignal({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr,rrNum:a.lv.rrNum},'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
  renderJournal();renderStats();
  if(useDeriv())await derivConnect();else await tdConnect();
  startTicker();
  setInterval(syncPrices,60*1000);
- setInterval(mtTrack,60*1000);
  setTimeout(syncPrices,5000);
  window.OneSignalDeferred=window.OneSignalDeferred||[];
  OneSignalDeferred.push(async OneSignal=>{await OneSignal.init({appId:"86e53477-c701-4251-9f8a-53a737e5f759",notifyButton:{enable:true,position:'bottom-right',size:'medium',theme:'default'}});});
 }
 init();
 </script>
-<script src="mt5-link.js"></script>
-<script src="mt5-link-init.js"></script>
 <script src="smc-decide.js"></script>
 <script src="smc-levels.js"></script>
 <script src="smc-journal-honest.js"></script>
@@ -3088,8 +2365,6 @@ init();
   <script src="smc-dataset.js"></script>
   <script src="smc-walkforward.js"></script>
   <script src="smc-riskguard.js"></script>
-  <script src="smc-reconcile.js"></script>
-  <script src="smc-procmetrics.js"></script>
   <script src="agnes-config.js"></script>
   <script src="agnes-schemas.js"></script>
   <script src="agnes-prompts.js"></script>
