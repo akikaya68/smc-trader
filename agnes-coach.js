@@ -9,7 +9,7 @@
    RÈGLE D'HONNÊTETÉ (même protocole que le Performance Analyst) :
    - les chiffres sont calculés ICI, à partir du journal réel (smc_trades) ;
      Agnes ne recalcule rien et n'invente rien ;
-   - une dimension avec moins de MIN_SAMPLE trades est signalée
+   - une dimension avec moins de MIN_SAMPLE trades (100) est signalée
      « échantillon insuffisant » — aucune conclusion dessus ;
    - le journal ne mesure pas le MAE/MFE (excursion maximale contre/pour) :
      impossible de dire qu'un SL était « trop serré » au-delà du résultat —
@@ -26,7 +26,7 @@
   const W = typeof window !== 'undefined' ? window : globalThis;
   if (W.AGNES_COACH) return;
 
-  const MIN_SAMPLE = 30;
+  const MIN_SAMPLE = 100;
   const r2 = (v) => Math.round(v * 100) / 100;
 
   const num = (x) => (x === null || x === undefined || x === '' ? NaN : +x);
