@@ -339,3 +339,13 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Limite assumée** : la cascade charge 5 TF par actif (contre 2-3 avant) — un scan complet est plus lent ; la limite par scan du panneau reste le réglage qui contrôle la durée. Le plafond d'appels IA journalier s'applique : seuls les setups dédoublonnés et validés déclenchent un audit.
 
 **Tests** : 88/88 (nouveau `tests/market-cascade.test.js` : mode par défaut, typage des alertes, garde-fous SL/ATR, bout-en-bout scanOnce cascade journalisé + envoyé via les règles de la cascade, refus plancher de SL non envoyé, mode classic intact).
+
+## Journal : bouton « Valider et suivre » réparé (régression W is not defined)
+
+**Constat** : cliquer sur « ✅ Valider et suivre » dans l'onglet Journal ne faisait rien — aucun toast, aucune position créée, erreur silencieuse dans la console : `ReferenceError: W is not defined`.
+
+**Cause** : `smc-track.js:219` référençait `W.SMC_JOURNAL` alors que ce module n'a jamais défini de variable `W` (il utilise `window.` directement). Introduit avec le chantier « type de trade obligatoire » (PR #16) : dès qu'un signal était validé, `recordFromSignal` plantait avant de créer la position. Passage inaperçu des tests car aucune couverture n'appelait `recordFromSignal` au niveau module.
+
+**Correction** : `W.` → `window.` sur la ligne fautive. Reproduction complète dans un harnais (inline + modules + appel de `jSendSignal`) : le signal passe bien de `signal` à `pending` après correction.
+
+**Tests** : 84/84 — nouveaux (`tests/track-record.test.js`, 3) : création d'une position pending depuis un signal, style rempli depuis `SMC_JOURNAL.typeOf` (régression ciblée), transformation du signal d'origine sans doublon.
