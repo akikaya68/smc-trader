@@ -1185,6 +1185,15 @@ window.jSendSignal=async function(id){
 };
 
 window.jDropSignal=function(id){const j=trades().filter(x=>String(x.id)!==String(id));saveTrades(j);renderJournal();toast('Signal retiré','warn',2000);};
+window.jDropPending=function(id){
+ const t=trades().find(x=>String(x.id)===String(id));
+ if(!t)return toast('Position introuvable','err');
+ if(t.status!=='pending')return toast('Seule une position en attente peut être retirée','warn');
+ if(!confirm('Retirer '+t.instrument+' (en attente) du journal ?'))return;
+ saveTrades(trades().filter(x=>String(x.id)!==String(id)));
+ renderJournal();renderStats();
+ toast('Position en attente retirée','warn',2000);
+};
 function jTypeTag(t){const s=t&&t.style;if(!s)return'';const c=s.indexOf('Tendance')===0?'#3d6fb4':s==='Intraday'?'#d9a21b':s==='Scalping'?'#8e6fd6':'#6b7686';return '<span style="background:'+c+';color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">'+esc(s)+'</span>';}
 function renderJournal(){
  const all=trades();
@@ -1199,7 +1208,7 @@ function renderJournal(){
  /* --- positions en attente de déclenchement --- */
  if($('pending-list'))$('pending-list').innerHTML=pending.length?pending.map(t=>
   '<div class="trade be"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTypeTag(t)+jTag(t.direction==='buy'?'ACHAT (limit)':'VENTE (limit)','#d9a21b')+'</div>'+jLevels(t)+
-  '</div>').join(''):'<div class="empty">Aucune position en attente</div>';
+  '<div class="acts"><button class="btn bad" onclick="jDropPending(\''+esc(String(t.id))+'\')">🗑 Retirer</button></div></div>').join(''):'<div class="empty">Aucune position en attente</div>';
  /* --- signaux non tradés --- */
  if($('signal-list'))$('signal-list').innerHTML=signals.length?signals.map(t=>
   '<div class="trade"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTypeTag(t)+jTag(t.direction==='buy'?'ACHAT':'VENTE',t.direction==='buy'?'#1f9d63':'#d64545')+'</div>'+jLevels(t)+
