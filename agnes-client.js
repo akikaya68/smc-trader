@@ -46,7 +46,8 @@
     const model = opts.model || conf.model;
     const kind = opts.kind || 'generic';
     const ck = cacheKey(kind, opts.system || '', opts.user || '', model);
-    if (conf.cacheTtlMs > 0) {
+    const hasImages = Array.isArray(opts.images) && opts.images.some((u) => typeof u === 'string' && u.slice(0, 5) === 'data:');
+    if (conf.cacheTtlMs > 0 && !hasImages) {
       const hit = cacheGet(ck, conf.cacheTtlMs);
       if (hit != null) return { ok: true, content: hit, cached: true, latencyMs: 0, model };
     }
@@ -55,6 +56,14 @@
       return { ok: false, why: 'intervalle minimum entre appels non respecté (réessaie dans ' + Math.ceil((conf.minIntervalMs - since) / 1000) + ' s)', code: 'RATE_LIMITED' };
     }
     lastCallAt = Date.now();
+
+    const images = Array.isArray(opts.images)
+      ? opts.images.filter((u) => typeof u === 'string' && u.slice(0, 5) === 'data:')
+      : null;
+    const useImages = !!(images && images.length);
+    const userContent = useImages
+      ? [{ type: 'text', text: opts.user || '' }].concat(images.map((u) => ({ type: 'image_url', image_url: { url: u } })))
+      : (opts.user || '');
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), conf.timeoutMs) : null;
@@ -71,7 +80,7 @@
           model,
           messages: [
             { role: 'system', content: opts.system || '' },
-            { role: 'user', content: opts.user || '' },
+            { role: 'user', content: userContent },
           ],
           max_tokens: Math.max(256, Math.min(2048, +opts.maxTokens || 1024)),
           temperature: 0.2,
@@ -96,7 +105,7 @@
     if (typeof content !== 'string' || !content.trim()) return { ok: false, why: 'réponse vide de l\'API', code: 'EMPTY', latencyMs };
     const usage = data.usage || {};
     c.recordUsage(usage.prompt_tokens, usage.completion_tokens);
-    if (conf.cacheTtlMs > 0) cacheSet(ck, content);
+    if (conf.cacheTtlMs > 0 && !hasImages) cacheSet(ck, content);
     return { ok: true, content, latencyMs, model, usage: { promptTokens: usage.prompt_tokens || 0, completionTokens: usage.completion_tokens || 0 } };
   }
 

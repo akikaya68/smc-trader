@@ -313,21 +313,35 @@
     if (!el) return;
     const outEl = el.querySelector('#cascade-out');
     if (!outEl) return;
+    const styleColor = (k) => (k === 'fond' ? '#3d6fb4' : k === 'intraday' ? '#d9a21b' : '#8e6fd6');
+    const styleBadge = (k) => '<span style="background:' + styleColor(k) + ';color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">' + esc(styleLabel(k)) + '</span>';
     const diagHtml = (res.diag || []).map((d) => '<div style="margin:2px 0">· <b>' + esc(d.label) + '</b> : ' + esc(d.note) + '</div>').join('');
     if (!res.raw.length) {
       outEl.innerHTML = '<div style="margin-bottom:4px"><b>Aucun setup retenu — détail par style :</b></div>' + (diagHtml || 'Aucun setup détecté dans les 3 styles (ou confiance minimale non atteinte).');
       return;
     }
-    outEl.innerHTML = (res.deduped.length ? res.deduped.map((s) => {
-      const st = s.styles.map((k) => styleLabel(k)).join(' + ');
-      const badge = s.confirmed ? '✅ confirmé (' + s.mergedCount + ' styles)' : 'style unique';
-      return '<div style="margin:4px 0"><b>' + esc(s.signal) + '</b> · ' + esc(typeText(s)) + ' · ' + badge
-        + ' · entrée ' + esc(+s.en) + ' · SL ' + esc(+s.sl) + ' · TP ' + esc(+s.tp)
-        + ' · R/R 1:' + esc(+s.rrNum || +s.rr || 0).toFixed(2) + ' · conf ' + esc(s.conf) + '%'
-        + (s.sent ? ' · <b style="color:var(--green,#22c55e)">envoyé Telegram</b>'
-          : s.why ? ' · <span class="down">non envoyé : ' + esc(s.why) + '</span>' : '') + '</div>';
-    }).join('') : '<div style="margin-bottom:4px"><b>Tous les setups détectés étaient en conflit entre styles : rien n\'est retenu.</b></div>')
-      + '<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(128,128,128,.25)"><span class="hint">Détail par style :</span>' + diagHtml + '</div>';
+    const num = (v) => (Number.isFinite(+v) ? (+v).toFixed(2) : '—');
+    const setupCard = (s) => {
+      const badge = s.confirmed
+        ? '<span class="tag bull" style="margin-left:6px">✅ confirmé (' + s.mergedCount + ' styles)</span>'
+        : '<span class="tag" style="margin-left:6px;background:#6b768622;color:#6b7686">style unique</span>';
+      const status = s.sent
+        ? '<div class="hint" style="margin-top:4px;color:var(--green,#22c55e)">📤 envoyé sur Telegram</div>'
+        : s.why ? '<div class="hint down" style="margin-top:4px">non envoyé : ' + esc(s.why) + '</div>' : '';
+      return '<div style="border:1px solid var(--line,#2a2f3a);border-radius:10px;padding:8px 10px;margin:6px 0">'
+        + '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px"><b style="font-size:14px">' + esc(s.signal) + '</b>'
+        + '<span style="color:var(--dim,#8b93a3)">· ' + esc(s.sym || '') + '</span>'
+        + (s.styles || []).map(styleBadge).join('') + badge + '</div>'
+        + '<div class="pr" style="margin:6px 0 2px"><div>Entrée<b class="mono">' + esc(num(s.en)) + '</b></div>'
+        + '<div>SL<b class="mono">' + esc(num(s.sl)) + '</b></div>'
+        + '<div>TP<b class="mono">' + esc(num(s.tp)) + '</b></div>'
+        + '<div>R/R<b class="mono">' + esc(Number.isFinite(+s.rrNum) ? '1:' + (+s.rrNum).toFixed(2) : (s.rr || '—')) + '</b></div></div>'
+        + '<div class="hint">confiance ' + esc(s.conf != null ? s.conf : '—') + '%</div>'
+        + status + '</div>';
+    };
+    outEl.innerHTML = (res.deduped.length ? '<div style="margin-bottom:4px"><b>' + res.deduped.length + ' setup' + (res.deduped.length > 1 ? 's' : '') + ' retenu' + (res.deduped.length > 1 ? 's' : '') + ' (après dédoublonnage) :</b></div>' + res.deduped.map(setupCard).join('')
+      : '<div style="margin-bottom:4px"><b>Tous les setups détectés étaient en conflit entre styles : rien n\'est retenu.</b></div>')
+      + '<details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Détail par style (' + (res.diag || []).length + ')</summary><div style="margin:6px 0 0 8px">' + (diagHtml || '—') + '</div></details>';
   }
 
   async function run(symbol, outEl) {
