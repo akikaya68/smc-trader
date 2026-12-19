@@ -326,3 +326,13 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Conséquence d'usage honnête** : avec l'espacement anti-rafale, analyser 6 images prend environ 2 minutes (progression affichée « 3/6 : … ») et consomme 6 appels du plafond journalier. Les échecs par image restent listés individuellement avec leur raison exacte.
 
 **Tests** : 81/81 (test client mis à jour : appel vision = chaîne vision directement).
+
+## Journal : bouton « Valider et suivre » réparé (régression W is not defined)
+
+**Constat** : cliquer sur « ✅ Valider et suivre » dans l'onglet Journal ne faisait rien — aucun toast, aucune position créée, erreur silencieuse dans la console : `ReferenceError: W is not defined`.
+
+**Cause** : `smc-track.js:219` référençait `W.SMC_JOURNAL` alors que ce module n'a jamais défini de variable `W` (il utilise `window.` directement). Introduit avec le chantier « type de trade obligatoire » (PR #16) : dès qu'un signal était validé, `recordFromSignal` plantait avant de créer la position. Passage inaperçu des tests car aucune couverture n'appelait `recordFromSignal` au niveau module.
+
+**Correction** : `W.` → `window.` sur la ligne fautive. Reproduction complète dans un harnais (inline + modules + appel de `jSendSignal`) : le signal passe bien de `signal` à `pending` après correction.
+
+**Tests** : 84/84 — nouveaux (`tests/track-record.test.js`, 3) : création d'une position pending depuis un signal, style rempli depuis `SMC_JOURNAL.typeOf` (régression ciblée), transformation du signal d'origine sans doublon.
