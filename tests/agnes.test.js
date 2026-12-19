@@ -436,7 +436,7 @@ test('AGNES_PROMPTS : prompt dédié à l\'audit walk-forward (sur-ajustement, a
   assert.ok(/SUR-AJUSTEMENT/i.test(P.SYSTEM_WF), 'recherche de signes de sur-ajustement');
   assert.ok(/edge OOS positif/.test(P.SYSTEM_WF), 'rappel : edge OOS exploratoire');
   assert.ok(P.buildWFUser({}).includes('non fiable'), 'données non fiables dans le message utilisateur');
-  assert.ok(P.PROMPT_VERSION === '1.2', 'version du prompt incrémentée');
+  assert.ok(P.PROMPT_VERSION === '1.3', 'version du prompt incrémentée');
 });
 
 test('AGNES_PERF : dimensions style/timeframe/session analysées quand le journal les porte', () => {
