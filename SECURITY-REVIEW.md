@@ -294,3 +294,16 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Honnêteté** : le repli reste chez le fournisseur configuré (une seule clé API est stockée) ; un repli multi-fournisseurs exigerait plusieurs clés. Les chaînes reflètent des informations tierces susceptibles d'évoluer — une erreur 404 sur un modèle retiré est justement le cas que le repli absorbe.
 
 **Tests** : 81/81 — nouveaux (`tests/model-fallback.test.js`, 6) : chaînes par fournisseur (vision filtrée, texte complet, fournisseur sans vision, inconnu), repli 404 → modèle suivant (avec `fallbackUsed` et modèle servi), pas de repli si autoModel désactivé, AUTH sans nouvel essai, appel vision → chaîne vision, épuisement total → erreur honnête.
+
+## OpenRouter : chaînes vérifiées par tests réels (clé utilisateur, 2026-12-19)
+
+**Méthode** : clé OpenRouter fournie par l'utilisateur et testée depuis le sandbox (clé jamais écrite dans le dépôt, effacée du sandbox après test). Catalogue `/models` + appels `chat/completions` réels, dont un appel vision avec le format exact du client (`image_url` data-URL) et une image de chandeliers générée pour l'occasion.
+
+**Constats** :
+- L'ancien modèle de la chaîne `meta-llama/llama-3.3-70b-instruct:free` a **disparu** du catalogue d'OpenRouter — l'app aurait échoué sans le repli.
+- Texte gratuits **vérifiés PASS** : `openrouter/free` (routeur), `nvidia/nemotron-3.5-lightning:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`.
+- Vision gratuit **vérifié PASS** : `google/gemma-4-26b-a4b-it:free` — lecture réelle de l'image de chandeliers (« graphique financier de type chandeliers japonais »). Les autres vision gratuits listés (`google/gemma-4-31b-it:free`, `nvidia/nemotron-3.5-super-vl:free`, nemotron-omni) existent mais étaient saturés au moment du test (429 amont Google / 503 Nvidia — temporaires).
+
+**Changement** : `MODEL_CHAINS.openrouter` mis à jour (texte : routeur + 2 Nemotron ; vision : Gemma 4 ×2 + Nemotron VL), défaut du fournisseur porté à `openrouter/free`. Les quotas gratuits d'OpenRouter sont serrés (requêtes/minute et par jour) — les 429 sont précisément le cas que le repli en chaîne absorbe, et le plafond d'appels de l'app reste applicable.
+
+**Tests** : 81/81.

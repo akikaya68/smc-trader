@@ -42,7 +42,7 @@
     gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
     groq: { label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
     mistral: { label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest' },
-    openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+    openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openrouter/free' },
     deepseek: { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
     huggingface: { label: 'Hugging Face', baseUrl: 'https://router.huggingface.co/v1', model: 'meta-llama/Llama-3.3-70B-Instruct' },
     cerebras: { label: 'Cerebras', baseUrl: 'https://api.cerebras.ai/v1', model: 'llama-3.3-70b' },
@@ -71,7 +71,19 @@
       { model: 'pixtral-12b-2409', vision: true },
       { model: 'mistral-small-latest' },
     ],
-    openrouter: [{ model: 'meta-llama/llama-3.3-70b-instruct:free' }],
+    /* OpenRouter : chaînes vérifiées par tests réels (clé utilisateur,
+       décembre 2026) — llama-3.3-70b:free a DISPARU du catalogue ; texte OK
+       sur openrouter/free (routeur) + Nemotron ; vision OK sur Gemma 4
+       (lecture réelle de chandeliers), les autres vision gratuits existent
+       mais saturés au moment du test (429/503 temporaires → le repli absorbe). */
+    openrouter: [
+      { model: 'openrouter/free' },
+      { model: 'nvidia/nemotron-3.5-lightning:free' },
+      { model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
+      { model: 'google/gemma-4-26b-a4b-it:free', vision: true },
+      { model: 'google/gemma-4-31b-it:free', vision: true },
+      { model: 'nvidia/nemotron-3.5-super-vl:free', vision: true },
+    ],
     deepseek: [{ model: 'deepseek-chat' }],
     huggingface: [{ model: 'meta-llama/Llama-3.3-70B-Instruct' }],
     cerebras: [{ model: 'llama-3.3-70b' }],
