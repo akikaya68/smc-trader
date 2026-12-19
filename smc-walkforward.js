@@ -24,7 +24,7 @@
   const W = typeof window !== 'undefined' ? window : globalThis;
   if (W.SMC_WF) return;
 
-  const TF_OF = { h4h1: ['H4', 'H1'], h1m15: ['H1', 'M15'], h1m15m5: ['H1', 'M15', 'M5'], h4h1m5: ['H4', 'H1', 'M5'] };
+  const TF_OF = { d1h4h1: ['D1', 'H4', 'H1'], h4h1: ['H4', 'H1'], h1m15: ['H1', 'M15'], h1m15m5: ['H1', 'M15', 'M5'], h4h1m5: ['H4', 'H1', 'M5'] };
   const ENTRY_MODES = ['edge', 'mid', 'ote'];
   const MIN_OOS_TRADES = 100;
 
@@ -175,6 +175,7 @@
         <div class="field"><label for="wf-syms">Instruments (séparés par des virgules)</label><input id="wf-syms" type="text" placeholder="ex. Volatility 75 Index"></div>
         <div class="field"><label for="wf-mode">Combinaison</label>
           <select id="wf-mode">
+            <option value="d1h4h1">D1 + H4 + H1</option>
             <option value="h4h1">H4 + H1</option>
             <option value="h1m15" selected>H1 + M15</option>
             <option value="h1m15m5">H1 + M15 + M5</option>
