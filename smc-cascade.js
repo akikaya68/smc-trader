@@ -172,8 +172,7 @@
     }
     const types = typeText(sig);
     const head = '📡 *CASCADE — ' + (sig.sym || '?') + '* · Type : *' + types + '*' + (sig.confirmed ? ' · ✅ Setup confirmé (' + sig.mergedCount + ' styles)' : '');
-    try { await W.tgSend(head); } catch (e) { }
-    const ok = await W.tgSendSignal(sig, 'cascade');
+    const ok = await W.tgSendSignal(sig, 'cascade', head);
     out.sent = !!ok;
     if (!ok) out.why = 'envoi Telegram échoué';
     return out;

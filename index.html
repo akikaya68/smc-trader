@@ -524,11 +524,12 @@ function tgSignalText(s){
  if(corr){const v=typeof corr==='string'?corr:(corr.label||corr.status||corr.summary||'Résultat disponible');corrText=String(v);}
  return '🧠 *SMC PRO TRADER — SIGNAL*\n'+s.sym+' · *'+s.signal+'*\n\nEntrée : `'+fmt(s.en)+'`\nStop Loss : `'+fmt(s.sl)+'`\nTake Profit : `'+fmt(s.tp)+'`\nRisk/Reward : `'+rrText(s)+'`\n\nConfirmation SMC : '+(s.conf!=null?String(s.conf)+'/100':'disponible')+'\nConfirmation de corrélation : '+corrText+'\n\nSouhaites-tu enregistrer ce trade dans le journal de suivi ?';
 }
-async function tgSendSignal(s,source='analyse'){
+async function tgSendSignal(s,source='analyse',head=''){
  const id=String(Date.now())+'_'+Math.random().toString(36).slice(2,7);
  const st={id,signal:{sym:s.sym,signal:s.signal,en:+s.en,sl:+s.sl,tp:+s.tp,conf:s.conf,rr:s.rr,rrNum:s.rrNum,source},stage:'pending',createdAt:Date.now(),expiresAt:Date.now()+20*60*1000};
  tgSaveState(id,st);
- try{await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:tgSignalText(s),parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'✅ OUI, continuer',data:'smc_yes_'+id},{text:'❌ NON',data:'smc_no_'+id}]])});return true;}
+ const txt=(head?head+'\n\n':'')+tgSignalText(s);
+ try{await tgApi('sendMessage',{chat_id:tgCfg().chatId,text:txt,parse_mode:'Markdown',reply_markup:tgKeyboard([[{text:'✅ OUI, continuer',data:'smc_yes_'+id},{text:'❌ NON',data:'smc_no_'+id}]])});return true;}
  catch(e){toast('Telegram : '+e.message,'err',5000);return false;}
 }
 async function tgHandleCallback(q){
