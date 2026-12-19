@@ -204,6 +204,7 @@
     const msg = '⛔ ' + why;
     if (typeof W.toast === 'function') W.toast(msg, 'warn', 8000);
     if (typeof W.notify === 'function') W.notify('Garde-fou d\'envoi', why);
+    try { if (W.AGNES_SCORECARD && typeof W.AGNES_SCORECARD.recordBlocked === 'function') W.AGNES_SCORECARD.recordBlocked(s, why); } catch (e) { }
     if (W.SMC_JOURNAL && typeof W.SMC_JOURNAL.record === 'function') {
       try { W.SMC_JOURNAL.record(s, { source: source || 'analyse', sendResult: { ok: false, ambiguous: false, why } }); } catch (e) { }
     }
