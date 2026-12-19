@@ -247,3 +247,11 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Rappel** : si une page déployée semble ancienne, faire Ctrl+Shift+R (le service worker est network-first, mais le cache navigateur peut servir une vieille copie).
 
 **Tests** : 62/62.
+
+## Cascade : un seul message Telegram avec les niveaux
+
+**Constat** : la cascade envoyait deux messages séparés — un en-tête « 📡 CASCADE — … · Type : … » puis le signal complet (entrée/SL/TP). Si le second échouait (erreur de parse Markdown côté Telegram, par exemple un caractère spécial dans le texte de corrélation), il ne restait que l'en-tête sans les niveaux.
+
+**Correction** : `tgSendSignal(s, source, head)` accepte désormais un en-tête optionnel fusionné au message du signal ; la cascade l'utilise et n'envoie plus qu'**un seul message** contenant le type de trade + entrée + SL + TP + R/R + le clavier OUI/NON. Les autres appelants (analyse, journal) ne sont pas affectés (paramètre optionnel) ; le wrapper risque-guard transfère tous les arguments.
+
+**Tests** : 62/62.
