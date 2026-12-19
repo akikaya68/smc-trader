@@ -25,19 +25,39 @@
     'd\'inventer. Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte ' +
     'autour, au format exact : {"signal":"ACHAT|VENTE|ATTENDRE","en":nombre,' +
     '"sl":nombre,"tp":nombre,"conf":0-100,"trend":"texte court","style":' +
-    '"Tendance de fond|Intraday|Scalping","notes":"texte court","readable":true}. ' +
+    '"Tendance de fond|Intraday|Scalping","notes":"texte court","tf":' +
+    '"D1|H4|H1|M15|M5|?","readable":true}. ' +
     'Règles : en (entrée), sl (stop loss) et tp (take profit) sont des prix ' +
     'numériques lus sur l\'axe des prix ; sl doit protéger l\'entrée du côté ' +
     'contraire, tp du côté favorable ; conf reflète la qualité réelle de la ' +
-    'lecture ; si le graphique n\'offre aucun trade sérieux, mets ' +
+    'lecture ; tf est le timeframe que tu LIS sur le graphique (en-tête ou ' +
+    'barre d\'outils : « 1D », « 4H », « 1h », « 15m », « 5m »…) converti en ' +
+    'D1, H4, H1, M15 ou M5 — mets "?" si aucun timeframe n\'est visible ou ' +
+    'lisible ; si le graphique n\'offre aucun trade sérieux, mets ' +
     '"signal":"ATTENDRE" et readable à false si l\'image est inexploitable. ' +
     'N\'invente jamais de niveaux que tu ne peux pas lire sur l\'axe des prix.';
 
   function prompt(symbol, tf) {
-    return 'Lis ce graphique' + (symbol ? ' de ' + symbol : '') + (tf ? ' (timeframe ' + tf + ')' : '') +
-      '. Réponds uniquement avec le JSON demandé : signale la structure SMC visible ' +
+    const auto = !tf || tf === 'AUTO';
+    return 'Lis ce graphique' + (symbol ? ' de ' + symbol : '') +
+      (auto ? '. Identifie toi-même le timeframe affiché sur l\'image et rapporte-le dans le champ tf.' : ' (timeframe attendu : ' + tf + '). Rapporte aussi le timeframe que tu lis sur l\'image dans le champ tf.') +
+      ' Réponds uniquement avec le JSON demandé : signale la structure SMC visible ' +
       '(tendance, swing high/low, breaker, FVG, liquidité) dans notes, et propose ' +
       'entrée / stop loss / take profit cohérents avec ce qui est réellement visible.';
+  }
+
+  /* ── Conversion du timeframe lu sur l'image (pur, testable) ────────────── */
+  function normTf(v) {
+    const s = String(v == null ? '' : v).trim().toUpperCase();
+    if (!s) return null;
+    if (/^\?|^INCONNU|^N\/?A$/.test(s)) return null;
+    if (/D|JOUR|DAY/.test(s) && !/M/.test(s)) return 'D1';
+    if (/4\s*H|^H4$|240/.test(s)) return 'H4';
+    if (/1\s*H(?!\d)|^H1$|^60$|H1\b/.test(s)) return 'H1';
+    if (/15/.test(s)) return 'M15';
+    if (/5/.test(s)) return 'M5';
+    if (/M1\b|1\s*M(?!I)/.test(s)) return 'M5';
+    return null;
   }
 
   /* ── Normalisation de la réponse du modèle (pur, testable) ─────────────── */
@@ -61,6 +81,10 @@
     let conf = Math.round(+obj.conf);
     if (!Number.isFinite(conf)) conf = 0;
     conf = Math.max(0, Math.min(100, conf));
+    const hint = ctx.tf && ctx.tf !== 'AUTO' ? ctx.tf : '';
+    const read = normTf(obj.tf);
+    const tf = read || hint;
+    const tfSource = read ? 'lu sur l\'image' : (hint ? 'choisi' : 'inconnu');
     let rrNum = null;
     if (finite(en) && finite(sl) && finite(tp) && signal !== 'ATTENDRE') {
       const risk = signal === 'VENTE' ? (sl - en) : (en - sl);
@@ -72,7 +96,7 @@
       trend: String(obj.trend || '').slice(0, 160),
       style: String(obj.style || '').slice(0, 40),
       notes: String(obj.notes || '').slice(0, 400),
-      tf: ctx.tf || '', symbol: ctx.symbol || '',
+      tf, tfSource, symbol: ctx.symbol || '',
     };
   }
 
@@ -146,7 +170,7 @@
     const files = input && input.files ? Array.from(input.files) : [];
     return files.map((f, i) => ({
       file: f,
-      tf: ($('ph-tf-' + i) || {}).value || 'H1',
+      tf: ($('ph-tf-' + i) || {}).value || 'AUTO',
       symbol: (($('ph-symbol') || {}).value || '').trim(),
     }));
   }
@@ -158,7 +182,10 @@
     box.innerHTML = items.map((it, i) =>
       '<div class="trade" style="margin:4px 0"><div class="t1"><span>🖼 ' + esc(it.file.name) + '</span>'
       + '<span class="field" style="margin:0"><label style="font-size:11px;margin-right:4px">Timeframe</label>'
-      + '<select id="ph-tf-' + i + '" style="max-width:90px">' + TFS.map((t) => '<option' + (t === it.tf ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></span></div></div>'
+      + '<select id="ph-tf-' + i + '" style="max-width:110px">'
+      + '<option' + (it.tf === 'AUTO' ? ' selected' : '') + ' value="AUTO">Auto (détecté)</option>'
+      + TFS.map((t) => '<option' + (t === it.tf ? ' selected' : '') + '>' + t + '</option>').join('')
+      + '</select></span></div></div>'
     ).join('');
   }
 
@@ -166,7 +193,9 @@
     const dirColor = m.signal === 'ACHAT' ? '#1f9d63' : m.signal === 'VENTE' ? '#d64545' : '#6b7686';
     return '<div style="border:1px solid var(--line,#2a2f3a);border-radius:10px;padding:8px 10px;margin:6px 0">'
       + '<div><b style="color:' + dirColor + '">' + esc(m.signal) + '</b>'
-      + (m.tf ? '<span class="tag" style="margin-left:6px">' + esc(m.tf) + '</span>' : '')
+      + (m.tf ? '<span class="tag" style="margin-left:6px">' + esc(m.tf) + '</span>'
+        + (m.tfSource && m.tfSource !== 'choisi' ? '<span class="hint" style="margin-left:4px">(' + esc(m.tfSource) + ')</span>' : '')
+        : '<span class="hint" style="margin-left:6px">(TF inconnu)</span>')
       + (m.style ? '<span style="background:#3d6fb4;color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px">' + esc(m.style) + '</span>' : '')
       + '<span style="color:var(--dim,#8b93a3);margin-left:6px">· ' + esc(m.symbol || 'instrument non précisé') + '</span></div>'
       + (m.ok && m.en != null
@@ -208,7 +237,7 @@
     if (!usable.length) { if (state) state.textContent = 'Aucune image lisible.'; if (btn) btn.disabled = false; return; }
     let list;
     try {
-      list = await analyzeImages(usable, (it) => { if (state) state.textContent = 'Analyse de ' + it.file.name + ' (' + it.tf + ')…'; });
+      list = await analyzeImages(usable, (it) => { if (state) state.textContent = 'Analyse de ' + it.file.name + ' (' + (it.tf === 'AUTO' ? 'TF auto-détecté' : it.tf) + ')…'; });
     } catch (e) {
       if (state) state.textContent = 'Analyse impossible : ' + (e.message || e);
       if (btn) btn.disabled = false;
@@ -259,7 +288,7 @@
   }
 
   W.AGNES_VISION = {
-    SYSTEM, prompt, normalizeVision, mergeVisionResults, readImageFile,
+    SYSTEM, prompt, normTf, normalizeVision, mergeVisionResults, readImageFile,
     analyzeImages, TF_RANK, TFS,
   };
 })();

@@ -271,3 +271,11 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Rendu Cascade corrigé** au passage : chaque setup retenu est désormais une carte lisible (direction + badges de style colorés + badge « confirmé (n styles) » + grille Entrée/SL/TP/R/R comme le journal + statut d'envoi), le détail par style est repliable (`<details>`).
 
 **Tests** : 71/71 — nouveaux (`tests/vision.test.js`, 9) : normalisation (payload valide, JSON fence, signal invalide, image inexploitable, niveaux absents, chaîne illisible), fusion multi-TF (biais élevé + niveaux fin d'accord, conflit → ATTENDRE, rien d'exploitable, trois TF d'accord).
+
+## 📸 Photos : détection automatique du timeframe
+
+**Demande** : l'application doit identifier elle-même le timeframe des photos envoyées.
+
+**Implémentation** (`agnes-vision.js`) : le modèle vision doit désormais lire le timeframe affiché sur le graphique (en-tête « 1D », « 4H », « 1h », « 15m », « 5m »…) et le rapporter dans le champ `tf` du JSON. `AGNES_VISION.normTf` (pur, testé) convertit les formats courants vers D1/H4/H1/M15/M5 ; formats inconnus (semainier « W1 », « ? », vide) → non détecté. Priorité : TF **lu sur l'image** > TF choisi par l'utilisateur > inconnu (affiché comme tel). Le sélecteur par image devient « Auto (détecté) » par défaut, conservé comme override. La fusion multi-TF utilise le TF détecté ; une image sans TF détectable reste exploitable (rang 0) mais sa source est affichée honnêtement sur la carte.
+
+**Tests** : 75/75 — 4 nouveaux : conversions `normTf`, TF détecté prioritaire sur le choix, repli sur le choix puis « inconnu », fusion avec sources mixtes.
