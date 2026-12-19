@@ -149,7 +149,12 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   </div>
   <div class="card">
     <h2>Recherche automatique de positions</h2>
-    <div class="grid2">
+    <div class="grid3">
+      <div class="field"><label for="an-scan-mode">Mode de scan</label>
+        <select id="an-scan-mode">
+          <option value="cascade" selected>🌐 Cascade 3 styles</option>
+          <option value="classic">Classique (timeframes du formulaire)</option>
+        </select></div>
       <div class="field"><label for="an-scan-every">Intervalle</label>
         <select id="an-scan-every">
           <option value="1">Toutes les 1 h</option>
@@ -1494,6 +1499,8 @@ async function runBatchAnalysis(list){
  try{
   if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   const minRR=+$('an-rr').value||2;
+  const scanMode=(document.getElementById('an-scan-mode')||{}).value||'cascade';
+  const cascadeOn=scanMode!=='classic'&&window.SMC_CASCADE&&typeof window.SMC_CASCADE.analyze==='function';
   BATCH.cancel=false;BATCH.running=true;
   const t0=Date.now();
   const cancelBtn=$('an-scan-cancel');if(cancelBtn)cancelBtn.style.display='inline-block';
@@ -1504,6 +1511,19 @@ async function runBatchAnalysis(list){
    btn.textContent='Analyse '+(i+1)+'/'+list.length;
    batchProgress(i,list.length,sym,t0);
    try{
+    if(cascadeOn){
+     /* Cascade 3 styles : chaque instrument est analysé en Tendance de fond,
+        Intraday et Scalping ; doublons fusionnés, conflits éliminés ; les
+        seuils (confiance, R/R) et le garde-fou Telegram restent ceux du site. */
+     const cr=await window.SMC_CASCADE.analyze(sym,{minRR,delayMs:250});
+     if(!cr.deduped.length){rows.push({sym,err:'aucun style retenu (confiance, R/R ou direction)'});continue;}
+     for(const sig of cr.deduped){
+      const L={en:sig.en,sl:sig.sl,tp:sig.tp,rr:sig.rr,rrNum:sig.rrNum};
+      rows.push({sym,signal:sig.signal,conf:sig.conf,lv:L,ok:true,reason:'',styles:sig.styles,confirmed:sig.confirmed});
+      await sigToJournal({sym,signal:sig.signal,en:L.en,sl:L.sl,tp:L.tp,conf:sig.conf,rr:L.rr,rrNum:L.rrNum,styles:sig.styles},'analyse-lot');
+     }
+     continue;
+    }
     const res={};let lastC=null;
     for(const tf of tfs){
      const c=(await getCandles(sym,tf,200)).slice(0,-1);
@@ -1535,10 +1555,11 @@ async function runBatchAnalysis(list){
  }
 }
 function renderBatch(rows){
+ const styleBadge=r=>(r.styles&&r.styles.length)?'<span style="background:#3d6fb4;color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px">'+esc(r.styles.map(k=>(window.SMC_CASCADE&&window.SMC_CASCADE.styleLabel(k))||k).join(' + '))+(r.confirmed?' ✅':'')+'</span>':'';
  $('an-batch').innerHTML='<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>Instrument</th><th>Signal</th><th>Conf.</th><th>Entrée</th><th>SL</th><th>TP</th><th>R/R</th><th>Statut</th></tr>'+
  rows.map(r=>r.err
   ?`<tr><td>${esc(r.sym)}</td><td colspan="7" class="down">${esc(r.err)}</td></tr>`
-  :`<tr><td>${esc(r.sym)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'—'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'✅ journal':esc(r.reason||'ATTENDRE')}</td></tr>`
+  :`<tr><td>${esc(r.sym)}${styleBadge(r)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'—'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'✅ journal':esc(r.reason||'ATTENDRE')}</td></tr>`
  ).join('')+'</table></div>';
 }
 /* ═══════════════ CLOUD (Supabase, connexion par e-mail) ═══════════════ */
@@ -1896,6 +1917,12 @@ function initAnAuto(){
  if(lim){
   lim.value=localStorage.getItem('smc_an_scan_limit')||'20';
   lim.onchange=()=>localStorage.setItem('smc_an_scan_limit',lim.value);
+ }
+ // mode de scan : cascade 3 styles (défaut) ou classique
+ const modeSel=document.getElementById('an-scan-mode');
+ if(modeSel){
+  modeSel.value=localStorage.getItem('smc_an_scan_mode')||'cascade';
+  modeSel.onchange=()=>localStorage.setItem('smc_an_scan_mode',modeSel.value);
  }
  // annulation du cycle courant
  const cancel=document.getElementById('an-scan-cancel');
