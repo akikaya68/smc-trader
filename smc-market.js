@@ -76,6 +76,7 @@
     mtf: 'h1m15', rr: 2, conf: 55, entry: 'market', auto: 'both',
     every: 15, maxPos: 3, filterATR: false, weekdaysOnly: true, hoursOnly: false,
     sessions: [7, 22], scopeLimit: 120,
+    scanMode: 'cascade',
   }, LS.get('smc_market_cfg', {}));
   const saveCfg = (c) => LS.set('smc_market_cfg', Object.assign(CFG(), c));
 
@@ -175,6 +176,33 @@
     return o;
   }
 
+  /* ── Mode cascade : setup dédoublonné (smc-cascade.js) → alerte de scan ──── */
+  /* Un setup sorti de la cascade a déjà passé les seuils (conf, R/R, SMC_DECIDE).
+     Ici on le met au format du journal du scan, puis le plancher de SL et le
+     filtre ATR du scan s'appliquent comme en mode classique. */
+  function cascadeToHit(sig, symObj) {
+    const C = window.SMC_CASCADE;
+    const labels = (sig.styles || []).map((k) => (C && typeof C.styleLabel === 'function') ? C.styleLabel(k) : String(k));
+    const o = {
+      ts: Date.now(), id: S.scanId + '-' + (sig.sym || symObj.name),
+      symbol: symObj.name, sym: symObj.name, code: symObj.code, family: familyOf(symObj),
+      signal: sig.signal, conf: sig.conf,
+      entry: sig.en, sl: sig.sl, tp: sig.tp, rr: sig.rrNum, rrTxt: sig.rr, price: sig.en,
+      styles: labels, stylesText: labels.join(' + '),
+      confirmed: !!sig.confirmed, mergedCount: sig.mergedCount || labels.length,
+      cascade: true, atr: sig.atr != null ? sig.atr : null,
+      ok: true, reason: '',
+    };
+    return o;
+  }
+  function applyScanGuards(o, cfg, floor) {
+    const stopDist = Math.abs(o.entry - o.sl);
+    o.stopDist = stopDist; o.stopFloor = floor;
+    if (stopDist < floor) { o.ok = false; o.reason = 'SL trop serré (' + stopDist.toPrecision(4) + ' < plancher broker ' + floor.toPrecision(4) + ')'; return o; }
+    if (cfg.filterATR && o.atr != null && o.atr < 0.05) { o.ok = false; o.reason = 'volatilité trop faible (ATR ' + o.atr.toFixed(3) + '%)'; }
+    return o;
+  }
+
   /* Boucle de scan ────────────────────────────── */
   function logPush(o) {
     const log = S.results;
@@ -217,17 +245,45 @@
       for (const symObj of list) {
         S.progress.symbol = symObj.name;
         try {
-          const o = await analyseSymbol(symObj, cfg);
-          logPush(o);
-          if (o.ok) {
-            hits.push(o);
-            // alertes seules : le signal est tracé au journal, mais PAS comme position
-            if (window.SMC_JOURNAL) {
-              try { window.SMC_JOURNAL.record(o, { source: 'scan', sendResult: null }); } catch (e) { }
+          const useCascade = cfg.scanMode !== 'classic' && window.SMC_CASCADE && typeof window.SMC_CASCADE.analyze === 'function';
+          if (useCascade) {
+            const cr = await window.SMC_CASCADE.analyze(symObj.name, {
+              minRR: cfg.rr, minConf: cfg.conf, delayMs: 250,
+              atrFn: (c) => atrPct(c),
+            });
+            for (const sig of (cr.deduped || [])) {
+              const o = cascadeToHit(sig, symObj);
+              const floor = await stopFloor(symObj.name, o.entry);
+              applyScanGuards(o, cfg, floor);
+              logPush(o);
+              if (!o.ok) continue;
+              hits.push(o);
+              // alertes seules : le signal est tracé au journal, mais PAS comme position
+              if (window.SMC_JOURNAL) {
+                try { window.SMC_JOURNAL.record(o, { source: 'scan', sendResult: null }); } catch (e) { }
+              }
+              if (window.notify) try { window.notify('SMC Scan', o.symbol + ' ' + o.signal + ' · ' + o.stylesText + ' · ' + o.conf + '% R/R ' + o.rr.toFixed(2)); } catch (e) { }
+              // mêmes règles d'envoi que la cascade : corrélation + garde-fou IA + type de trade
+              if (typeof window.SMC_CASCADE.sendIfValidated === 'function') {
+                try {
+                  const r = await window.SMC_CASCADE.sendIfValidated(Object.assign({}, sig, { atr: o.atr }), 'scan');
+                  o.sent = r.sent; o.why = r.why;
+                } catch (e) { o.why = e.message || 'envoi échoué'; }
+              }
             }
-            if (window.notify) try { window.notify('SMC Scan', o.symbol + ' ' + o.signal + ' ' + o.conf + '% R/R ' + o.rr.toFixed(2)); } catch (e) { }
-            if (typeof tgSend === 'function') {
-              tgSend('📡 *Scan marché*\n' + o.symbol + ' — *' + o.signal + '* (' + o.conf + '%)\nEntrée ' + num(o.entry) + ' · SL ' + num(o.sl) + ' · TP ' + num(o.tp) + '\nR/R ' + o.rr.toFixed(2));
+          } else {
+            const o = await analyseSymbol(symObj, cfg);
+            logPush(o);
+            if (o.ok) {
+              hits.push(o);
+              // alertes seules : le signal est tracé au journal, mais PAS comme position
+              if (window.SMC_JOURNAL) {
+                try { window.SMC_JOURNAL.record(o, { source: 'scan', sendResult: null }); } catch (e) { }
+              }
+              if (window.notify) try { window.notify('SMC Scan', o.symbol + ' ' + o.signal + ' ' + o.conf + '% R/R ' + o.rr.toFixed(2)); } catch (e) { }
+              if (typeof tgSend === 'function') {
+                tgSend('📡 *Scan marché*\n' + o.symbol + ' — *' + o.signal + '* (' + o.conf + '%)\nEntrée ' + num(o.entry) + ' · SL ' + num(o.sl) + ' · TP ' + num(o.tp) + '\nR/R ' + o.rr.toFixed(2));
+              }
             }
           }
         } catch (e) { S.progress.errors++; }
@@ -335,10 +391,11 @@
       const rows = S.results.slice(0, 40);
       L.innerHTML = rows.length ? rows.map((r) => {
         const tag = r.signal === 'ACHAT' ? 'bull' : r.signal === 'VENTE' ? 'bear' : '';
+        const typ = r.stylesText ? ' · <span style="font-size:10px;background:#3d6fb4;color:#fff;padding:1px 7px;border-radius:8px">' + escapeHtml(r.stylesText) + (r.confirmed ? ' ✅' : '') + '</span>' : '';
         const sent = r.ok ? ' · <b>validé</b>' : (r.reason ? ' · <span style="opacity:.6">' + escapeHtml(r.reason) + '</span>' : '');
         const src = (r.srcEntry ? 'E:' + escapeHtml(r.srcEntry) + ' SL:' + escapeHtml(r.srcSL || '—') + ' TP:' + escapeHtml(r.srcTP || '—') : '');
         const slInfo = (r.stopDist != null || src) ? '<br><span style="font-size:11px;opacity:.7">' + (r.stopDist != null ? 'SL ' + Number(r.stopDist).toPrecision(3) + (r.stopFloor ? ' / plancher ' + Number(r.stopFloor).toPrecision(3) : '') : '') + (r.atr ? ' · ATR ' + (+r.atr).toFixed(2) + '%' : '') + (src ? ' · ' + src : '') + '</span>' : '';
-        return '<div class="row"><span><span class="tag ' + tag + '">' + escapeHtml(r.signal || '—') + '</span>' + escapeHtml(r.symbol) + ' · ' + escapeHtml(r.conf) + '%' + sent + slInfo + '</span>' +
+        return '<div class="row"><span><span class="tag ' + tag + '">' + escapeHtml(r.signal || '—') + '</span>' + escapeHtml(r.symbol) + typ + ' · ' + escapeHtml(r.conf) + '%' + sent + slInfo + '</span>' +
           '<span class="mono">' + num(r.entry) + ' → ' + num(r.tp) + ' · ' + (r.rr || 0).toFixed(2) + '</span></div>';
       }).join('') : '<div class="empty">Aucun signal</div>';
     }
@@ -358,9 +415,10 @@
 
   /* ─────────────────────────── API publique ───────────────────────────── */
   window.SMC_MARKET = {
-    version: '2.0', cfg: CFG, saveCfg, loadMarket, byFamily, familyOf,
+    version: '2.1', cfg: CFG, saveCfg, loadMarket, byFamily, familyOf,
     start, stop, running, scanOnce, state: S, paint,
     isSessionOpen, atrPct,
+    cascadeToHit, applyScanGuards, analyseSymbol,
     reportNow: (kind) => deliverReport(kind || 'jour'), buildReport,
     results: () => S.results,
   };
