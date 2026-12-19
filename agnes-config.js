@@ -42,6 +42,11 @@
     groq: { label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
     mistral: { label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest' },
     openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+    deepseek: { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    huggingface: { label: 'Hugging Face', baseUrl: 'https://router.huggingface.co/v1', model: 'meta-llama/Llama-3.3-70B-Instruct' },
+    cerebras: { label: 'Cerebras', baseUrl: 'https://api.cerebras.ai/v1', model: 'llama-3.3-70b' },
+    together: { label: 'Together AI', baseUrl: 'https://api.together.xyz/v1', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' },
+    xai: { label: 'xAI (Grok)', baseUrl: 'https://api.x.ai/v1', model: 'grok-3-mini' },
     custom: { label: 'Personnalisé', baseUrl: '', model: '' },
   };
 
@@ -105,7 +110,7 @@
   function canCall() {
     const c = cfg();
     if (!c.enabled) return { ok: false, why: 'Agnes AI désactivée dans les réglages' };
-    if (!hasKey()) return { ok: false, why: 'clé API Agnes absente (Réglages → Agnes AI)' };
+    if (!hasKey()) return { ok: false, why: 'clé API absente (Réglages → Connexion IA)' };
     const u = usage();
     if (u.count >= c.dailyCap) return { ok: false, why: 'plafond quotidien atteint (' + c.dailyCap + ' appels)' };
     return { ok: true };

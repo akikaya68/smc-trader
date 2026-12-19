@@ -53,10 +53,14 @@
     section.className = 'panel';
     section.id = 'p-agnes';
     anchorPanel.parentNode.insertBefore(section, anchorPanel);
-    section.innerHTML = `
+    const conn = document.createElement('div');
+    conn.className = 'card';
+    conn.style.borderColor = '#8b5cf6';
+    anchorPanel.insertBefore(conn, anchorPanel.firstChild);
+    conn.innerHTML = `
       <div class="card" style="border-color:#8b5cf6">
-        <h2>🤖 Agnes AI — Second avis consultatif</h2>
-        <p class="hint">Agnes analyse et critique les signaux du moteur SMC. Elle ne décide rien, n'exécute rien et ne touche jamais à MT5. Le trading continue normalement même si Agnes est indisponible.</p>
+        <h2>🔌 Connexion IA</h2>
+        <p class="hint">Une seule clé API suffit : choisis un fournisseur, Base URL et Modèle se pré-remplissent (« Personnalisé » les laisse saisir). Tous parlent le même format (chat/completions compatible OpenAI). La clé reste dans ce navigateur, jamais dans le code.</p>
         <div class="grid2">
           <div class="field"><label for="agn-key">Clé API (stockée dans ce navigateur uniquement)</label><input id="agn-key" type="password" placeholder="sk-…"></div>
           <div class="field"><label for="agn-provider">Fournisseur</label><select id="agn-provider"></select></div>
@@ -69,8 +73,15 @@
             <button class="btn primary" id="agn-save">Enregistrer</button>
             <button class="btn" id="agn-test">Tester la connexion</button></div>
         </div>
-        <p class="hint" id="agn-provider-hint">Fournisseurs avec offre gratuite (quotas à vérifier chez l'éditeur). Choisir un fournisseur pré-remplit Base URL et Modèle ; « Personnalisé » les laisse saisir.</p>
+        <p class="hint" id="agn-provider-hint">Si le test échoue avec une erreur réseau alors que la clé est correcte, le fournisseur bloque les appels directs depuis un navigateur (CORS) : essaie Groq, OpenRouter ou Gemini, qui les acceptent.</p>
         <p class="hint" id="agn-state"></p>
+      </div>
+      `;
+    section.innerHTML = `
+      <div class="card" style="border-color:#8b5cf6">
+        <h2>🤖 Agnes AI — Second avis consultatif</h2>
+        <p class="hint">Agnes analyse et critique les signaux du moteur SMC. Elle ne décide rien, n'exécute rien et ne touche jamais à MT5. Le trading continue normalement même si Agnes est indisponible.</p>
+        <p class="hint">Connexion, fournisseur et clé API : onglet <b>Réglages → Connexion IA</b>.</p>
       </div>
       <div class="card"><h2>Consommation & statistiques</h2><div id="agn-usage" class="hint"></div></div>
       <div class="card"><h2>Historique des analyses</h2><div id="agn-history"></div>
@@ -163,7 +174,7 @@
     $('agn-ask').addEventListener('click', async () => {
       const E = W.AGNES_ENGINE, C = W.AGNES_CONFIG;
       if (!E || !C) return;
-      if (!C.hasKey()) { $('agn-signal-out').innerHTML = '<div class="hint down">Renseigne d\'abord ta clé API dans l\'onglet Agnes AI.</div>'; return; }
+      if (!C.hasKey()) { $('agn-signal-out').innerHTML = '<div class="hint down">Renseigne d\'abord ta clé API dans Réglages → Connexion IA.</div>'; return; }
       const gate = C.canCall();
       if (!gate.ok) { $('agn-signal-out').innerHTML = '<div class="hint down">' + esc(gate.why) + '</div>'; return; }
       const sigVal = ($('sig-val') || {}).textContent || '';
