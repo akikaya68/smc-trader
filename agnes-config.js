@@ -32,13 +32,14 @@
     minIntervalMs: 20000,
     dailyCap: 40,
     cacheTtlMs: 15 * 60000,
+    autoModel: true,
   };
 
   /* Fournisseurs avec offre gratuite compatible OpenAI (à vérifier côté
      éditeur : quotas susceptibles d'évoluer). « custom » = saisie manuelle. */
   const PROVIDERS = {
     agnes: { label: 'Agnes AI', baseUrl: 'https://apihub.agnes-ai.com/v1', model: 'agnes-2.5-flash' },
-    gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash' },
+    gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
     groq: { label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
     mistral: { label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest' },
     openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
@@ -49,6 +50,43 @@
     xai: { label: 'xAI (Grok)', baseUrl: 'https://api.x.ai/v1', model: 'grok-3-mini' },
     custom: { label: 'Personnalisé', baseUrl: '', model: '' },
   };
+
+  /* Chaînes de modèles par fournisseur : l'application choisit le modèle
+     elle-même et enchaîne les replis si un modèle ne répond pas (404 modèle
+     retiré, 429 quota, timeout, erreur 5xx, réponse vide). `vision:true` =
+     capable de lire des images (onglet Photos). Offres gratuites à vérifier
+     côté éditeur : disponibilité et quotas évoluent. */
+  const MODEL_CHAINS = {
+    agnes: [{ model: 'agnes-2.5-flash' }],
+    gemini: [
+      { model: 'gemini-2.5-flash', vision: true },
+      { model: 'gemini-flash-latest', vision: true },
+      { model: 'gemini-2.0-flash', vision: true },
+    ],
+    groq: [
+      { model: 'meta-llama/llama-4-scout-17b-16e-instruct', vision: true },
+      { model: 'llama-3.3-70b-versatile' },
+    ],
+    mistral: [
+      { model: 'pixtral-12b-2409', vision: true },
+      { model: 'mistral-small-latest' },
+    ],
+    openrouter: [{ model: 'meta-llama/llama-3.3-70b-instruct:free' }],
+    deepseek: [{ model: 'deepseek-chat' }],
+    huggingface: [{ model: 'meta-llama/Llama-3.3-70B-Instruct' }],
+    cerebras: [{ model: 'llama-3.3-70b' }],
+    together: [{ model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' }],
+    xai: [{ model: 'grok-3-mini' }],
+    custom: [],
+  };
+
+  /* Modèles candidats pour une tâche : 'text' = toute la chaîne,
+     'vision' = seulement les modèles capables de lire des images. */
+  function chainFor(provider, kind) {
+    const chain = MODEL_CHAINS[provider] || [];
+    const list = kind === 'vision' ? chain.filter((m) => m.vision) : chain;
+    return list.map((m) => m.model);
+  }
 
   function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
@@ -66,6 +104,7 @@
     out.cacheTtlMs = num(raw.cacheTtlMs, DEFAULTS.cacheTtlMs, 0, 86400000);
     out.enabled = raw.enabled !== false;
     out.gateTelegram = raw.gateTelegram !== false;
+    out.autoModel = raw.autoModel !== false;
     return out;
   }
   function saveCfg(patch) {
@@ -116,6 +155,6 @@
     return { ok: true };
   }
 
-  W.AGNES_CONFIG = { DEFAULTS, KEY_STORE, PROVIDERS, cfg, saveCfg, applyProvider, getKey, setKey, hasKey, usage, recordUsage, canCall };
+  W.AGNES_CONFIG = { DEFAULTS, KEY_STORE, PROVIDERS, MODEL_CHAINS, chainFor, cfg, saveCfg, applyProvider, getKey, setKey, hasKey, usage, recordUsage, canCall };
   console.info('[AGNES] configuration chargée — modèle : ' + cfg().model + ', plafond : ' + cfg().dailyCap + '/jour');
 })();

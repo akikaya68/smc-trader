@@ -68,6 +68,7 @@
           <div class="field"><label for="agn-url">Base URL</label><input id="agn-url" type="text"></div>
           <div class="field"><label for="agn-cap">Plafond d'appels / jour</label><input id="agn-cap" type="number" min="1" max="500"></div>
           <div class="field"><label><input type="checkbox" id="agn-on"> Agnes activée</label></div>
+          <div class="field"><label><input type="checkbox" id="agn-automodel"> Modèle choisi par l'application (repli automatique si un modèle ne répond pas)</label></div>
           <div class="field"><label><input type="checkbox" id="agn-tggate"> Bloquer l'envoi Telegram si la corrélation contredit ou si Agnes rejette</label></div>
           <div class="field"><label>&nbsp;</label>
             <button class="btn primary" id="agn-save">Enregistrer</button>
@@ -97,6 +98,7 @@
       $('agn-url').value = c.baseUrl;
       $('agn-cap').value = c.dailyCap;
       $('agn-on').checked = c.enabled;
+      $('agn-automodel').checked = c.autoModel !== false;
       $('agn-tggate').checked = c.gateTelegram !== false;
       $('agn-key').value = C.getKey() || '';
     }
@@ -106,10 +108,12 @@
       if (p.baseUrl) { $('agn-url').value = p.baseUrl; $('agn-model').value = p.model; }
     });
     function renderState() {
-      const has = C.hasKey(), on = C.cfg().enabled;
+      const has = C.hasKey(), on = C.cfg().enabled, c = C.cfg();
+      const chain = (typeof C.chainFor === 'function') ? C.chainFor(c.provider, 'text').filter((m) => m !== c.model) : [];
       $('agn-state').textContent = !on ? 'Agnes est désactivée.' : !has
         ? 'Aucune clé API : colle ta clé Agnes ci-dessus. Sans clé, SMC Trader Pro fonctionne normalement (Agnes reste silencieuse).'
-        : 'Prête — modèle ' + C.cfg().model + '. La clé reste dans ce navigateur et ne part que vers ' + C.cfg().baseUrl + '.';
+        : 'Prête — modèle ' + c.model + (c.autoModel !== false && chain.length ? ' · repli automatique : ' + chain.join(' → ') : '')
+          + '. La clé reste dans ce navigateur et ne part que vers ' + c.baseUrl + '.';
     }
     function renderUsage() {
       const s = E.stats();
@@ -139,6 +143,7 @@
         baseUrl: $('agn-url').value.trim(),
         dailyCap: +$('agn-cap').value || C.DEFAULTS.dailyCap,
         enabled: $('agn-on').checked,
+        autoModel: $('agn-automodel').checked,
         gateTelegram: $('agn-tggate').checked,
       });
       loadCfg(); renderState(); renderUsage();
