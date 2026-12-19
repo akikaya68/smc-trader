@@ -307,3 +307,11 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Changement** : `MODEL_CHAINS.openrouter` mis à jour (texte : routeur + 2 Nemotron ; vision : Gemma 4 ×2 + Nemotron VL), défaut du fournisseur porté à `openrouter/free`. Les quotas gratuits d'OpenRouter sont serrés (requêtes/minute et par jour) — les 429 sont précisément le cas que le repli en chaîne absorbe, et le plafond d'appels de l'app reste applicable.
 
 **Tests** : 81/81.
+
+## IA : détection automatique du fournisseur d'après la clé
+
+**Constat** : une clé OpenRouter (`sk-or-…`) collée alors que le fournisseur stocké était un autre service partait vers la mauvaise base URL → 401 AUTH, et le repli s'arrête (par design : inutile d'essayer d'autres modèles avec une clé invalide).
+
+**Correction** (`agnes-ui.js`) : le préfixe de la clé déclenche la bascule automatique du fournisseur (`sk-or-` → OpenRouter, `gsk_` → Groq, `AIza` → Gemini), à la modification du champ et avant « Enregistrer » / « Tester la connexion ». Le message d'échec AUTH rappelle désormais la correspondance préfixe ↔ fournisseur. CORS vérifié depuis l'origine du site : OpenRouter répond `access-control-allow-origin: *` — les appels navigateur sont autorisés.
+
+**Tests** : 81/81.
