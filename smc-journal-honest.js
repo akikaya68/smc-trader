@@ -24,8 +24,23 @@
 
   /* Ajoute une entrée au journal en respectant la règle d'honnêteté.
      kind : 'refused' | 'signal' */
+  function modeLabel(mode) {
+    return ({ d1h4h1: 'Tendance de fond', h4h1: 'Tendance de fond (H4+H1)', h1m15: 'Intraday', h1m15m5: 'Scalping', h4h1m5: 'H4+H1+M5' })[mode] || null;
+  }
+  function sessionOf(ts) {
+    const h = new Date(ts).getUTCHours();
+    if (h >= 22 || h < 7) return 'Asie';
+    if (h < 12) return 'Londres';
+    if (h < 16) return 'Londres/New York';
+    if (h < 21) return 'New York';
+    return 'Fin de journée';
+  }
   function journalAdd(kind, data) {
     const list = trades();
+    const openedAt = Date.now();
+    const mtfEl = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('mtf') : null;
+    const style = data.style || (data.styles && data.styles.length ? data.styles.join(' + ') : null) || (mtfEl ? modeLabel(mtfEl.value) : null);
+    const tf = data.tf || data.timeframe || (mtfEl && mtfEl.value !== 'single' ? mtfEl.value : null);
     const base = {
       id: Date.now() + Math.random(),
       instrument: data.sym,
@@ -36,7 +51,11 @@
       capital: +load('smc_paper_cap', 1000),
       risk: +load('smc_risk', { risk: 1 }).risk || 1,
       beMoved: false,
-      openedAt: Date.now(),
+      openedAt,
+      session: sessionOf(openedAt),
+      hourUtc: new Date(openedAt).getUTCHours(),
+      style,
+      tf,
       source: data.source || 'scan',
       conf: data.conf || 0,
       rr: data.rr || 0,

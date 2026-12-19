@@ -197,3 +197,17 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Règle d'honnêteté** (identique au walk-forward) : sous 100 trades OOS cumulés, aucun verdict de rentabilité n'est affiché. Un edge OOS positif reste exploratoire et porte sur le jeu figé du moment : mettre le jeu de données à jour et relancer avant toute décision.
 
 **Tests** : 48/48 — nouveau `tests/wf-report.test.js` : `SMC_WF.run` en mode `d1h4h1` (séquences D1/H4/H1 transmises au moteur), `cellVerdict` (erreur/insuffisant/pass/fail), `summarize` (verdict global par instrument, meilleur style par total R, précédence insuffisant, comptages).
+
+## Agnes AI — enrichissement : journal dimensionné, contexte cascade, audit walk-forward
+
+**Objectif** : rendre le second avis plus utile en lui donnant les données qui manquaient (PROMPT_VERSION 1.2).
+
+**1. Journal dimensionné (`smc-journal-honest.js`)** — chaque entrée enregistre désormais `style` (label du style cascade ou déduit du sélecteur multi-TF), `tf` (mode multi-TF), `session` (Asie/Londres/Londres·New York/New York/Fin de journée, déduite de l'heure UTC) et `hourUtc`. Le Performance Analyst (`agnes-performance.js`) exploite ces dimensions : agrégations `byStyle`, `byTimeframe`, `bySession`, `byHourUtc` — la note « dimension non analysable » n'est ajoutée que si le journal ne porte vraiment pas la donnée (jamais devinée).
+
+**2. Contexte cascade dans l'audit des signaux (`agnes-engine.js`, `smc-cascade.js`)** — le payload d'audit contient une section `cascade_context` : styles concernés (libellés), libellé principal, nombre de styles confirmés. Un setup confirmé par 3 styles n'est plus audité comme un signal isolé. Le wrapper `sigToJournal` transmet aussi le style/tf du signal au moteur.
+
+**3. Audit du rapport de validation OOS (`agnes-engine.js`, `smc-wf-report.js`, `agnes-prompts.js`)** — nouveau prompt `SYSTEM_WF` dédié : Agnes lit le rapport walk-forward (résumé par instrument × style + configuration) et recherche les signes de sur-ajustement (espérance portée par une seule fenêtre, incohérences entre fenêtres, un seul mode d'entrée gagnant, échantillons trop petits, drawdown OOS). Bouton « 🤖 Faire auditer par Agnes » dans la carte du rapport, actif seulement si une clé est configurée et le plafond quotidien non atteint ; délai max 45 s ; avis consultatif affiché sous le rapport — **n'influence aucun verdict de la plateforme**.
+
+**Honnêteté** : ces enrichissements rendent Agnes mieux informée, pas prédictive. La scorecard rétroactive (mesurer si les blocages d'Agnes ont été profitables) reste à faire et serait le prochain chantier le plus utile.
+
+**Tests** : 53/53 — nouveaux : payload `cascade_context` (présent en cascade, absent sinon), payload walk-forward structuré et assaini, prompt `SYSTEM_WF` + version 1.2, dimensions style/tf/session/heure du journal et du Performance Analyst.

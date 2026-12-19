@@ -157,7 +157,7 @@
       let rec = null;
       try {
         rec = await Promise.race([
-          E.auditSignal(sig, { source: 'cascade', timeframe: sig.styles.join('+'), mtfTrend: W.__SMC_TREND_TEXT__ || '' }),
+          E.auditSignal(sig, { source: 'cascade', timeframe: sig.styles.join('+'), mtfTrend: W.__SMC_TREND_TEXT__ || '', styles: sig.styles.map(styleLabel), mergedCount: sig.mergedCount != null ? sig.mergedCount : sig.styles.length }),
           new Promise((r) => setTimeout(() => r(null), AUDIT_TIMEOUT_MS)),
         ]);
       } catch (e) { }
