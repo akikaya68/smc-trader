@@ -216,7 +216,7 @@
       size: String(sizeFor(s.sym, en, sl)), capital: +load('smc_paper_cap', 1000) || 1000,
       risk: +((load('smc_risk', { risk: 1 }) || {}).risk) || 1,
       status: 'pending', beMoved: false, openedAt: Date.now(), tf: baseTf(),
-      style: (W.SMC_JOURNAL && typeof W.SMC_JOURNAL.typeOf === 'function') ? W.SMC_JOURNAL.typeOf(s) : (s.style || null),
+      style: (window.SMC_JOURNAL && typeof window.SMC_JOURNAL.typeOf === 'function') ? window.SMC_JOURNAL.typeOf(s) : (s.style || null),
       source: source || 'manuel', conf: s.conf, rr: s.rr,
       corr: corr || (idx >= 0 ? list[idx].corr : null) || null,
       reason: 'position validée · suivi',
