@@ -255,3 +255,19 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Correction** : `tgSendSignal(s, source, head)` accepte désormais un en-tête optionnel fusionné au message du signal ; la cascade l'utilise et n'envoie plus qu'**un seul message** contenant le type de trade + entrée + SL + TP + R/R + le clavier OUI/NON. Les autres appelants (analyse, journal) ne sont pas affectés (paramètre optionnel) ; le wrapper risque-guard transfère tous les arguments.
 
 **Tests** : 62/62.
+
+## Onglet 📸 Photos : lecture vision des graphiques
+
+**Demande** : un onglet qui reçoit des photos de graphiques (plusieurs timeframes) et sort entrée / SL / TP comme l'onglet Analyse.
+
+**Implémentation** (`agnes-vision.js`, `agnes-client.js`, `index.html`) :
+- `agnes-client.callChat` accepte `opts.images` (data URLs) : le message user devient un contenu multimodal OpenAI-socle (`text` + `image_url`). Cache désactivé pour les appels vision (l'image n'entre pas dans la clé).
+- `AGNES_VISION.normalizeVision` (pur, testé) : parse souple du JSON, signalborné à ACHAT/VENTE/ATTENDRE, niveaux obligatoirement numériques et positifs pour un signal directionnel (sinon refus honnête), confiance bornée 0-100, R/R recalculé localement depuis en/sl/tp.
+- `AGNES_VISION.mergeVisionResults` (pur, testé) : le biais vient du TF le plus élevé qui tranche, les niveaux du TF le plus fin d'accord ; tout désaccord entre TF → ATTENDRE avec motif (jamais de signal contradictoire).
+- Onglet « 📸 Photos » (nav + section `p-photos`) : upload multiple, choix de TF par image, analyse (1 requête IA par image), résultat consolidé + détail par image ; boutons Telegram (`tgSendSignal(s,'vision',head)`) et enregistrement journal (`SMC_TRACK.recordFromSignal`).
+
+**Honnêteté (obligatoire)** : la vision IA lit des **pixels**, pas les bougies — ce n'est pas le moteur SMC calculé. Le prompt impose de refuser les images sans axe de prix exploitable (`readable:false`) au lieu d'inventer des niveaux. Résultat indicatif, jamais une garantie ; la référence reste l'analyse calculée. Requiert un modèle vision (ex. `gemini-2.0-flash`) ; les modèles texte-only renverront une erreur d'API explicite.
+
+**Rendu Cascade corrigé** au passage : chaque setup retenu est désormais une carte lisible (direction + badges de style colorés + badge « confirmé (n styles) » + grille Entrée/SL/TP/R/R comme le journal + statut d'envoi), le détail par style est repliable (`<details>`).
+
+**Tests** : 71/71 — nouveaux (`tests/vision.test.js`, 9) : normalisation (payload valide, JSON fence, signal invalide, image inexploitable, niveaux absents, chaîne illisible), fusion multi-TF (biais élevé + niveaux fin d'accord, conflit → ATTENDRE, rien d'exploitable, trois TF d'accord).
