@@ -116,6 +116,25 @@ test('suivi auto : interrupteur décoché → les setups validés restent de sim
   assert.ok(!trades.some((t) => (t.status === 'pending' || t.status === 'open') && t.source === 'analyse-lot'), 'aucune position créée automatiquement');
 });
 
+test('walk-forward : sélection Mode/Instrument comme le backtest et cascade 3 styles de bout en bout', async () => {
+  const a = await app();
+  assert.ok(a.doc.getElementById('wf-scope'), 'sélecteur Mode présent (comme le backtest)');
+  const symSel = a.doc.getElementById('wf-symbol');
+  assert.ok(symSel, 'champ Instrument présent (liste déroulante, plus de champ texte à virgules)');
+  assert.match(symSel.innerHTML, /EUR\/USD/, 'liste d\'instruments remplie depuis le catalogue');
+  assert.match(a.doc.getElementById('wf-family').innerHTML, /Forex|Crypto|Synthétiques/, 'liste des familles remplie');
+  assert.ok(a.doc.getElementById('wf-groups'), 'groupe de cases à cocher présent pour la sélection libre');
+  a.doc.getElementById('wf-symbol').value = 'EUR/USD';
+  a.doc.getElementById('wf-scope').value = 'single';
+  a.click('wf-run');
+  await a.flush();
+  const out = a.doc.getElementById('wf-out').innerHTML;
+  assert.match(out, /Cascade/, 'résumé cascade affiché');
+  assert.match(out, /Tendance de fond/, 'verdict Tendance de fond affiché');
+  assert.match(out, /Scalping/, 'verdict Scalping affiché');
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur pendant le walk-forward cascade : ' + a.bootErrors.join(' | '));
+});
+
 test('journal : « ✅ Valider et suivre » transforme un signal en position suivie', async () => {
   const a = await app();
   a.sandbox.localStorage.setItem('smc_trades', JSON.stringify([{
