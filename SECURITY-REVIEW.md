@@ -392,4 +392,4 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 - Les anciennes combinaisons (D1+H4+H1, H4+H1, H1+M15, H1+M15+M5, H4+H1+M5) restent disponibles ; export/import du jeu figé inchangés.
 - Défauts défensifs : sélection vide et combinaison inconnue retombent sur Individuel / Cascade (vérifié par le harnais, qui ne simule pas les options sélectionnées du HTML).
 
-**Tests** : 105/105 (nouveau test de bout en bout dans le harnais de boutons : sélecteurs remplis comme le backtest, clic « Lancer le walk-forward » en cascade → verdicts par style affichés sans erreur).
+**Tests** : 102/102 (nouveau test de bout en bout dans le harnais de boutons : sélecteurs remplis comme le backtest, clic « Lancer le walk-forward » en cascade → verdicts par style affichés sans erreur). *Correction du registre : le total annoncé à la fusion de cette section était 102, pas 105 — erreur de compte rectifiée ici.*
