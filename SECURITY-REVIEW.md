@@ -469,3 +469,25 @@ de position (TradeCalc) reste chargé et passe en arrière-plan.
 
 **Tests** : 104/104 (2 nouveaux : onglet retiré + panneau masqué + échec silencieux en null ;
 suivi auto non bloqué par l'échec du calcul). Syntaxe inline vérifiée (node --check).
+
+## Chantier MCP MT5 — données WellTrade (lecture seule)
+
+**Changement** : `backend/mt5/mcp_client.py` (client MCP JSON-RPC 2.0 : transports stdio +
+HTTP Streamable, handshake initialize, tools/list, tools/call, normalisation des bougies
+MT5) ; CLI `mt5-tools` / `mt5-candles` ; config `MT5_MCP_*` ; `docs/MT5-MCP.md` (architecture
++ audit statique des serveurs existants).
+
+**Sécurité** :
+- Usage déclaré **lecture seule** : le module expose données de marché uniquement ; aucun
+  outil d'ordre n'est appelé, `MT5_MCP_READ_ONLY=1` par défaut.
+- Le serveur MCP MT5 tourne sur la machine Windows de l'utilisateur, à côté du terminal
+  MT5 WellTrade ; nos identifiants restent dans le terminal, rien n'est transmis au dépôt.
+- Transport distant (http) documenté avec avertissement explicite : ne jamais exposer un
+  serveur MCP MT5 sans authentification sur Internet.
+- Audit statique des serveurs communautaires consigné (docs/MT5-MCP.md) avec obligation de
+  revue de code avant installation — aucun serveur tiers n'est ajouté aux dépendances.
+- L'exécution d'ordres reste hors de ce canal (cTrader + garde-fous, ou saisie manuelle).
+
+**Tests** : 56 tests Python verts (10 nouveaux : handshake MCP, erreurs, outils, normalisation
+bougies MT5/abrégées, bout-en-bout Mt5Market, transport http) ; 104/104 tests Node (frontend
+non modifié).

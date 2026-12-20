@@ -72,6 +72,50 @@ def main(argv):
             reactor.callLater(2.5, lambda: connector.request_symbols(acc))
         reactor.run()
         return 0
+    if cmd == 'mt5-tools':
+        from mt5.mcp_client import McpClient, McpError, StdioTransport, HttpTransport
+        from config import load_mt5_config, ConfigError
+        try:
+            m = load_mt5_config()
+        except ConfigError as e:
+            print('CONFIG MT5 : %s' % e)
+            return 1
+        tr = StdioTransport(m.command) if m.transport == 'stdio' else HttpTransport(m.url)
+        try:
+            c = McpClient(tr)
+            c.initialize()
+            for name, desc in c.list_tools():
+                print('- %s : %s' % (name, desc))
+        except McpError as e:
+            print('[ERREUR MCP] %s' % e)
+            return 1
+        finally:
+            tr.close()
+        return 0
+    if cmd == 'mt5-candles':
+        if len(rest) < 2:
+            print('usage : cli.py mt5-candles <SYMBOLE> <TF> [N]  (ex : cli.py mt5-candles "Volatility 75 Index" M5 300)')
+            return 2
+        from mt5.mcp_client import McpClient, McpError, Mt5Market, StdioTransport, HttpTransport
+        from config import load_mt5_config, ConfigError
+        try:
+            m = load_mt5_config()
+        except ConfigError as e:
+            print('CONFIG MT5 : %s' % e)
+            return 1
+        tr = StdioTransport(m.command) if m.transport == 'stdio' else HttpTransport(m.url)
+        try:
+            market = Mt5Market(McpClient(tr))
+            out = market.candles(rest[0], rest[1].upper(), int(rest[2]) if len(rest) > 2 else 300)
+            print('%d bougies reçues :' % len(out))
+            for k in out[-10:]:
+                print('  %s O=%s H=%s L=%s C=%s V=%s' % (k['time'], k['open'], k['high'], k['low'], k['close'], k['volume']))
+        except (McpError, ValueError) as e:
+            print('[ERREUR MCP] %s' % e)
+            return 1
+        finally:
+            tr.close()
+        return 0
     print(__doc__)
     return 2
 

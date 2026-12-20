@@ -70,3 +70,32 @@ def host_for(cfg):
     from ctrader_open_api import EndPoints
     return (EndPoints.PROTOBUF_DEMO_HOST if cfg.environment == 'demo'
             else EndPoints.PROTOBUF_LIVE_HOST, EndPoints.PROTOBUF_PORT)
+
+
+@dataclass(frozen=True)
+class Mt5McpConfig:
+    """Connexion au serveur MCP MetaTrader 5 (données WellTrade, lecture seule)."""
+    transport: str = 'stdio'      # 'stdio' (local Windows) | 'http' (serveur distant)
+    command: str = ''             # commande du serveur MCP local, ex 'uv run mt5mcp'
+    url: str = ''                 # endpoint HTTP du serveur MCP distant
+    read_only: bool = True
+
+
+def load_mt5_config(env=None, env_file=None):
+    e = dict(env) if env is not None else {}
+    if env is None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        e.update(load_env_file(env_file or os.path.join(here, '.env')))
+        e.update({k: v for k, v in os.environ.items() if k.startswith('MT5_')})
+    transport = (e.get('MT5_MCP_TRANSPORT') or 'stdio').strip().lower()
+    if transport not in ('stdio', 'http'):
+        raise ConfigError("MT5_MCP_TRANSPORT doit valoir 'stdio' ou 'http'.")
+    cfg = Mt5McpConfig(transport=transport,
+                       command=e.get('MT5_MCP_COMMAND', '').strip(),
+                       url=e.get('MT5_MCP_URL', '').strip(),
+                       read_only=(e.get('MT5_MCP_READ_ONLY', '1') != '0'))
+    if transport == 'stdio' and not cfg.command:
+        raise ConfigError('MT5_MCP_COMMAND requis pour le transport stdio.')
+    if transport == 'http' and not cfg.url:
+        raise ConfigError('MT5_MCP_URL requis pour le transport http.')
+    return cfg
