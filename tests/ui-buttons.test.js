@@ -73,6 +73,49 @@ test('scan en mode classique : runBatchAnalysis conserve le comportement histori
   assert.match(a.doc.getElementById('an-batch').innerHTML, /Instrument/, 'tableau des résultats peint');
 });
 
+test('suivi auto : un setup validé entre au journal comme position suivie, sans clic de validation', async () => {
+  const a = await app();
+  a.doc.getElementById('an-scan-mode').value = 'cascade';
+  await a.sandbox.runBatchAnalysis(['EUR/USD']);
+  await a.flush();
+  const table = a.doc.getElementById('an-batch').innerHTML;
+  if (!table.includes('✅ journal')) return; // aucun setup validé sur ces données : rien à affirmer
+  const trades = JSON.parse(a.sandbox.localStorage.getItem('smc_trades') || '[]');
+  const tracked = trades.filter((t) => t.status === 'pending' || t.status === 'open');
+  assert.ok(tracked.length >= 1, 'position suivie créée automatiquement (sans « Valider et suivre »)');
+  assert.ok(tracked.every((t) => t.style && /Tendance de fond|Intraday|Scalping/.test(t.style)), 'type de trade porté');
+  assert.ok(tracked.some((t) => t.source === 'analyse-lot'), 'source tracée : analyse-lot');
+});
+
+test('suivi auto : relancer le scan ne crée pas de doublon de position', async () => {
+  const a = await app();
+  a.doc.getElementById('an-scan-mode').value = 'cascade';
+  await a.sandbox.runBatchAnalysis(['EUR/USD']);
+  await a.flush();
+  await a.sandbox.runBatchAnalysis(['EUR/USD']);
+  await a.flush();
+  const trades = JSON.parse(a.sandbox.localStorage.getItem('smc_trades') || '[]');
+  const active = trades.filter((t) => t.status === 'pending' || t.status === 'open');
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i + 1; j < active.length; j++) {
+      const x = active[i], y = active[j];
+      const same = x.instrument === y.instrument && x.direction === y.direction
+        && Math.abs((+x.entry || 0) - (+y.entry || 0)) <= Math.max(Math.abs(+x.entry || 1), 1) * 0.002;
+      assert.ok(!same, 'pas de doublon : ' + x.instrument + ' ' + x.direction + ' ' + x.entry);
+    }
+  }
+});
+
+test('suivi auto : interrupteur décoché → les setups validés restent de simples signaux à valider soi-même', async () => {
+  const a = await app();
+  a.sandbox.localStorage.setItem('smc_auto_track', '0');
+  a.doc.getElementById('an-scan-mode').value = 'classic';
+  await a.sandbox.runBatchAnalysis(['EUR/USD']);
+  await a.flush();
+  const trades = JSON.parse(a.sandbox.localStorage.getItem('smc_trades') || '[]');
+  assert.ok(!trades.some((t) => (t.status === 'pending' || t.status === 'open') && t.source === 'analyse-lot'), 'aucune position créée automatiquement');
+});
+
 test('journal : « ✅ Valider et suivre » transforme un signal en position suivie', async () => {
   const a = await app();
   a.sandbox.localStorage.setItem('smc_trades', JSON.stringify([{

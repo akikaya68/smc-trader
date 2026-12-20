@@ -177,6 +177,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     </div>
     <button class="btn primary" id="an-scan-toggle">▶️ Démarrer la recherche auto</button>
     <button class="btn bad" id="an-scan-cancel" style="display:none">⏹ Annuler la recherche en cours</button>
+    <label class="chip" style="display:inline-flex;margin-top:8px"><input type="checkbox" id="an-auto-track" checked> Suivi auto : un setup validé entre directement au journal (ordre limite, déclenché quand le marché touche l'entrée)</label>
     <p class="hint" id="an-scan-state">Inactif · aucune recherche automatique en cours</p>
     <div id="an-progress-wrap" style="display:none;margin:6px 0">
       <div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden">
@@ -943,7 +944,7 @@ async function runAnalysis(){
   const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
   renderReport(res,fin,lv,price,sym);
   window.lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
-  if(fin.signal!=='ATTENDRE')sigToJournal({sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr,rrNum:lv.rrNum},'analyse');
+  if(fin.signal!=='ATTENDRE'){const _s={sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr,rrNum:lv.rrNum};await sigToJournal(_s,'analyse');autoTrackValidated(_s,'analyse');}
   toast('Analyse complète ✓');
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
  finally{status(null);btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
@@ -1224,6 +1225,26 @@ window.jDropPending=function(id){
  renderJournal();renderStats();
  toast('Position en attente retirée','warn',2000);
 };
+/* Suivi automatique : un setup déjà validé par les conditions (seuils, cascade,
+   moteur de décision, garde-fous) entre au journal comme position suivie — ordre
+   limite (pending), déclenché puis suivi quand le marché touche l'entrée, sans
+   validation manuelle. Interrupteur « an-auto-track » ; anti-doublon : pas de
+   seconde position pour le même instrument/sens/niveau dans les 24 h. */
+function autoTrackValidated(s,source){
+ try{
+  if(localStorage.getItem('smc_auto_track')==='0')return false;
+  if(!window.SMC_TRACK||typeof window.SMC_TRACK.recordFromSignal!=='function')return false;
+  const dir=s.signal==='ACHAT'?'buy':'sell',en=+s.en;
+  if(!(en>0))return false;
+  const list=(typeof trades==='function')?trades():[];
+  const dup=list.some(x=>(x.status==='pending'||x.status==='open')&&x.instrument===s.sym&&x.direction===dir
+    &&Math.abs((+x.entry||0)-en)<=Math.max(Math.abs(en),1)*0.002&&Date.now()-(+x.openedAt||0)<24*3600e3);
+  if(dup)return false;
+  const row=window.SMC_TRACK.recordFromSignal(s,source||'auto');
+  if(row&&typeof notify==='function')try{notify('Suivi auto',s.sym+' '+s.signal+' · position suivie (en attente d\'entrée)');}catch(e){}
+  return true;
+ }catch(e){return false;}
+}
 function jTypeTag(t){const s=t&&t.style;if(!s)return'';const c=s.indexOf('Tendance')===0?'#3d6fb4':s==='Intraday'?'#d9a21b':s==='Scalping'?'#8e6fd6':'#6b7686';return '<span style="background:'+c+';color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">'+esc(s)+'</span>';}
 function renderJournal(){
  const all=trades();
@@ -1521,6 +1542,7 @@ async function runBatchAnalysis(list){
       const L={en:sig.en,sl:sig.sl,tp:sig.tp,rr:sig.rr,rrNum:sig.rrNum};
       rows.push({sym,signal:sig.signal,conf:sig.conf,lv:L,ok:true,reason:'',styles:sig.styles,confirmed:sig.confirmed});
       await sigToJournal({sym,signal:sig.signal,en:L.en,sl:L.sl,tp:L.tp,conf:sig.conf,rr:L.rr,rrNum:L.rrNum,styles:sig.styles},'analyse-lot');
+      autoTrackValidated({sym,signal:sig.signal,en:L.en,sl:L.sl,tp:L.tp,conf:sig.conf,rr:L.rr,rrNum:L.rrNum,styles:sig.styles},'analyse-lot');
      }
      continue;
     }
@@ -1539,7 +1561,7 @@ async function runBatchAnalysis(list){
     const chk=_d2?{ok:_d2.ok,lv,reason:_d2.reason}:(syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:checkSetup(lv,minRR,price));
     const L=chk.lv||lv;
     rows.push({sym,signal:syn.signal,conf:syn.conf,lv:L,ok:chk.ok,reason:chk.reason});
-    if(chk.ok)await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr,rrNum:L.rrNum},'analyse-lot');
+    if(chk.ok){await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr,rrNum:L.rrNum},'analyse-lot');autoTrackValidated({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr,rrNum:L.rrNum},'analyse-lot');}
    }catch(e){rows.push({sym,err:e.message});}
   }
   renderBatch(rows);
@@ -1923,6 +1945,12 @@ function initAnAuto(){
  if(modeSel){
   modeSel.value=localStorage.getItem('smc_an_scan_mode')||'cascade';
   modeSel.onchange=()=>localStorage.setItem('smc_an_scan_mode',modeSel.value);
+ }
+ // suivi auto des setups validés (décocher pour revenir à la validation manuelle)
+ const at=document.getElementById('an-auto-track');
+ if(at){
+  at.checked=localStorage.getItem('smc_auto_track')!=='0';
+  at.onchange=()=>localStorage.setItem('smc_auto_track',at.checked?'1':'0');
  }
  // annulation du cycle courant
  const cancel=document.getElementById('an-scan-cancel');
