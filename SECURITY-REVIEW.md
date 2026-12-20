@@ -491,3 +491,28 @@ MT5) ; CLI `mt5-tools` / `mt5-candles` ; config `MT5_MCP_*` ; `docs/MT5-MCP.md` 
 **Tests** : 56 tests Python verts (10 nouveaux : handshake MCP, erreurs, outils, normalisation
 bougies MT5/abrégées, bout-en-bout Mt5Market, transport http) ; 104/104 tests Node (frontend
 non modifié).
+
+## Chantier Pont Welltrade-MT5 — serveur HTTP lecture seule pour l'UI
+
+**Changement** : `backend/bridge.py` (validation symbole/TF/count, mapping bougies UI) ;
+`backend/server.py` (endpoints GET `/api/health` et `/api/candles`, CORS sur liste
+d'origines, aucune autre méthode) ; CLI `serve` ; config `MT5_BRIDGE_*` ; source
+« Welltrade — pont MT5 » dans l'UI (URL du pont en Réglages + test de connexion).
+
+**Sécurité** :
+- Surface minimale : deux endpoints GET, aucun ordre, aucune écriture, aucun secret dans
+  les réponses ; le pont expose uniquement des bougies de marché déjà visibles dans le
+  terminal MT5 de l'utilisateur.
+- Écoute **127.0.0.1 par défaut** ; toute écoute non-locale exige la variable
+  `MT5_BRIDGE_ALLOW_REMOTE=1` (refus de démarrage sinon) et doit être derrière HTTPS.
+- CORS restreint à `MT5_BRIDGE_ORIGINS` (défaut : https://akikaya68.github.io) ; les
+  origines inconnues ne reçoivent aucun en-tête d'autorisation.
+- Timeframes sur liste blanche, count borné (1-1000) : pas de requête arbitraire vers le
+  serveur MCP.
+- La source Welltrade dans l'UI ne change rien à l'exécution : les ordres restent hors de
+  ce canal (saisie manuelle chez Welltrade avec lot calculé, ou cTrader avec garde-fous).
+
+**Tests** : 77 tests Python verts (21 nouveaux : validation pont, mapping temps
+epoch-ms/ISO, lignes malformées, serveur HTTP réel sur 127.0.0.1 avec CORS liste blanche
+et blocage d'origine inconnue, config MT5_BRIDGE_* avec garde non-local) ; 104/104 Node ;
+`node --check` inline OK.

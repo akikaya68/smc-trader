@@ -64,3 +64,25 @@ du terminal de trading.
 - Ce canal fournit des **données** ; l'exécution automatique reste du ressort du
   connecteur cTrader (Phases 1-5 livrées) ou, à défaut, d'une saisie manuelle chez
   WellTrade avec le lot calculé en arrière-plan.
+
+## Pont WellTrade → interface (`cli.py serve`)
+
+Le client MCP ci-dessus est branché à l'UI par un petit serveur HTTP **lecture seule** :
+
+```
+UI (GitHub Pages, source « Welltrade — pont MT5 »)
+   ↓  GET /api/candles?symbol=…&tf=M5&count=300
+Pont HTTP (backend/server.py, cli.py serve) — CORS sur liste d'origines
+   ↓
+Client MCP (backend/mt5/mcp_client.py) → serveur MCP MT5 → terminal WellTrade
+```
+
+- Endpoints : `GET /api/health` (état), `GET /api/candles` (bougies normalisées
+  `{time,open,high,low,close}`, time en secondes epoch) ;
+- Timeframes acceptés : M1 M5 M15 M30 H1 H4 D1 W1 MN1 ; count borné à 1-1000 ;
+- Configuration : `MT5_BRIDGE_HOST` (127.0.0.1 par défaut), `MT5_BRIDGE_PORT` (8787),
+  `MT5_BRIDGE_ORIGINS` (CORS) ; toute écoute non-locale exige `MT5_BRIDGE_ALLOW_REMOTE=1`
+  et doit être placée derrière HTTPS ;
+- Côté UI : Réglages → « Pont Welltrade (MT5) » → URL du pont, puis choisir la source
+  « Welltrade — pont MT5 ». Les noms d'instruments doivent correspondre au Market Watch
+  du terminal MT5 (ex. `Volatility 75 Index` tel qu'affiché chez Welltrade).
