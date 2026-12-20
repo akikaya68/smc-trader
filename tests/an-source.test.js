@@ -112,3 +112,19 @@ test('mode « both » : Deriv reçoit l\'instrument du select, Welltrade le nom 
   assert.ok(wt.length > 0, 'jambe Welltrade avec le nom exact');
   assert.ok(a.sandbox.lastAnalysis, 'analyse double produite');
 });
+
+test('les 26 synthétiques Welltrade sont intégrés et sélectionnables en source Welltrade', async () => {
+  const a = await app();
+  const el = a.doc.getElementById('an-source');
+  el.value = 'welltrade';
+  el._listeners.change[0]();
+  const sel = a.doc.getElementById('symbol').innerHTML;
+  for (const name of ['FX Volatility 20', 'FX Volatility 99', 'SFX Volatility 40', 'PainX 400',
+                      'PainX 1200', 'GainX 400', 'GainX 1200', 'FlipX', 'SwitchX', 'BreakX',
+                      'TrendX', 'PlusX 1', 'FiboX', 'QuadX', 'MAX PainX', 'MAX GainX']) {
+    assert.ok(sel.includes(name), 'indice Welltrade présent : ' + name);
+  }
+  assert.equal((sel.match(/<option /g) || []).length, 26, 'exactement 26 indices Welltrade');
+  assert.ok(!sel.includes('EUR/USD'), 'les familles Deriv sont retirées en source Welltrade');
+  assert.ok(sel.includes('Welltrade'), 'groupe Welltrade affiché');
+});
