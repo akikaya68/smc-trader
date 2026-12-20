@@ -541,3 +541,22 @@ docs/MT5-MCP.md (verdict détaillé + commandes d'installation VPS).
 
 **Tests** : 89 tests Python verts (7 nouveaux : preset par défaut/lu/inconnu refusé,
 arguments génériques vs Cloudmeru sans `mt5_execute`, bout-en-bout candles via `mt5_query`).
+
+## Serveur MCP Node embarqué (mt5-node/) — alternative sans Python
+
+**Changement** : `mt5-node/SMCBridge.mq5` (EA MT5 lecture seule : export des bougies
+Welltrade en JSON dans le dossier commun MT5, aucun ordre) + `mt5-node/mcp-server.js`
+(serveur MCP stdio Node pur, zéro dépendance : outil `mt5_query` avec liste fermée
+d'opérations `copy_rates_from_pos`/`symbols_get`/`symbol_info`, lecture de fichiers
+uniquement, aucune écriture, aucune exécution de code) + fix `StdioTransport.send`
+(une notification MCP n'attend plus de réponse — évitait un blocage avec un vrai
+serveur stdio).
+
+**Sécurité** : surface minimale par construction — le serveur Node ne fait que
+`fs.readFile`/`readdir` sur un dossier fixé par `MT5_FILES_DIR` ; pas d'`eval`, pas
+d'exécution arbitraire (contrairement à `mt5_execute` de Cloudmeru) ; l'EA n'envoie
+aucun ordre. Chemins Windows en `.env` : utiliser des `/` (shlex mange les `\`).
+
+**Tests** : 91 Python verts (2 nouveaux : bout-en-bout client Python ↔ serveur Node réel,
+tools/list) ; 128 Node verts (7 nouveaux : handshake, copy_rates, erreurs honnêtes
+période/symbole/opération, symbols_get, sanitize) ; `node --check` inline OK.

@@ -34,6 +34,8 @@ class StdioTransport:
         try:
             self._proc.stdin.write(json.dumps(payload) + '\n')
             self._proc.stdin.flush()
+            if 'id' not in payload:
+                return None  # notification : le serveur ne répond pas
             line = self._proc.stdout.readline()
         except Exception as e:
             raise McpError('E/S vers le serveur MCP MT5 : %s' % e)
