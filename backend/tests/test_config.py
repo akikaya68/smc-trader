@@ -1,5 +1,6 @@
+import os
 import unittest
-from config import Config, ConfigError, LIVE_CONFIRMATION, load_config, validate
+from config import Config, ConfigError, LIVE_CONFIRMATION, load_config, load_env_file, load_mt5_config, validate
 
 class TestConfig(unittest.TestCase):
     def test_demo_ok_sans_live(self):
@@ -39,3 +40,32 @@ class TestConfig(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestEnvFileEncoding(unittest.TestCase):
+    def test_bom_from_powershell_tolerated(self):
+        import tempfile
+        fd, path = tempfile.mkstemp(suffix='.env')
+        with os.fdopen(fd, 'wb') as f:
+            f.write('\ufeffMT5_MCP_COMMAND=uv run mt5mcp\nMT5_MCP_TRANSPORT=stdio\n'.encode('utf-8'))
+        try:
+            e = load_env_file(path)
+            self.assertEqual(e.get('MT5_MCP_COMMAND'), 'uv run mt5mcp')
+            self.assertEqual(e.get('MT5_MCP_TRANSPORT'), 'stdio')
+            cfg = load_mt5_config(e)
+            self.assertEqual(cfg.command, 'uv run mt5mcp')
+        finally:
+            os.unlink(path)
+
+    def test_crlf_tolerated(self):
+        import tempfile
+        fd, path = tempfile.mkstemp(suffix='.env')
+        with os.fdopen(fd, 'wb') as f:
+            f.write(b'MT5_MCP_COMMAND=uv run mt5mcp\r\nMT5_MCP_READ_ONLY=1\r\n')
+        try:
+            e = load_env_file(path)
+            cfg = load_mt5_config(e)
+            self.assertEqual(cfg.command, 'uv run mt5mcp')
+            self.assertTrue(cfg.read_only)
+        finally:
+            os.unlink(path)

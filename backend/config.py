@@ -21,17 +21,20 @@ class Config:
     allow_live: bool = False
 
 def load_env_file(path):
-    """Parse un fichier .env minimal (CLÉ=VALEUR, # commentaires). Retourne un dict."""
+    """Parse un fichier .env minimal (CLÉ=VALEUR, # commentaires). Retourne un dict.
+
+    Encodage utf-8-sig : tolère le BOM écrit par PowerShell 5.1 (Out-File -Encoding utf8).
+    """
     out = {}
     if not os.path.exists(path):
         return out
-    with open(path, encoding='utf-8') as f:
+    with open(path, encoding='utf-8-sig') as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith('#') or '=' not in line:
                 continue
             key, _, value = line.partition('=')
-            out[key.strip()] = value.strip().strip('"').strip("'")
+            out[key.strip().lstrip('\ufeff')] = value.strip().strip('"').strip("'")
     return out
 
 def load_config(env=None, env_file=None):
