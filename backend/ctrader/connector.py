@@ -27,6 +27,7 @@ class CtraderConnector:
         self.history_limiter = RateLimiter(HISTORY_RPS)
         self._client = None
         self._account_authed = False
+        self._heartbeat = None
 
     # ── SDK (imports paresseux) ─────────────────────────────────────────────
     def _sdk(self):
@@ -38,8 +39,10 @@ class CtraderConnector:
             ProtoOAApplicationAuthReq, ProtoOAGetAccountListByAccessTokenReq,
             ProtoOAAccountAuthReq, ProtoOASymbolsListReq)
         from ctrader_open_api.messages.OpenApiModelMessages_pb2 import ProtoOAPayloadType
+        from ctrader_open_api.messages.OpenApiCommonMessages_pb2 import ProtoHeartbeatEvent
         return (ProtoOAApplicationAuthReq, ProtoOAGetAccountListByAccessTokenReq,
-                ProtoOAAccountAuthReq, ProtoOASymbolsListReq, ProtoOAPayloadType)
+                ProtoOAAccountAuthReq, ProtoOASymbolsListReq, ProtoOAPayloadType,
+                ProtoHeartbeatEvent)
 
     # ── Cycle de vie ────────────────────────────────────────────────────────
     def start(self):
@@ -54,8 +57,23 @@ class CtraderConnector:
         self._client.startService()
 
     def stop(self):
+        if self._heartbeat and self._heartbeat.running:
+            self._heartbeat.stop()
+        self._heartbeat = None
         if self._client:
             self._client.stopService()
+
+    def _start_heartbeat(self):
+        """Doc officielle : ProtoHeartbeatEvent toutes les 10 s pour garder la connexion."""
+        from twisted.internet.task import LoopingCall
+        if self._heartbeat is None:
+            self._heartbeat = LoopingCall(self._send_heartbeat)
+            self._heartbeat.start(10.0, now=False)
+
+    def _send_heartbeat(self):
+        (_, _, _, _, _, Heartbeat) = self._pb()
+        if self._client:
+            self._send(Heartbeat(timestamp=int(__import__('time').time() * 1000)))
 
     def _send(self, req):
         self.limiter.reserve()
@@ -63,13 +81,14 @@ class CtraderConnector:
 
     # ── Machine à états ─────────────────────────────────────────────────────
     def _on_connected(self):
-        (AppAuth, _, _, _, _) = self._pb()
+        (AppAuth, _, _, _, _, _) = self._pb()
         self.on_notice('Authentification de l’application…')
+        self._start_heartbeat()
         self._send(AppAuth(clientId=self.cfg.client_id, clientSecret=self.cfg.client_secret))
 
     def _on_message(self, message):
         from ctrader_open_api import Protobuf
-        (_, GetAccounts, AccountAuth, Symbols, PT) = self._pb()
+        (_, GetAccounts, AccountAuth, Symbols, PT, _) = self._pb()
         try:
             res = Protobuf.extract(message)
         except Exception:
@@ -117,7 +136,7 @@ class CtraderConnector:
     # ── Actions de lecture ──────────────────────────────────────────────────
     def request_symbols(self, account_id=None):
         """Authentifie le compte puis demande la liste des symboles."""
-        (_, _, AccountAuth, _, _) = self._pb()
+        (_, _, AccountAuth, _, _, _) = self._pb()
         acc = int(account_id or self.cfg.account_id)
         if not acc:
             self.on_error('CTRADER_ACCOUNT_ID requis pour lister les symboles.')

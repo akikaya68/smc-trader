@@ -366,3 +366,21 @@ Reste à l'utilisateur : créer le compte démo dans l'espace Deriv cTrader, vé
 (audit question 4), enregistrer l'application sur https://openapi.ctrader.com/ puis exécuter le flux
 OAuth depuis un VPS. Aucun ordre n'est envoyé à ce stade : Phase 2 = lecture uniquement.
 
+
+### 24.1 Conformité aux tutoriels officiels (relecture 2026-12-20)
+
+Vérifié contre les tutoriels « Proxies and endpoints », « Establish a connection »,
+« App and account authentication » et « Attain symbol data » :
+
+- **URL d'autorisation** : URI officiel `https://id.ctrader.com/my/settings/openapi/grantingaccess/`
+  avec `scope=trading` et `product=web` (recommandé par la doc) — `auth.py` aligné et testé.
+- **Endpoints** : `demo.ctraderapi.com:5035` / `live.ctraderapi.com:5035` (Protobuf uniquement sur 5035)
+  — conformes à notre connecteur ; TCP joignable depuis l'environnement de développement (vérifié).
+- **Heartbeat** : `ProtoHeartbeatEvent` envoyé toutes les 10 s via une boucle Twisted, démarré après
+  l'authentification application et arrêté proprement à la déconnexion (exigence officielle).
+- **Jetons** : access token ~30 jours (2 628 000 s), refresh token sans expiration — le renouvellement
+  HTTP (`grant_type=refresh_token`) est déjà implémenté dans `auth.py`.
+- **Données de marché (Phase 3, à venir)** : trendbars en format relatif (low /10⁵ puis deltas),
+  abonnement spots AVANT l'abonnement aux trendbars live, ticks historiques limités à 1 semaine par
+  requête, P&L non réalisé via `ProtoOAGetPositionUnrealizedPnLReq` (≤ 50 req/s, rafraîchissement
+  conseillé toutes les 2-3 s) — ces règles encadreront l'implémentation Phase 3.
