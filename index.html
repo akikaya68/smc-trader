@@ -110,6 +110,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <button data-p="backtest">🎯 Backtest</button>
   <button data-p="journal">📓 Journal</button>
   <button data-p="stats">📊 Stats</button>
+  <button data-p="learner">🧠 IA locale</button>
   <button data-p="settings">⚙️ Réglages</button>
 </nav>
 
@@ -323,6 +324,16 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card"><h2>Courbe de performance</h2><div class="chart"><canvas id="perf"></canvas></div></div>
   <div class="card"><h2>Cette semaine</h2><div class="stats" id="st-week"></div></div>
   <div class="card"><h2>Statistiques détaillées</h2><div id="st-detail"></div></div>
+</section>
+
+<!-- ════════ IA LOCALE ════════ -->
+<section class="panel" id="p-learner">
+  <div class="card"><h2>🧠 IA locale — apprendre des erreurs</h2>
+    <p class="hint">Analyse ton journal de positions réelles (gagnantes, SL touchés, TP ratés, sources qui sous-performent) et propose des solutions classées. 100&nbsp;% locale : statistiques calculées dans ton navigateur, aucune donnée envoyée, aucune clé API. Règle d'honnêteté : sous 20 trades clôturés, aucune conclusion — sous 30 trades par dimension, « échantillon insuffisant ».</p>
+    <button class="btn" id="learner-run">🔍 Analyser mes erreurs</button>
+    <button class="btn" id="learner-reset">🧹 Effacer les décisions</button>
+  </div>
+  <div class="card"><h2>Rapport</h2><div id="learner-out"><div class="empty">Clique sur « Analyser mes erreurs » — rien n'est envoyé ni modifié automatiquement.</div></div></div>
 </section>
 
 <!-- ════════ RÉGLAGES ════════ -->
@@ -1834,6 +1845,8 @@ function initSettings(){
   else if(e.target.value==='welltrade'){if(!wtBase())toast('Renseigne l’URL du pont Welltrade ci-dessous','warn');}
   else await tdConnect();
   startTicker();toast('Source : '+(useDeriv()?'Deriv':useMt5()?'Welltrade (pont MT5)':'Twelve Data'));});
+ $('learner-run').onclick=()=>{try{const rep=LOCAL_LEARNER.render($('learner-out'));toast(rep&&rep.insufficient?'Pas encore assez de trades pour conclure':rep.proposals.length+' proposition(s) détectée(s) ✓','ok');}catch(e){toast('Erreur IA locale : '+e.message,'err');}};
+ $('learner-reset').onclick=()=>{LOCAL_LEARNER.resetFindings();$('learner-out').innerHTML='<div class="empty">Décisions effacées — relance « Analyser mes erreurs ».</div>';toast('Décisions de l\'IA locale effacées','warn');};
  $('wt-url').value=wtBase();
  $('wt-save').onclick=()=>{const v=$('wt-url').value.trim().replace(/\/+$/,'');store(LS.wt,v);
   toast(v?'URL du pont enregistrée ✓':'URL du pont effacée',v?'ok':'warn');};
@@ -1883,6 +1896,7 @@ function initTabs(){
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
   if(b.dataset.p==='journal')renderJournal();
   if(b.dataset.p==='stats')renderStats();
+  if(b.dataset.p==='learner'&&window.LOCAL_LEARNER)LOCAL_LEARNER.render($('learner-out'));
  });
 }
 function initTheme(){
@@ -2514,6 +2528,7 @@ init();
   <script src="agnes-performance.js"></script>
   <script src="agnes-workbench.js"></script>
   <script src="smc-agnes-scorecard.js"></script>
+  <script src="local-learner.js"></script>
   <script src="agnes-coach.js"></script>
   <script src="smc-journal-report.js"></script>
   <script src="smc-mtf-bg.js"></script>
