@@ -7,9 +7,10 @@ class TestAuthUrl(unittest.TestCase):
     def test_url_contient_client_id_public_pas_de_secret(self):
         cfg = Config('mon-id', 'SECRET', 'demo', redirect_uri='https://vps.example/oauth')
         url = auth.build_auth_url(cfg)
-        self.assertIn('https://openapi.ctrader.com/apps/auth', url)
+        self.assertIn('https://id.ctrader.com/my/settings/openapi/grantingaccess/', url)
         self.assertIn('client_id=mon-id', url)
         self.assertIn('scope=trading', url)
+        self.assertIn('product=web', url)
         self.assertNotIn('SECRET', url)
 
     def test_url_sans_client_id_refusee(self):

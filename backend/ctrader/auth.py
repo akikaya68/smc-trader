@@ -7,13 +7,19 @@ import urllib.parse
 import urllib.request
 
 def build_auth_url(cfg, state=''):
-    """URL d'autorisation à ouvrir par l'utilisateur (navigateur)."""
+    """URL d'autorisation à ouvrir par l'utilisateur (navigateur).
+
+    URI officiel du tutoriel « App and account authentication » :
+    https://id.ctrader.com/my/settings/openapi/grantingaccess/
+    scope=trading (plein accès) ; product=web recommandé par la doc.
+    """
     if not cfg.client_id:
         raise ValueError('client_id requis')
-    params = {'client_id': cfg.client_id, 'redirect_uri': cfg.redirect_uri, 'scope': 'trading'}
+    params = {'client_id': cfg.client_id, 'redirect_uri': cfg.redirect_uri,
+              'scope': 'trading', 'product': 'web'}
     if state:
         params['state'] = state
-    return 'https://openapi.ctrader.com/apps/auth?' + urllib.parse.urlencode(params)
+    return 'https://id.ctrader.com/my/settings/openapi/grantingaccess/?' + urllib.parse.urlencode(params)
 
 def _token_request(cfg, params):
     params = dict(params, client_id=cfg.client_id, client_secret=cfg.client_secret)
