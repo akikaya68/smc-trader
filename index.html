@@ -119,7 +119,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card">
     <div class="grid2">
       <div class="field"><label for="symbol">Instrument</label><select id="symbol"></select></div>
-      <div class="field" id="an-wt-sym-wrap" hidden><label for="an-wt-symbol">Instrument Welltrade (nom exact du Market Watch MT5)</label><input id="an-wt-symbol" placeholder="copie-colle depuis la fenêtre Market Watch de MT5"></div>
+      <div class="field" id="an-wt-sym-wrap" hidden><label for="an-wt-symbol">Instrument Welltrade (nom exact du Market Watch MT5)</label><input id="an-wt-symbol" list="wt-syms" placeholder="optionnel — si le nom diffère du Market Watch MT5"><datalist id="wt-syms"><option value="FX Volatility 20"><option value="FX Volatility 30"><option value="FX Volatility 50"><option value="FX Volatility 75"><option value="FX Volatility 99"><option value="SFX Volatility 40"><option value="SFX Volatility 60"><option value="PainX 400"><option value="PainX 600"><option value="PainX 800"><option value="PainX 999"><option value="PainX 1200"><option value="GainX 400"><option value="GainX 600"><option value="GainX 800"><option value="GainX 999"><option value="GainX 1200"><option value="FlipX"><option value="SwitchX"><option value="BreakX"><option value="TrendX"><option value="PlusX 1"><option value="FiboX"><option value="QuadX"><option value="MAX PainX"><option value="MAX GainX"></datalist></div>
       <div class="field"><label for="mtf">Multi-timeframe</label>
         <select id="mtf">
           <option value="h4h1">H4 + H1 — Tendance de fond</option>
@@ -350,7 +350,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card"><h2>Pont Welltrade (MT5)</h2>
     <div class="field"><label for="wt-url">URL du pont backend</label><input id="wt-url" type="url" placeholder="http://127.0.0.1:8787"></div>
     <button class="btn" id="wt-save">Enregistrer</button><button class="btn" id="wt-test">Tester</button>
-    <p class="hint">Sur la machine du terminal MT5 Welltrade (Windows) : <code>python3 cli.py serve</code>. Lecture seule — aucun ordre n’est envoyé à Welltrade. Les noms d’instruments doivent correspondre à ceux de la fenêtre Market Watch de MT5.</p>
+    <p class="hint">Sur la machine du terminal MT5 Welltrade (Windows) : <code>python3 cli.py serve</code>. Lecture seule — aucun ordre n’est envoyé à Welltrade. Les 26 synthétiques Welltrade sont déjà intégrés (FX Volatility, PainX, GainX, FlipX…). Si un nom diffère dans ton Market Watch MT5, corrige-le via le champ optionnel de l’onglet Analyse.</p>
   </div>
   <div class="card"><h2>Twelve Data</h2>
     <div class="field"><label for="td-key">Clé API</label><input id="td-key" type="password" placeholder="Colle ta clé"></div>
@@ -499,6 +499,7 @@ const SYMBOLS={
  'Crypto':['BTC/USD','ETH/USD','LTC/USD','XRP/USD','SOL/USD'],
  'Synthétiques':['Volatility 10 Index','Volatility 25 Index','Volatility 50 Index','Volatility 75 Index','Volatility 100 Index','Volatility 10 (1s) Index','Volatility 25 (1s) Index','Volatility 50 (1s) Index','Volatility 75 (1s) Index','Volatility 100 (1s) Index','Volatility 150 (1s) Index','Volatility 250 (1s) Index','Boom 300 Index','Boom 500 Index','Boom 600 Index','Boom 900 Index','Boom 1000 Index','Crash 300 Index','Crash 500 Index','Crash 600 Index','Crash 900 Index','Crash 1000 Index','Step Index','Step 200 Index','Step 300 Index','Step 400 Index','Step 500 Index','Jump 10 Index','Jump 25 Index','Jump 50 Index','Jump 75 Index','Jump 100 Index','DEX 600 DOWN Index','DEX 600 UP Index','DEX 900 DOWN Index','DEX 900 UP Index','DEX 1500 DOWN Index','DEX 1500 UP Index','Drift Switch Index 10','Drift Switch Index 20','Drift Switch Index 30','Range Break 100 Index','Range Break 200 Index','Crash Boom Flip 150 Index','Crash Boom Flip 300 Index','Crash Boom Flip 500 Index','Crash Boom Flip 1000 Index']
 };
+const WT_SYMBOLS=['FX Volatility 20','FX Volatility 30','FX Volatility 50','FX Volatility 75','FX Volatility 99','SFX Volatility 40','SFX Volatility 60','PainX 400','PainX 600','PainX 800','PainX 999','PainX 1200','GainX 400','GainX 600','GainX 800','GainX 999','GainX 1200','FlipX','SwitchX','BreakX','TrendX','PlusX 1','FiboX','QuadX','MAX PainX','MAX GainX'];
 const DERIV_MAP={
  'EUR/USD':'frxEURUSD','GBP/USD':'frxGBPUSD','USD/JPY':'frxUSDJPY','USD/CHF':'frxUSDCHF','AUD/USD':'frxAUDUSD','USD/CAD':'frxUSDCAD','NZD/USD':'frxNZDUSD','EUR/GBP':'frxEURGBP','EUR/JPY':'frxEURJPY','GBP/JPY':'frxGBPJPY','EUR/CHF':'frxEURCHF','EUR/AUD':'frxEURAUD','GBP/CHF':'frxGBPCHF','XAU/USD':'frxXAUUSD','XAG/USD':'frxXAGUSD','XPT/USD':'frxXPTUSD','XPD/USD':'frxXPDUSD','BTC/USD':'cryBTCUSD','ETH/USD':'cryETHUSD','LTC/USD':'cryLTCUSD','XRP/USD':'cryXRPUSD','SOL/USD':'crySOLUSD','SPX':'OTC_SPC','NDX':'OTC_NDX','DJI':'OTC_DJI','FTSE':'OTC_FTSE','STOXX50E':'OTC_SX5E','DAX':'OTC_GDAXI','CAC':'OTC_FCHI','AEX':'OTC_AEX','GDAXI':'OTC_GDAXI','HSI':'OTC_HSI','N225':'OTC_N225','AS51':'OTC_AS51','SSMI':'OTC_SSMI',
  'Volatility 10 Index':'R_10','Volatility 25 Index':'R_25','Volatility 50 Index':'R_50','Volatility 75 Index':'R_75','Volatility 100 Index':'R_100','Volatility 10 (1s) Index':'1HZ10V','Volatility 25 (1s) Index':'1HZ25V','Volatility 50 (1s) Index':'1HZ50V','Volatility 75 (1s) Index':'1HZ75V','Volatility 100 (1s) Index':'1HZ100V','Volatility 150 (1s) Index':'1HZ150V','Volatility 250 (1s) Index':'1HZ250V',
@@ -831,6 +832,7 @@ const anSource=()=>{const el=$('an-source');const v=el?el.value:'auto';return (v
 const anSrcShared=()=>{const s=anSource();return s==='both'?'deriv':s;};
 const usesWelltradeSrc=()=>anSource()==='welltrade'||anSource()==='both';
 const analysisSymbol=()=>{const v=(($('an-wt-symbol')||{}).value||'').trim();return usesWelltradeSrc()&&v?v:$('symbol').value;};
+window.LOCAL_SRC_GROUPS=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
 const candlesFrom=(src,s,tf,n)=>src==='deriv'?derivCandles(s,tf,n):(src==='welltrade'?wtCandles(s,tf,n):tdCandles(s,tf,n));
 const getCandles=(s,tf,n)=>candlesFrom(anSrcShared(),s,tf,n);
 window.getCandles=getCandles; /* const ≠ propriété window : exposition requise pour smc-cascade, smc-mtf-bg, smc-dataset */
@@ -1566,13 +1568,14 @@ function balancedMarket(limit){
 
 function batchList(){
  const scope=$('an-scope').value;
- if(scope==='fam')return SYMBOLS[$('an-family').value]||[];
+ const groups=anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
+ if(scope==='fam')return groups[$('an-family').value]||[];
  if(scope==='wl'){
   const multi=[...document.querySelectorAll('#an-picks .an-pick:checked')].map(c=>c.value);
   return multi;
  }
- if(scope==='all')return balancedMarket(($('an-scan-limit')||{}).value||20);
- return Object.values(SYMBOLS).reduce((a,b)=>a.concat(b),[]);
+ if(scope==='all')return anSource()==='welltrade'?WT_SYMBOLS.slice():balancedMarket(($('an-scan-limit')||{}).value||20);
+ return Object.values(groups).reduce((a,b)=>a.concat(b),[]);
 }
 /* État partagé pour l'annulation et la progression */
 const BATCH={cancel:false,running:false,done:0,total:0};
@@ -1814,8 +1817,9 @@ function qualityCheck(en,sl,tp,rr,minRR){
  return null;
 }
 /* ═══════════════ INIT ═══════════════ */
-function fillSelect(sel,def){
- sel.innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>`<optgroup label="${esc(cat)}">${list.map(s=>`<option ${s===def?'selected':''}>${esc(s)}</option>`).join('')}</optgroup>`).join('');
+function fillSelect(sel,def,groups){
+ groups=groups||SYMBOLS;
+ sel.innerHTML=Object.entries(groups).map(([cat,list])=>`<optgroup label="${esc(cat)}">${list.map(s=>`<option ${s===def?'selected':''}>${esc(s)}</option>`).join('')}</optgroup>`).join('');
 }
 function renderGroups(){
  $('bt-groups').innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>`<h4>${esc(cat)}</h4>${list.map(s=>`<label class="chip"><input type="checkbox" class="bt-cb" value="${esc(s)}"> ${esc(s)}</label>`).join('')}`).join('');
@@ -1912,7 +1916,8 @@ function renderAnalysisPicks(){
  const box=$('an-picks');if(!box)return;
  const q=(($('an-pick-search')||{}).value||'').toLowerCase();
  const sel=new Set(load('smc_an_picks',[]));
- box.innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>{
+ const groups=(window.LOCAL_SRC_GROUPS&&window.LOCAL_SRC_GROUPS())||SYMBOLS;
+ box.innerHTML=Object.entries(groups).map(([cat,list])=>{
   const items=list.filter(x=>!q||x.toLowerCase().includes(q));
   if(!items.length)return '';
   return '<div class="group-cat"><div class="group-cat-title">'+esc(cat)+
@@ -2478,7 +2483,15 @@ async function init(){
   $('an-fam-wrap').hidden=v!=='fam';
   const w=$('an-picks-wrap');if(w)w.hidden=v!=='wl';
  });
- const syncWtSym=()=>{const w=$('an-wt-sym-wrap');if(w)w.hidden=!usesWelltradeSrc();};
+ const analysisGroups=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
+const syncWtSym=()=>{
+ const w=$('an-wt-sym-wrap');if(w)w.hidden=!usesWelltradeSrc();
+ const g=analysisGroups();
+ fillSelect($('symbol'),anSource()==='welltrade'?WT_SYMBOLS[0]:'EUR/USD',g);
+ $('an-family').innerHTML=Object.keys(g).map(k=>`<option>${esc(k)}</option>`).join('');
+ renderAnalysisPicks();
+ startTicker();
+};
  $('an-source').addEventListener('change',syncWtSym);syncWtSym();
  $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
