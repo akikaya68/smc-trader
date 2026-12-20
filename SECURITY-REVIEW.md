@@ -368,3 +368,28 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Décision** : le cahier des charges « Intégration Deriv cTrader Open API » (v1.0, 2026-12-20) est enregistré comme référence permanente du projet dans [`docs/CTRADER-SPEC.md`](docs/CTRADER-SPEC.md). Aucun changement au code de l'application : l'audit de compatibilité (Phase 1) précède tout développement, et l'application actuelle reste en paper trading tant que le connecteur n'est pas construit et validé.
 
 **Points d'architecture à trancher plus tard** (notés dans le document) : hébergement du backend Python (le VPS, pas GitHub Pages), enregistrement de l'application chez Spotware, éligibilité cTrader du compte Deriv.
+## Suivi automatique des setups validés (plus de validation manuelle)
+
+**Demande** : un signal déjà validé par les conditions (seuils confiance/R-R, cascade 3 styles, moteur de décision, garde-fous Telegram/IA) ne doit pas exiger un clic humain de plus pour être suivi. Il entre **directement au journal** comme position suivie.
+
+**Comportement** :
+- Dès qu'un setup est validé — analyse simple, scan classique ou scan cascade — la position est enregistrée automatiquement comme **ordre limite** (`pending`) : le suivi sur bougies fermées la déclenche (`pending → open`) quand le marché touche l'entrée, puis gère break-even, TP et SL exactement comme une position validée à la main. « Direct si le marché l'autorise » : si l'entrée est touchable immédiatement, la position s'ouvre dès la première bougie suivante.
+- **Anti-doublon** : pas de seconde position pour le même instrument / sens / niveau (±0,2 %) dans les 24 h — relancer le scan ou attendre le cycle suivant ne duplique rien.
+- **Interrupteur** : case « Suivi auto » dans la carte Recherche automatique (cochée par défaut, mémorisé). Décochée, les setups validés reviennent à l'ancien comportement : simples signaux à valider soi-même (« ✅ Valider et suivre » reste disponible dans les deux cas).
+- Le bouton manuel et la validation Telegram restent fonctionnels ; la notification « Suivi auto » signale chaque position enregistrée.
+
+**Honnêteté** : ces positions sont du **paper trading** (journal simulé, capital de référence `smc_paper_cap`) — aucun ordre réel n'est envoyé chez le broker. La conversion `pending → open` suit les bougies du flux de données ; une position en attente non déclenchée est annulée après 24 h (R = 0).
+
+**Tests** : 101/101 (3 nouveaux tests de boutons : création automatique sans clic, anti-doublon au second cycle, interrupteur décoché = validation manuelle).
+
+## Walk-forward : sélection des instruments comme le backtest + cascade 3 styles
+
+**Demande** : le champ « Instruments (séparés par des virgules) » du Walk-forward devait ressembler aux paramètres du backtest (Mode + Instrument), pour faciliter une validation honnête avec les cascades.
+
+**Changement** (`smc-walkforward.js`) :
+- Le champ texte à virgules est remplacé par la même sélection que le backtest : **Mode** (Individuel / Famille / Groupe) avec liste déroulante d'instruments (mêmes familles, même catalogue), sélecteur de famille et cases à cocher « Groupe » avec compteur et Tout cocher/décocher. L'instrument du backtest préremplit le Walk-forward.
+- Nouvelle combinaison **🌐 Cascade 3 styles** (par défaut) : gèle les 5 TF (D1, H4, H1, M15, M5) et rejoue le walk-forward pour Tendance de fond (D1+H4+H1), Intraday (H1+M15) et Scalping (H1+M15+M5) sur le même jeu figé. Résultats : un verdict **par style** (badge de style sur chaque carte) + résumé « Cascade — X/3 style(s) validé(s) hors échantillon » par instrument. La règle d'honnêteté est inchangée : sous 100 trades OOS par style, pas de verdict.
+- Les anciennes combinaisons (D1+H4+H1, H4+H1, H1+M15, H1+M15+M5, H4+H1+M5) restent disponibles ; export/import du jeu figé inchangés.
+- Défauts défensifs : sélection vide et combinaison inconnue retombent sur Individuel / Cascade (vérifié par le harnais, qui ne simule pas les options sélectionnées du HTML).
+
+**Tests** : 105/105 (nouveau test de bout en bout dans le harnais de boutons : sélecteurs remplis comme le backtest, clic « Lancer le walk-forward » en cascade → verdicts par style affichés sans erreur).

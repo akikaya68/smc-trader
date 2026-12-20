@@ -170,15 +170,30 @@
     card.id = 'wf-card';
     card.innerHTML = `
       <h2>🧪 Walk-forward (validation honnête)</h2>
-      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Utilise exclusivement le jeu de données figé — gèle-le d'abord. Sous 100 trades OOS, aucun verdict n'est affiché.</p>
+      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Sélection des instruments comme le backtest : Mode (individuel / famille / groupe) + Instrument. La <b>🌐 Cascade 3 styles</b> rejoue Tendance de fond, Intraday et Scalping sur le même jeu figé (gel des 5 TF) et donne un verdict par style. Utilise exclusivement le jeu de données figé — gèle-le d'abord. Sous 100 trades OOS par style, aucun verdict n'est affiché.</p>
+      <div class="grid2">
+        <div class="field"><label for="wf-scope">Mode</label>
+          <select id="wf-scope">
+            <option value="single" selected>🎯 Individuel — 1 instrument</option>
+            <option value="family">📁 Famille — une catégorie</option>
+            <option value="group">☑️ Groupe — sélection libre</option>
+          </select></div>
+        <div class="field" id="wf-sym-wrap"><label for="wf-symbol">Instrument</label><select id="wf-symbol"></select></div>
+        <div class="field" id="wf-fam-wrap" hidden><label for="wf-family">Famille</label><select id="wf-family"></select></div>
+      </div>
+      <div class="field" id="wf-grp-wrap" hidden>
+        <label>Instruments (<span id="wf-count">0</span>)</label>
+        <div class="groups" id="wf-groups"></div>
+        <div style="margin-top:6px"><button class="btn" id="wf-all">Tout cocher</button><button class="btn" id="wf-none">Tout décocher</button></div>
+      </div>
       <div class="grid3">
-        <div class="field"><label for="wf-syms">Instruments (séparés par des virgules)</label><input id="wf-syms" type="text" placeholder="ex. Volatility 75 Index"></div>
         <div class="field"><label for="wf-mode">Combinaison</label>
           <select id="wf-mode">
-            <option value="d1h4h1">D1 + H4 + H1</option>
+            <option value="cascade" selected>🌐 Cascade 3 styles</option>
+            <option value="d1h4h1">D1 + H4 + H1 (Tendance de fond)</option>
             <option value="h4h1">H4 + H1</option>
-            <option value="h1m15" selected>H1 + M15</option>
-            <option value="h1m15m5">H1 + M15 + M5</option>
+            <option value="h1m15">H1 + M15 (Intraday)</option>
+            <option value="h1m15m5">H1 + M15 + M5 (Scalping)</option>
             <option value="h4h1m5">H4 + H1 + M5</option>
           </select></div>
         <div class="field"><label for="wf-count">Bougies à geler / TF</label>
@@ -200,8 +215,40 @@
     panel.appendChild(card);
 
     const $ = (id) => document.getElementById(id);
-    const sym = $('bt-symbol') && $('bt-symbol').value;
-    if (sym && !$('wf-syms').value) $('wf-syms').value = sym;
+    /* Sélection des instruments comme le backtest (Mode + Instrument) :
+       individuel / famille / groupe, à la place du champ texte à virgules. */
+    const CATS = (typeof SYMBOLS === 'object' && SYMBOLS) || {};
+    $('wf-symbol').innerHTML = Object.entries(CATS).map(([cat, list]) =>
+      `<optgroup label="${cat.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}">${list.map((s) => `<option>${String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</option>`).join('')}</optgroup>`).join('');
+    $('wf-family').innerHTML = Object.keys(CATS).map((k) => `<option>${String(k).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</option>`).join('');
+    $('wf-groups').innerHTML = Object.entries(CATS).map(([cat, list]) =>
+      `<h4>${String(cat).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</h4>${list.map((s) => `<label class="chip"><input type="checkbox" class="wf-cb" value="${String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}"> ${String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</label>`).join('')}`).join('');
+    const btSym = $('bt-symbol') && $('bt-symbol').value;
+    if (btSym) $('wf-symbol').value = btSym;
+    const wfCount = () => { $('wf-count').textContent = document.querySelectorAll('.wf-cb:checked').length; };
+    document.querySelectorAll('.wf-cb').forEach((cb) => cb.addEventListener('change', wfCount));
+    wfCount();
+    const syncScope = () => {
+      const m = $('wf-scope').value;
+      $('wf-sym-wrap').hidden = m !== 'single';
+      $('wf-fam-wrap').hidden = m !== 'family';
+      $('wf-grp-wrap').hidden = m !== 'group';
+    };
+    $('wf-scope').addEventListener('change', syncScope);
+    syncScope();
+    $('wf-all').addEventListener('click', () => { document.querySelectorAll('.wf-cb').forEach((c) => { c.checked = true; }); wfCount(); });
+    $('wf-none').addEventListener('click', () => { document.querySelectorAll('.wf-cb').forEach((c) => { c.checked = false; }); wfCount(); });
+    function syms() {
+      const m = $('wf-scope').value || 'single';
+      if (m === 'single') return [$('wf-symbol').value].filter(Boolean);
+      if (m === 'family') return CATS[$('wf-family').value] || [];
+      return [...document.querySelectorAll('#wf-groups .wf-cb:checked')].map((c) => c.value);
+    }
+    /* Cascade 3 styles = Tendance de fond + Intraday + Scalping rejoués sur le
+       même jeu figé ; union des TF à geler, verdict par style. */
+    const CASCADE_STYLES = [['fond', 'd1h4h1'], ['intraday', 'h1m15'], ['scalping', 'h1m15m5']];
+    const CASCADE_TFS = ['D1', 'H4', 'H1', 'M15', 'M5'];
+    const STYLE_LABEL = { fond: 'Tendance de fond', intraday: 'Intraday', scalping: 'Scalping' };
     /* Gel multi-TF : SMC_DATASET.freeze ne gèle qu'un TF à la fois — la
        version d'origine passait un tableau et produisait une clé invalide
        (« sym|H4,H1,M5 ») d'où « jeu de données insuffisant » au lancement. */
@@ -219,48 +266,71 @@
     }
     stock();
     $('wf-freeze').addEventListener('click', async () => {
-      const syms = $('wf-syms').value.split(',').map((s) => s.trim()).filter(Boolean);
-      if (!syms.length) { $('wf-out').textContent = 'Indique au moins un instrument (ex. EUR/USD, Volatility 75 Index).'; return; }
+      const list = syms();
+      if (!list.length) { $('wf-out').textContent = 'Choisis au moins un instrument (mode Individuel, Famille ou Groupe).'; return; }
+      const mSelF = $('wf-mode').value || 'cascade';
+      const isCascade = mSelF === 'cascade';
       $('wf-freeze').disabled = true;
       $('wf-out').textContent = 'Congélation en cours…';
       try {
-        const res = await freezeForMode(syms, TF_OF[$('wf-mode').value], +$('wf-count').value);
+        const tfs = isCascade ? CASCADE_TFS : TF_OF[mSelF];
+        const res = await freezeForMode(list, tfs, +$('wf-count').value);
         $('wf-out').textContent = res.map((r) => r.sym + ' ' + r.tf + ' : ' + (r.ok ? r.count + ' bougies' : 'ÉCHEC — ' + r.why)).join('\n');
         stock();
       } catch (e) { $('wf-out').textContent = 'Erreur : ' + (e.message || e); }
       $('wf-freeze').disabled = false;
     });
     $('wf-run').addEventListener('click', async () => {
-      const syms = $('wf-syms').value.split(',').map((s) => s.trim()).filter(Boolean);
-      if (!syms.length) { $('wf-out').textContent = 'Indique au moins un instrument (ex. EUR/USD, Volatility 75 Index).'; return; }
+      const list = syms();
+      if (!list.length) { $('wf-out').textContent = 'Choisis au moins un instrument (mode Individuel, Famille ou Groupe).'; return; }
+      const mSel = $('wf-mode').value || 'cascade';
+      const isCascade = mSel === 'cascade';
       $('wf-run').disabled = true;
-      $('wf-out').textContent = 'Walk-forward en cours (peut prendre plusieurs minutes)…';
+      $('wf-out').textContent = 'Walk-forward en cours (peut prendre plusieurs minutes)' + (isCascade ? ' — cascade : 3 styles par instrument' : '') + '…';
       try {
-        const tfs = TF_OF[$('wf-mode').value];
-        const missing = syms.filter((s) => tfs.some((tf) => !W.SMC_DATASET.has(s, tf)));
+        const tfs = isCascade ? CASCADE_TFS : TF_OF[mSel];
+        const missing = list.filter((s) => tfs.some((tf) => !W.SMC_DATASET.has(s, tf)));
         if (missing.length) {
           $('wf-out').textContent = 'Jeu figé incomplet : gel automatique de ' + missing.join(', ') + '…';
           await freezeForMode(missing, tfs, +$('wf-count').value);
           stock();
         }
-        const stillMissing = syms.flatMap((s) => tfs.filter((tf) => !W.SMC_DATASET.has(s, tf)).map((tf) => s + ' ' + tf));
+        const stillMissing = list.flatMap((s) => tfs.filter((tf) => !W.SMC_DATASET.has(s, tf)).map((tf) => s + ' ' + tf));
         if (stillMissing.length) throw new Error('gel impossible pour : ' + stillMissing.join(', ') + ' — vérifie l\'instrument et la connexion Deriv, puis réessaie');
+        const folds = +$('wf-folds').value, bal = +$('wf-bal').value, riskPct = +$('wf-risk').value;
         const reports = [];
-        for (const s of syms) {
-          reports.push(await run({
-            symbol: s, mode: $('wf-mode').value, folds: +$('wf-folds').value,
-            bal: +$('wf-bal').value, riskPct: +$('wf-risk').value,
-          }));
+        for (const s of list) {
+          if (isCascade) {
+            for (const [key, mode] of CASCADE_STYLES) {
+              const r = await run({ symbol: s, mode, folds, bal, riskPct });
+              r.style = key;
+              reports.push(r);
+            }
+          } else {
+            reports.push(await run({ symbol: s, mode: mSel, folds, bal, riskPct }));
+          }
         }
-        $('wf-out').innerHTML = reports.map((r) => `
+        const renderCard = (r) => `
           <div class="card" style="margin-top:8px">
-            <strong>${r.symbol} · ${r.mode} · ${r.folds} fenêtres</strong>
+            <strong>${r.symbol}${r.style ? ' · <span style="color:#3d6fb4">' + STYLE_LABEL[r.style] + '</span>' : ''} · ${r.mode} · ${r.folds} fenêtres</strong>
             <p style="margin:6px 0"><em>${r.verdict}</em></p>
             <table style="width:100%;border-collapse:collapse;font-size:13px">
               <tr style="text-align:left"><th>Fenêtre OOS</th><th>Choix IS</th><th>Trades IS</th><th>Exp. IS (R)</th><th>Trades OOS</th><th>Réussite OOS</th><th>Exp. OOS (R)</th><th>Total OOS (R)</th></tr>
               ${r.rows.map((w) => `<tr><td>${w.oosFrom} → ${w.oosTo}</td><td>${w.chosen}</td><td>${w.is.n}</td><td>${(+w.is.expectancyR).toFixed(3)}</td><td>${w.oos.n}</td><td>${(w.oos.winRate * 100).toFixed(0)}%</td><td>${(+w.oos.expectancyR).toFixed(3)}</td><td>${(+w.oos.totalR).toFixed(2)}</td></tr>`).join('')}
             </table>
-          </div>`).join('');
+          </div>`;
+        let html = '';
+        if (isCascade) {
+          const bySym = {};
+          reports.forEach((r) => { (bySym[r.symbol] = bySym[r.symbol] || []).push(r); });
+          html = Object.entries(bySym).map(([s, rs]) => {
+            const okN = rs.filter((r) => r.ok).length;
+            return `<p class="hint" style="margin-top:12px"><b>🌐 Cascade — ${s}</b> : ${okN}/3 style(s) validé(s) hors échantillon (sous 100 trades OOS par style, pas de verdict — c'est voulu).</p>` + rs.map(renderCard).join('');
+          }).join('');
+        } else {
+          html = reports.map(renderCard).join('');
+        }
+        $('wf-out').innerHTML = html;
       } catch (e) { $('wf-out').textContent = 'Erreur : ' + (e.message || e); }
       $('wf-run').disabled = false;
     });
