@@ -1,0 +1,7 @@
+# Connecteur cTrader Open API (Phase 2) — Python 3.10+
+ctrader-open-api==0.9.2
+# Le SDK épingle pyOpenSSL 24.1.0, incompatible avec cryptography récent :
+# on force un couple cohérent (vérifié en sandbox).
+pyopenssl>=26
+cryptography>=44
+service-identity
