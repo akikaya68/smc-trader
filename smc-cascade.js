@@ -104,7 +104,7 @@
     opts = opts || {};
     if (typeof W.getCandles !== 'function') throw new Error('moteur de données indisponible (getCandles non exposé)');
     const $v = (id, d) => { const e = (W.document && W.document.getElementById(id)) || null; const n = e ? +e.value : NaN; return Number.isFinite(n) ? n : d; };
-    const minRR = opts.minRR != null && Number.isFinite(+opts.minRR) ? +opts.minRR : $v('an-rr', 2);
+    const minRR = opts.minRR != null && Number.isFinite(+opts.minRR) ? +opts.minRR : $v('an-rr', 3);
     const minConf = opts.minConf != null && Number.isFinite(+opts.minConf) ? +opts.minConf : $v('an-conf', 0);
     const delayMs = Number.isFinite(+opts.delayMs) ? Math.max(0, +opts.delayMs) : 150;
     const allTfs = ['D1', 'H4', 'H1', 'M15', 'M5'];
