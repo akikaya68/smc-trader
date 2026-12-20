@@ -100,7 +100,7 @@ def main(argv):
         if len(rest) < 2:
             print('usage : cli.py mt5-candles <SYMBOLE> <TF> [N]  (ex : cli.py mt5-candles "Volatility 75 Index" M5 300)')
             return 2
-        from mt5.mcp_client import McpClient, McpError, Mt5Market, StdioTransport, HttpTransport
+        from mt5.mcp_client import McpClient, McpError, Mt5Market, TOOLS_PRESETS, StdioTransport, HttpTransport
         from config import load_mt5_config, ConfigError
         try:
             m = load_mt5_config()
@@ -109,7 +109,7 @@ def main(argv):
             return 1
         tr = StdioTransport(m.command) if m.transport == 'stdio' else HttpTransport(m.url)
         try:
-            market = Mt5Market(McpClient(tr))
+            market = Mt5Market(McpClient(tr), tools=TOOLS_PRESETS[m.preset])
             out = market.candles(rest[0], rest[1].upper(), int(rest[2]) if len(rest) > 2 else 300)
             print('%d bougies reçues :' % len(out))
             for k in out[-10:]:
@@ -132,8 +132,8 @@ def main(argv):
             print('CONFIG : %s' % e)
             return 1
         tr = StdioTransport(m.command) if m.transport == 'stdio' else HttpTransport(m.url)
-        from mt5.mcp_client import Mt5Market
-        bridge = WelltradeBridge(Mt5Market(McpClient(tr)))
+        from mt5.mcp_client import Mt5Market, TOOLS_PRESETS
+        bridge = WelltradeBridge(Mt5Market(McpClient(tr), tools=TOOLS_PRESETS[m.preset]))
         httpd = make_server(bridge, b.host, b.port, b.origins)
         print('Pont WellTrade-MT5 en écoute sur http://%s:%d (lecture seule, CORS : %s)'
               % (b.host, b.port, ', '.join(b.origins) or '(aucune origine)'))

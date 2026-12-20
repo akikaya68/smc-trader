@@ -196,6 +196,25 @@ class Mt5Market:
 
     def candles(self, symbol, timeframe, count=300):
         self.ensure_init()
-        raw = self.client.call_tool(self.tools['candles'],
-                                    {'symbol': symbol, 'timeframe': timeframe, 'count': count})
+        args = build_candles_args(self.tools['candles'], symbol, timeframe, count)
+        raw = self.client.call_tool(self.tools['candles'], args)
         return normalize_candles(raw)
+
+
+TOOLS_PRESETS = {
+    'generic': {'candles': 'get_candles', 'tick': 'get_tick', 'symbols': 'list_symbols'},
+    'cloudmeru': {'candles': 'mt5_query', 'tick': 'mt5_query', 'symbols': 'mt5_query'},
+}
+
+
+def build_candles_args(tool, symbol, timeframe, count):
+    """Arguments tools/call selon le nom d'outil du serveur MCP.
+
+    - outil générique 'get_candles' : {'symbol', 'timeframe', 'count'}
+    - outil 'mt5_query' (Cloudmeru) : opération read-only whitelistée
+      copy_rates_from_pos, jamais mt5_execute.
+    """
+    if tool == 'mt5_query':
+        return {'operation': 'copy_rates_from_pos', 'symbol': symbol,
+                'parameters': {'timeframe': timeframe, 'start_pos': 0, 'count': count}}
+    return {'symbol': symbol, 'timeframe': timeframe, 'count': count}

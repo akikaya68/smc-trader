@@ -82,6 +82,10 @@ class Mt5McpConfig:
     command: str = ''             # commande du serveur MCP local, ex 'uv run mt5mcp'
     url: str = ''                 # endpoint HTTP du serveur MCP distant
     read_only: bool = True
+    preset: str = 'generic'       # 'generic' | 'cloudmeru' (noms d'outils du serveur)
+
+
+MT5_MCP_PRESETS = ('generic', 'cloudmeru')
 
 
 def load_mt5_config(env=None, env_file=None):
@@ -96,7 +100,10 @@ def load_mt5_config(env=None, env_file=None):
     cfg = Mt5McpConfig(transport=transport,
                        command=e.get('MT5_MCP_COMMAND', '').strip(),
                        url=e.get('MT5_MCP_URL', '').strip(),
-                       read_only=(e.get('MT5_MCP_READ_ONLY', '1') != '0'))
+                       read_only=(e.get('MT5_MCP_READ_ONLY', '1') != '0'),
+                       preset=(e.get('MT5_MCP_PRESET') or 'generic').strip().lower())
+    if cfg.preset not in MT5_MCP_PRESETS:
+        raise ConfigError("MT5_MCP_PRESET doit valoir 'generic' ou 'cloudmeru'.")
     if transport == 'stdio' and not cfg.command:
         raise ConfigError('MT5_MCP_COMMAND requis pour le transport stdio.')
     if transport == 'http' and not cfg.url:

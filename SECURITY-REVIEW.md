@@ -516,3 +516,28 @@ d'origines, aucune autre méthode) ; CLI `serve` ; config `MT5_BRIDGE_*` ; sourc
 epoch-ms/ISO, lignes malformées, serveur HTTP réel sur 127.0.0.1 avec CORS liste blanche
 et blocage d'origine inconnue, config MT5_BRIDGE_* avec garde non-local) ; 104/104 Node ;
 `node --check` inline OK.
+
+## Revue de code Cloudmeru/MetaTrader-5-MCP-Server v0.6.3 — verdict et preset
+
+**Changement** : revue complète du clone (`src/mt5_mcp/`) + adaptateur backend pour ce
+serveur : `MT5_MCP_PRESET` (`generic` | `cloudmeru`) dans `config.py`, `TOOLS_PRESETS` et
+`build_candles_args` dans `mt5/mcp_client.py` (appel de `mt5_query` avec l'opération
+whitelistée `copy_rates_from_pos`, jamais `mt5_execute`), CLI et pont passés au preset,
+docs/MT5-MCP.md (verdict détaillé + commandes d'installation VPS).
+
+**Constats de sécurité (honnêteté)** :
+- `mt5_query` / `mt5_analyze` : réellement read-only — liste blanche fermée d'opérations
+  MT5 de lecture (handlers.py), aucun ordre possible par ces outils.
+- `mt5_execute` : **exécution de code Python arbitraire** (`exec()`, executor.py) ; la
+  blocklist de sous-chaînes est contournable et le namespace laisse les builtins complets
+  (vérifié expérimentalement) → en pratique un client compromis peut atteindre le module
+  `MetaTrader5` et envoyer des ordres. Le « read-only by design » du README est
+  sur-affirmé pour cet outil.
+- Mitigation retenue : le backend n'appelle que `mt5_query`/`copy_rates_from_pos` ;
+  transport `stdio` local à client unique ; le pont HTTP n'expose aucun outil d'ordre ;
+  ne jamais lancer le serveur en `--transport http` sans authentification.
+- Python 3.15 (VPS utilisateur) trop récent pour le pip `MetaTrader5` → procédure
+  documentée avec Python 3.12 côte à côte dans un venv dédié.
+
+**Tests** : 89 tests Python verts (7 nouveaux : preset par défaut/lu/inconnu refusé,
+arguments génériques vs Cloudmeru sans `mt5_execute`, bout-en-bout candles via `mt5_query`).

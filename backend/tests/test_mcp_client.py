@@ -1,6 +1,6 @@
 import unittest
-from mt5.mcp_client import (HttpTransport, McpClient, McpError, Mt5Market,
-                            normalize_candles)
+from mt5.mcp_client import (TOOLS_PRESETS, build_candles_args, HttpTransport,
+                            McpClient, McpError, Mt5Market, normalize_candles)
 
 class FakeTransport:
     def __init__(self, script):
@@ -89,6 +89,30 @@ class TestMt5Market(unittest.TestCase):
         m = Mt5Market(McpClient(t))
         out = m.candles('Volatility 75 Index', 'M5', 100)
         self.assertEqual(out[0]['close'], 1.5)
+
+class TestPresetCloudmeru(unittest.TestCase):
+    def test_preset_cloudmeru_utilise_mt5_query(self):
+        self.assertEqual(TOOLS_PRESETS['cloudmeru']['candles'], 'mt5_query')
+
+    def test_args_generic(self):
+        args = build_candles_args('get_candles', 'FX Vol 20', 'M5', 100)
+        self.assertEqual(args, {'symbol': 'FX Vol 20', 'timeframe': 'M5', 'count': 100})
+
+    def test_args_cloudmeru_copy_rates_sans_execute(self):
+        args = build_candles_args('mt5_query', 'FX Vol 20', 'M5', 100)
+        self.assertEqual(args['operation'], 'copy_rates_from_pos')
+        self.assertNotIn('mt5_execute', str(args))
+
+    def test_candles_bout_en_bout_cloudmeru(self):
+        rates = '{"data": [{"time": 1, "open": 1, "high": 2, "low": 0.5, "close": 1.5, "tick_volume": 3}]}'
+        t = FakeTransport([init_ok(),
+            {'jsonrpc': '2.0', 'id': 2, 'result': {'content': [{'type': 'text', 'text': rates}]}}])
+        m = Mt5Market(McpClient(t), tools=TOOLS_PRESETS['cloudmeru'])
+        out = m.candles('FX Vol 20', 'M5', 100)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]['close'], 1.5)
+        self.assertEqual(t.sent[-1]['params']['name'], 'mt5_query')
+        self.assertEqual(t.sent[-1]['params']['arguments']['operation'], 'copy_rates_from_pos')
 
 class TestHttpTransport(unittest.TestCase):
     def test_url_requise(self):
