@@ -85,6 +85,63 @@ Clone audit ligne par ligne (FastMCP v3, ~7 200 lignes Python, Windows uniquemen
 - Transport `stdio` local uniquement, une seule instance du backend comme client.
 - Le pont HTTP (`cli.py serve`) reste lecture seule et n'expose aucun outil d'ordre.
 
+## Serveur MCP Node (alternative sans Python — recommandée si pip bloque)
+
+Si l'installation Python échoue sur la machine (installeurs Windows en erreur 1603),
+le dépôt embarque une **alternative 100 % Node sans dépendance** :
+
+- `mt5-node/SMCBridge.mq5` — Expert Advisor à installer **dans le terminal MT5** :
+  il exporte les bougies (41 symboles Welltrade par défaut, période et fréquence
+  réglables) en fichiers `smc_<Symbole>.json` dans le dossier commun MT5
+  (`%APPDATA%\MetaQuotes\Terminal\Common\Files`). Lecture seule : aucun ordre.
+- `mt5-node/mcp-server.js` — serveur MCP stdio en Node pur (JSON-RPC 2.0, zéro
+  dépendance) qui lit ces fichiers et expose l'outil `mt5_query` (opérations
+  `copy_rates_from_pos`, `symbols_get`, `symbol_info` — liste fermée, aucune
+  écriture, aucune exécution de code). Compatible avec `MT5_MCP_PRESET=cloudmeru`.
+
+### Installation sur le VPS (PowerShell, Node par ZIP portable)
+
+```powershell
+# 1) Node.js par ZIP (pas d'installeur MSI)
+cd $HOME\Desktop
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest -Uri "https://nodejs.org/dist/v22.14.0/node-v22.14.0-win-x64.zip" -OutFile node.zip
+Expand-Archive node.zip -DestinationPath $HOME\node -Force
+
+# 2) Récupérer la dernière version du code (ZIP main)
+Invoke-WebRequest -Uri "https://github.com/akikaya68/smc-trader/archive/refs/heads/main.zip" -OutFile smc-main.zip
+Expand-Archive smc-main.zip -DestinationPath . -Force
+# (conserver le .env existant : sauvegarder avant si besoin)
+
+# 3) .env — attention : slashs, PAS de backslashes (shles les mangerait)
+# MT5_MCP_COMMAND=C:/Users/AdmVps/node/node-v22.14.0-win-x64/node.exe C:/Users/AdmVps/Desktop/smc-trader/backend/mt5-node/mcp-server.js
+# MT5_MCP_PRESET=cloudmeru
+# MT5_MCP_TRANSPORT=stdio
+# MT5_MCP_READ_ONLY=1
+
+# 4) Tester le serveur seul :
+& "C:\Users\AdmVps\node\node-v22.14.0-win-x64\node.exe" "C:\Users\AdmVps\Desktop\smc-trader\backend\mt5-node\mcp-server.js"
+#   (aucune sortie = normal ; Ctrl+C)
+
+# 5) Tester via le backend (une fois l'EA installé et attaché) :
+cd $HOME\Desktop\smc-trader\backend
+python cli.py mt5-tools
+python cli.py mt5-candles "FX Vol 20" M5 50
+python cli.py serve
+```
+
+### Installation de l'EA SMCBridge dans MT5
+
+1. Terminal MT5 WellTrade → **Fichier > Ouvrir le dossier de données** → `MQL5\Experts\`
+   → y copier `mt5-node/SMCBridge.mq5`.
+2. Ouvrir MetaEditor (F4), ouvrir le fichier, **Compiler (F7)** — « 0 errors » attendu.
+3. Retour au terminal : Navigateur → Experts → glisser **SMCBridge** sur n'importe quel
+   graphique ; onglet Entrées : vérifier la liste des symboles et la période (M5 par
+   défaut) ; cocher « Autoriser les modifications des paramètres » n'est pas requis —
+   l'EA n'a besoin d'aucune permission de trading.
+4. Vérifier dans `%APPDATA%\MetaQuotes\Terminal\Common\Files` que les `smc_*.json`
+   apparaissent (10 s max après attachement).
+
 ## Installation sur le VPS Windows (WellTrade + pont)
 
 Python 3.15 est trop récent pour le package pip `MetaTrader5` (il supporte en pratique
