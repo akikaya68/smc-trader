@@ -317,3 +317,19 @@ direct non autorisé au portefeuille Deriv.
 
 Recommandation : ne pas modifier `index.html` et les modules existants avant la fin de l'audit ;
 construire ensuite un connecteur Python isolé, testé en démo, puis l'intégrer proprement.
+
+## 22. Rapport d'audit de compatibilité (Phase 1) — 2026-12-20
+
+| Question | Réponse |
+| --- | --- |
+| 1. Deriv cTrader apparaît-il dans l'espace client ? | **Oui** |
+| 2. Compte démo cTrader activé ? | **Oui** |
+| 3. Compte réel cTrader proposé ? | **Oui** |
+| 4. Instruments souhaités visibles sur cTrader ? | Pas encore vérifié |
+
+**Conclusion** : compatibilité confirmée aux 3/4 — la Phase 2 (connecteur Python en lecture) peut démarrer. La question 4 sera tranchée par le connecteur lui-même : sa première fonction est de lister les symboles réellement disponibles sur le compte démo.
+
+**Actions côté utilisateur (en parallèle de la Phase 2)** :
+1. Vérifier visuellement la liste des instruments CFD dans cTrader (question 4).
+2. Enregistrer l'application sur le [portail Spotware](https://openapi.ctrader.com/) (cTrader ID, description SMC TRADER PRO, URL de redirection HTTPS) et récupérer `CLIENT_ID` / `CLIENT_SECRET` — le secret restera côté backend (`.env` sur le VPS), jamais dans le dépôt ni dans GitHub Pages.
+3. À décider avant la Phase 6 : hébergement du backend (VPS recommandé — GitHub Pages ne sert que le frontend statique).
