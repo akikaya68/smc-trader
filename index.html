@@ -138,6 +138,8 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="grid2">
     <div class="field"><label for="an-scope">Portée de l'analyse</label>
       <select id="an-scope"><option value="one" selected>Un instrument</option><option value="fam">Une famille complète</option><option value="wl">Ma sélection (plusieurs instruments)</option><option value="all">Tout le marché</option></select></div>
+    <div class="field"><label for="an-source">Source des prix (analyse)</label>
+      <select id="an-source"><option value="auto" selected>Réglages (source active)</option><option value="deriv">Deriv</option><option value="welltrade">Welltrade (pont MT5)</option><option value="both">Deriv + Welltrade (double confirmation, un instrument)</option></select></div>
     <div class="field" id="an-fam-wrap" hidden><label for="an-family">Famille</label><select id="an-family"></select></div>
   </div>
   <div class="field" id="an-picks-wrap" hidden>
@@ -200,6 +202,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
       <div class="bar"><i id="sig-bar" style="width:0%"></i></div>
     </div>
     <div class="tfs" id="tfs"></div>
+    <div id="src-compare" class="hint" hidden style="margin-top:8px"></div>
     <div class="card"><h2>Niveaux clés</h2>
       <div class="levels">
         <div class="lvl"><small>Entrée</small><b id="l-en">—</b></div>
@@ -811,12 +814,17 @@ async function wtCandles(symbol,tf,count){
 async function wtPrice(symbol){try{const c=await wtCandles(symbol,'M1',1);return c.length?c[c.length-1].close:null;}catch(e){return null;}}
 
 const useDeriv=()=>load(LS.src,'deriv')==='deriv';
-const getCandles=(s,tf,n)=>useDeriv()?derivCandles(s,tf,n):(useMt5()?wtCandles(s,tf,n):tdCandles(s,tf,n));
+const settingsSource=()=>useDeriv()?'deriv':(useMt5()?'welltrade':'twelvedata');
+const anSource=()=>{const el=$('an-source');const v=el?el.value:'auto';return (v&&v!=='auto')?v:settingsSource();};
+const anSrcShared=()=>{const s=anSource();return s==='both'?'deriv':s;};
+const candlesFrom=(src,s,tf,n)=>src==='deriv'?derivCandles(s,tf,n):(src==='welltrade'?wtCandles(s,tf,n):tdCandles(s,tf,n));
+const getCandles=(s,tf,n)=>candlesFrom(anSrcShared(),s,tf,n);
 window.getCandles=getCandles; /* const ≠ propriété window : exposition requise pour smc-cascade, smc-mtf-bg, smc-dataset */
 const getPrice=s=>useDeriv()?derivPrice(s):(useMt5()?wtPrice(s):tdPrice(s));
-async function ensureSource(){
- if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
- if(useMt5()){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');return;}
+async function ensureSource(src){
+ src=src||anSrcShared();
+ if(src==='deriv'){if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
+ if(src==='welltrade'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');return;}
  if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
 }
 
@@ -938,30 +946,60 @@ function levels(res,syn,price){
 
 /* ═══════════════ ANALYSE ═══════════════ */
 window.lastAnalysis=null;
+async function analyzeSingle(sym,mode,src){
+ const tfs=mode==='h4h1m5'?['H4','H1','M5']:mode==='h4h1'?['H4','H1']:mode==='h1m15'?['H1','M15']:['H1','M15','M5'];
+ const res={};let lastC=null;
+ for(const tf of tfs){
+  status('Chargement '+sym+' '+tf+'…');
+  const c=(await candlesFrom(src,sym,tf,200)).slice(0,-1);const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;
+  await sleep(400);
+ }
+ const syn=synthesize(res,mode);if(!syn)throw new Error('Données insuffisantes');
+ const price=lastC[lastC.length-1].close;
+ const lv=levels(res,syn,price);
+ const minRR=+$('an-rr').value||2;
+ const _dec=window.SMC_DECIDE?window.SMC_DECIDE.decide(res,syn,price,window.SMC_DECIDE.settings({mtf:mode,minRR:minRR,minConf:(+$('an-conf').value||0)})):null;
+ // Bug 8 : OB incohérent avec la zone (achat au sommet d'une premium) -> signal annulé
+ const zoneWhy=lv.inval?'Order Block en zone opposée (premium pour un achat / discount pour une vente)':null;
+ const why=zoneWhy||(_dec?(_dec.ok?null:_dec.reason):(syn.signal==='ATTENDRE'?null:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR)));
+ const ok=!why;
+ const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
+ return{res,syn,lv,price,fin,ok,why};
+}
+function renderSrcCompare(d,w,agree){
+ const box=$('src-compare');if(!box)return;
+ box.hidden=false;
+ box.innerHTML='🔎 <b>Double confirmation des sources</b> — Deriv : <b>'+esc(d.fin.signal)+'</b> ('+d.fin.conf+'%) · Welltrade (MT5) : <b>'+esc(w.fin.signal)+'</b> ('+w.fin.conf+'%) → '
+  +(agree?'<b class="up">✅ les deux sources sont d\'accord</b> · confiance retenue : '+Math.min(d.fin.conf,w.fin.conf)+'% (la plus basse)'
+         :'<b class="down">❌ sources en désaccord : aucun signal journalisé</b>');
+}
+async function runAnalysisBoth(){
+ const sym=$('symbol').value,mode=$('mtf').value;
+ if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');
+ await ensureSource('deriv');
+ status('Analyse Deriv…');
+ const d=await analyzeSingle(sym,mode,'deriv');
+ status('Analyse Welltrade (pont MT5)…');
+ const w=await analyzeSingle(sym,mode,'welltrade');
+ const agree=d.fin.signal!=='ATTENDRE'&&d.fin.signal===w.fin.signal;
+ const fin=agree?{...d.fin,conf:Math.min(d.fin.conf,w.fin.conf)}:{...d.fin,signal:'ATTENDRE',cls:'wait'};
+ renderReport(d.res,fin,d.lv,d.price,sym+' · Deriv + Welltrade');
+ renderSrcCompare(d,w,agree);
+ window.lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv:d.lv};
+ if(fin.signal!=='ATTENDRE'){const _s={sym,signal:fin.signal,en:d.lv.en,sl:d.lv.sl,tp:d.lv.tp,conf:fin.conf,rr:d.lv.rr,rrNum:d.lv.rrNum};await sigToJournal(_s,'deriv+welltrade');autoTrackValidated(_s,'deriv+welltrade');}
+ toast(agree?'Double confirmation ✓ — '+fin.signal+' validé par Deriv et Welltrade':'Sources en désaccord : aucun signal journalisé',agree?'ok':'warn',4500);
+}
 async function runAnalysis(){
  if($('an-scope').value!=='one')return runBatchAnalysis(batchList());
  const btn=$('analyze');btn.disabled=true;btn.textContent='Analyse en cours…';status('Chargement des données…');
  try{
-  await ensureSource();
+  const src=anSource();
+  if(src==='both')return await runAnalysisBoth();
+  await ensureSource(src);
   const sym=$('symbol').value,mode=$('mtf').value;
-  const tfs=mode==='h4h1m5'?['H4','H1','M5']:mode==='h4h1'?['H4','H1']:mode==='h1m15'?['H1','M15']:['H1','M15','M5'];
-  const res={};let lastC=null;
-  for(const tf of tfs){
-   status('Chargement '+sym+' '+tf+'…');
-   const c=(await getCandles(sym,tf,200)).slice(0,-1);const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;
-   await sleep(400);
-  }
-  const syn=synthesize(res,mode);if(!syn)throw new Error('Données insuffisantes');
-  const price=lastC[lastC.length-1].close;
-  const lv=levels(res,syn,price);
-  const minRR=+$('an-rr').value||2;
-  const _dec=window.SMC_DECIDE?window.SMC_DECIDE.decide(res,syn,price,window.SMC_DECIDE.settings({mtf:mode,minRR:minRR,minConf:(+$('an-conf').value||0)})):null;
-  // Bug 8 : OB incohérent avec la zone (achat au sommet d'une premium) -> signal annulé
-  const zoneWhy=lv.inval?'Order Block en zone opposée (premium pour un achat / discount pour une vente)':null;
-  const why=zoneWhy||(_dec?(_dec.ok?null:_dec.reason):(syn.signal==='ATTENDRE'?null:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR)));
-  const ok=!why;
+  const a=await analyzeSingle(sym,mode,src);
+  const{res,syn,lv,price,fin,ok,why}=a;
   if(!ok)toast(why+' : signal annulé','warn',4500);
-  const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
   renderReport(res,fin,lv,price,sym);
   window.lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
   if(fin.signal!=='ATTENDRE'){const _s={sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr,rrNum:lv.rrNum};await sigToJournal(_s,'analyse');autoTrackValidated(_s,'analyse');}
@@ -1541,7 +1579,8 @@ async function runBatchAnalysis(list){
  const btn=$('analyze');btn.disabled=true;
  const rows=[];
  try{
-  if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
+  if(anSrcShared()==='deriv'){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
+  else if(anSrcShared()==='welltrade'&&!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');
   const minRR=+$('an-rr').value||2;
   const scanMode=(document.getElementById('an-scan-mode')||{}).value||'cascade';
   const cascadeOn=scanMode!=='classic'&&window.SMC_CASCADE&&typeof window.SMC_CASCADE.analyze==='function';
