@@ -362,3 +362,9 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Process durable adopté** : `tests/helpers/app.js` charge l'application entière (inline + modules, ordre réel de la page) dans un DOM simulé avec données Deriv déterministes, et `tests/ui-buttons.test.js` simule de vrais clics — Analyser, Relancer la cascade, Démarrer/Arrêter la recherche auto, scan cascade + classique, rapport, Valider et suivre, Retirer — avec les traitements asynchrones menés à leur terme. Ce test est relancé avant chaque déploiement ; un bouton mort est désormais intercepté avant la mise en ligne (il aurait attrapé le bug du bouton Journal de la PR #26 et ce scan fantôme).
 
 **Tests** : 98/98 (7 nouveaux tests de boutons ; `node --check` inline et modules verts).
+
+## cTrader : cahier des charges enregistré (documentation seule)
+
+**Décision** : le cahier des charges « Intégration Deriv cTrader Open API » (v1.0, 2026-12-20) est enregistré comme référence permanente du projet dans [`docs/CTRADER-SPEC.md`](docs/CTRADER-SPEC.md). Aucun changement au code de l'application : l'audit de compatibilité (Phase 1) précède tout développement, et l'application actuelle reste en paper trading tant que le connecteur n'est pas construit et validé.
+
+**Points d'architecture à trancher plus tard** (notés dans le document) : hébergement du backend Python (le VPS, pas GitHub Pages), enregistrement de l'application chez Spotware, éligibilité cTrader du compte Deriv.
