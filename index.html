@@ -110,7 +110,6 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <button data-p="backtest">🎯 Backtest</button>
   <button data-p="journal">📓 Journal</button>
   <button data-p="stats">📊 Stats</button>
-  <button data-p="calc">🧮 Calculateur</button>
   <button data-p="settings">⚙️ Réglages</button>
 </nav>
 
@@ -397,7 +396,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 </section>
 
 <!-- ════════ CALCULATEUR DE POSITION ════════ -->
-<section class="panel" id="p-calc">
+<section class="panel" id="p-calc" hidden>
   <div class="card">
     <h2>Calculateur de position</h2>
     <p class="hint">Utilise les caractéristiques réelles du contrat (taille de contrat, valeur du tick, lot minimum, pas de volume) via le Calculateur Trading.</p>
@@ -1208,6 +1207,9 @@ window.jSendSignal=async function(id){
  if(window.SMC_TRACK&&typeof window.SMC_TRACK.recordFromSignal==='function'){
   window.SMC_TRACK.recordFromSignal({sym:t.instrument,signal:t.direction==='buy'?'ACHAT':'VENTE',en:t.entry,sl:t.sl,tp:t.tp,conf:t.conf,rr:t.rr},t.source||'journal',t.corr||null);
   toast('Position validée et suivie ✓','ok',3000);
+  bgCalcForSignal({sym:t.instrument,signal:t.direction==='buy'?'ACHAT':'VENTE',en:t.entry,sl:t.sl,tp:t.tp})
+   .then((r)=>{if(r)toast('📐 '+r.symbol+' · lot '+r.lot+' (risque réel '+r.realRisk+' '+r.lossCurrency+')','ok',5000);})
+   .catch(()=>{});
   return;
  }
  j[i].status='pending';j[i].reason='position validée · suivi';
@@ -1242,6 +1244,7 @@ function autoTrackValidated(s,source){
   if(dup)return false;
   const row=window.SMC_TRACK.recordFromSignal(s,source||'auto');
   if(row&&typeof notify==='function')try{notify('Suivi auto',s.sym+' '+s.signal+' · position suivie (en attente d\'entrée)');}catch(e){}
+  if(row)bgCalcForSignal(s).then((r)=>{if(r&&typeof toast==='function')toast('📐 '+r.symbol+' · lot '+r.lot+' (risque réel '+r.realRisk+' '+r.lossCurrency+')','ok',5000);}).catch(()=>{});
   return true;
  }catch(e){return false;}
 }
@@ -2018,10 +2021,12 @@ function calFromAnalysis(){
 function initCalc(){
   const sel=$('cal-sym');
   if(!sel)return;
+  /* onglet retiré : le panneau reste chargé pour l'arrière-plan mais jamais affiché */
+  const panel=$('p-calc');if(panel)panel.hidden=true;
   // remplir la liste selon la source enregistrée (tradecalc : Deriv par défaut, WellTrade sinon)
   const saved=load('smc_calc_source','deriv');
   const savedSrc=(saved==='deriv'||saved==='welltrade')?saved:'deriv';
-  tcFillSymbols(savedSrc).catch(()=>{});
+  /* liste remplie en différé : l'onglet est retiré, le calcul passe en arrière-plan */
   if($('cal-bal'))$('cal-bal').value=load('smc_calc_cap',1000);
   if($('cal-risk'))$('cal-risk').value=load('smc_calc_risk',0.5);
   // source : Deriv (tradecalc) / WellTrade (tradecalc)
@@ -2044,11 +2049,36 @@ function initCalc(){
       if(id==='cal-risk')store('smc_calc_risk',calNum('cal-risk'));
     });
   });
-  // onglet : calculer au premier affichage
-  document.querySelectorAll('nav button').forEach(b=>{
-    if(b.dataset.p==='calc')b.addEventListener('click',()=>{ setTimeout(()=>{ try{tcRun();}catch(e){} },300); });
-  });
 }
+
+/* SMC_CALC_BG : calcul de position AUTOMATIQUE en arrière-plan.
+   L'onglet Calculateur est retiré de la navigation ; dès qu'un signal validé
+   entre au journal (suivi auto ou validation manuelle), le lot est calculé
+   via le Calculateur Trading avec les préférences enregistrées (capital,
+   risque, devise). Échec silencieux : jamais de blocage du suivi. */
+async function bgCalcForSignal(s){
+  try{
+    if(!s||!s.sym||!(+s.en>0)||!(+s.sl>0))return null;
+    const source=load('smc_calc_source','deriv');
+    const capital=+load('smc_calc_cap',1000)||1000;
+    const riskPct=+load('smc_calc_risk',0.5)||0.5;
+    await tcLoadBootstrap();
+    const list=tcInstrumentsOf(source==='welltrade'?'welltrade':'deriv');
+    const norm=(x)=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const inst=list.find(x=>norm(x.symbol)===norm(s.sym));
+    if(!inst)return null;
+    const payload={
+      account_currency:'USD', capital, risk_value:riskPct,
+      side:(s.signal==='ACHAT')?'buy':'sell', entry:+s.en, stop_loss:+s.sl,
+      instrument_id:+inst.id, lang:'fr',
+    };
+    if(+s.tp>0)payload.take_profit=+s.tp;
+    const r=await tcCalculate(payload);
+    return {lot:r.lot, realRisk:r.real_risk, lossCurrency:r.loss_currency,
+            realRiskPct:r.real_risk_pct, symbol:inst.symbol};
+  }catch(e){return null;}
+}
+window.bgCalcForSignal=bgCalcForSignal;
 
 /* ═══════════════ TRADECALC : API Trade Calculator (welltrade + deriv) ═══════════════
    Endpoints publics validés :

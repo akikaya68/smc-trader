@@ -159,3 +159,27 @@ test('journal : « 🗑 Retirer » enlève une position en attente', async () =>
   const trades = JSON.parse(a.sandbox.localStorage.getItem('smc_trades'));
   assert.ok(!trades.some((t) => String(t.id) === 'pend-btn-1'), 'position en attente retirée');
 });
+
+test('calculateur : onglet retiré, moteur conservé et calcul silencieux en arrière-plan', async () => {
+  const a = await app();
+  const navBtns = [...a.doc.querySelectorAll('nav button')].map((b) => b.dataset.p);
+  assert.ok(!navBtns.includes('calc'), 'plus de bouton Calculateur dans la navigation : ' + navBtns.join(','));
+  const panel = a.doc.getElementById('p-calc');
+  assert.ok(panel, 'le moteur du calculateur reste chargé (arrière-plan)');
+  assert.ok(panel.hidden, 'le panneau Calculateur est masqué');
+  const sig = { sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12 };
+  const r = await a.sandbox.bgCalcForSignal(sig);
+  assert.ok(r === null, 'échec réseau renvoyé en null silencieux, sans exception : ' + JSON.stringify(r));
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur au démarrage ni pendant le calcul : ' + a.bootErrors.join(' | '));
+});
+
+test('suivi auto : le calcul d arrière-plan ne bloque jamais la création de position', async () => {
+  const a = await app();
+  const before = JSON.parse(a.sandbox.localStorage.getItem('smc_trades') || '[]');
+  a.sandbox.autoTrackValidated({ sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12, conf: 70, rr: 2 }, 'test');
+  await a.flush();
+  const after = JSON.parse(a.sandbox.localStorage.getItem('smc_trades') || '[]');
+  assert.ok(after.length > before.length, 'position créée malgré l échec du calcul externe');
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur : ' + a.bootErrors.join(' | '));
+});
