@@ -416,3 +416,19 @@ n'est PAS servi par GitHub Pages : il s'exécutera sur le VPS de l'utilisateur u
 
 **Tests** : 15 tests Python (`cd backend && python3 -m unittest discover tests -v`) + 102/102 tests
 Node du frontend (le frontend n'est pas modifié dans ce chantier).
+
+## Chantier Phases 3-4 cTrader — Market Data + Risk Engine
+
+**Changement** : `backend/ctrader/market_data.py` (conversions prix/OHLC/fenêtres) et
+`backend/engine/risk.py` (calcul de volume selon le risque choisi). Modules purs, aucun réseau.
+
+**Sécurité** :
+- Le Risk Engine n'augmente jamais le risque : arrondi au pas de volume vers le bas, refus motivé
+  si le volume minimal du broker dépasse le risque autorisé (règle §9.3 du cahier des charges,
+  testée).
+- Les spécifications de symboles doivent venir du compte cTrader réel (proto SymbolById), jamais de
+  valeurs codées en dur (le type `SymbolSpec` est à alimenter par le connecteur).
+- Le contrôle de marge reste à brancher en Phase 5 avec les données réelles du compte ; aucun ordre
+  n'est envoyable à ce stade.
+
+**Tests** : 29 tests Python verts, 102/102 tests Node du frontend (frontend non modifié).
