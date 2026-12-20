@@ -432,3 +432,22 @@ Node du frontend (le frontend n'est pas modifié dans ce chantier).
   n'est envoyable à ce stade.
 
 **Tests** : 29 tests Python verts, 102/102 tests Node du frontend (frontend non modifié).
+
+## Chantier Phase 5 cTrader — fondations d'exécution (parties pures)
+
+**Changement** : `backend/engine/orders.py` (validateur de signaux, machine à états
+d'exécution, anti-doublon par clientOrderId). Aucun réseau, aucun ordre envoyable.
+
+**Sécurité** :
+- Le SL du mauvais côté du prix ou une distance inférieure au minimum broker est refusé
+  avant tout envoi (règle §9.3, testée).
+- Un ordre ne peut pas être marqué « position ouverte » avant la confirmation d'exécution
+  du backend cTrader (testé).
+- Anti-doublon : un signal validé ne peut produire qu'un seul clientOrderId ; toute
+  tentative de second envoi lève DOUBLON_BLOQUE (testé) — protège contre le double-clic
+  sur la validation et contre le renvoi après perte de réponse.
+- Les ordres incertains vont en file de réconciliation, jamais en renvoi aveugle (testé).
+- Kill Switch et confirmations Telegram restent à implémenter (Phases 7-8) ; l'envoi
+  d'ordres réel reste bloqué par la configuration (SMC_ALLOW_LIVE + activation Spotware).
+
+**Tests** : 46 tests Python verts, 102/102 tests Node du frontend (frontend non modifié).

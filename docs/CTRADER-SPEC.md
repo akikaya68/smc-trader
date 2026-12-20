@@ -407,3 +407,24 @@ dès l'activation de l'application.
 **Tests** : 29 tests Python (dont 14 nouveaux pour Market Data et Risk Engine). Le calcul de marge et
 la conversion de devise inter-comptes seront branchés à la Phase 5 (exécution), avec les données
 réelles du compte. Rappel : aucun ordre n'est envoyé ; ce code ne fait que préparer lecture et calcul.
+
+## 26. Phase 5 — Exécution démo : fondations pures livrées
+
+`backend/engine/orders.py` — aucune connexion requise ; branchera les messages
+ProtoOAExecutionOrderReq / ProtoOAExecutionEvent lors du test démo :
+
+- **Validateur de signaux** (`validate_signal`) : sens BUY/SELL, SL du bon côté du prix,
+  TP du bon côté, distance minimale broker (stops level), type d'ordre parmi
+  MARKET / LIMIT / STOP / STOP_LIMIT / MARKET_RANGE, niveaux numériques présents.
+- **Machine à états d'exécution** (`ExecutionOrder`) : CREATED → SENT → ACCEPTED →
+  EXECUTED / PARTIAL, avec REJECTED / CANCELLED / EXPIRED ; transitions interdites refusées
+  (`ValidationError`), état final figé ; « Position ouverte » affichée uniquement après
+  EXECUTED/PARTIAL (règle §8.4 du cahier des charges).
+- **Anti-doublon** (`OrderTracker`) : un signal → un seul `clientOrderId` ; tout second
+  enregistrement du même signal est bloqué (`DOUBLON_BLOQUE`) ; les ordres au résultat
+  incertain (CREATED/SENT sans réponse) sont listés par `uncertain_orders()` pour la
+  réconciliation `ProtoOAReconcileReq` — jamais renvoyés aveuglément (règle §16).
+
+**Tests** : 46 tests Python (17 nouveaux : validateur 8, machine à états 6, anti-doublon 3).
+Reste à brancher sur l'API réelle (en attente d'activation Spotware) : envoi des requêtes
+d'ordre, gestion des ProtoOAExecutionEvent, modifications SL/TP, fermetures, réconciliation.
