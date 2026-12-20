@@ -362,3 +362,17 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Process durable adopté** : `tests/helpers/app.js` charge l'application entière (inline + modules, ordre réel de la page) dans un DOM simulé avec données Deriv déterministes, et `tests/ui-buttons.test.js` simule de vrais clics — Analyser, Relancer la cascade, Démarrer/Arrêter la recherche auto, scan cascade + classique, rapport, Valider et suivre, Retirer — avec les traitements asynchrones menés à leur terme. Ce test est relancé avant chaque déploiement ; un bouton mort est désormais intercepté avant la mise en ligne (il aurait attrapé le bug du bouton Journal de la PR #26 et ce scan fantôme).
 
 **Tests** : 98/98 (7 nouveaux tests de boutons ; `node --check` inline et modules verts).
+
+## Suivi automatique des setups validés (plus de validation manuelle)
+
+**Demande** : un signal déjà validé par les conditions (seuils confiance/R-R, cascade 3 styles, moteur de décision, garde-fous Telegram/IA) ne doit pas exiger un clic humain de plus pour être suivi. Il entre **directement au journal** comme position suivie.
+
+**Comportement** :
+- Dès qu'un setup est validé — analyse simple, scan classique ou scan cascade — la position est enregistrée automatiquement comme **ordre limite** (`pending`) : le suivi sur bougies fermées la déclenche (`pending → open`) quand le marché touche l'entrée, puis gère break-even, TP et SL exactement comme une position validée à la main. « Direct si le marché l'autorise » : si l'entrée est touchable immédiatement, la position s'ouvre dès la première bougie suivante.
+- **Anti-doublon** : pas de seconde position pour le même instrument / sens / niveau (±0,2 %) dans les 24 h — relancer le scan ou attendre le cycle suivant ne duplique rien.
+- **Interrupteur** : case « Suivi auto » dans la carte Recherche automatique (cochée par défaut, mémorisé). Décochée, les setups validés reviennent à l'ancien comportement : simples signaux à valider soi-même (« ✅ Valider et suivre » reste disponible dans les deux cas).
+- Le bouton manuel et la validation Telegram restent fonctionnels ; la notification « Suivi auto » signale chaque position enregistrée.
+
+**Honnêteté** : ces positions sont du **paper trading** (journal simulé, capital de référence `smc_paper_cap`) — aucun ordre réel n'est envoyé chez le broker. La conversion `pending → open` suit les bougies du flux de données ; une position en attente non déclenchée est annulée après 24 h (R = 0).
+
+**Tests** : 101/101 (3 nouveaux tests de boutons : création automatique sans clic, anti-doublon au second cycle, interrupteur décoché = validation manuelle).
