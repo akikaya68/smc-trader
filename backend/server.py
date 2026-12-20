@@ -1,0 +1,74 @@
+# Serveur HTTP du pont WellTrade — expose les bougies MT5 à l'interface.
+# Lecture seule par construction : deux endpoints GET, aucun ordre, aucune écriture.
+# CORS restreint à une liste d'origines explicite (MT5_BRIDGE_ORIGINS).
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from bridge import BridgeError
+
+MAX_BODY = 0  # aucun corps attendu : GET uniquement
+
+
+def make_handler(bridge, origins=()):
+    allowed = {str(o).strip().rstrip('/') for o in origins if str(o).strip()}
+
+    class BridgeHandler(BaseHTTPRequestHandler):
+        server_version = 'SMCWelltradeBridge/1.0'
+        protocol_version = 'HTTP/1.1'
+
+        def _cors(self):
+            origin = self.headers.get('Origin')
+            if origin and (not allowed or origin.rstrip('/') in allowed):
+                self.send_header('Access-Control-Allow-Origin', origin.rstrip('/'))
+                self.send_header('Vary', 'Origin')
+
+        def _json(self, code, obj):
+            body = json.dumps(obj).encode('utf-8')
+            self.send_response(code)
+            self._cors()
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self._cors()
+            self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            if u.path == '/api/health':
+                self._json(200, {'ok': True, 'source': 'welltrade-mt5',
+                                 'read_only': True, 'endpoints': ['/api/health', '/api/candles']})
+                return
+            if u.path == '/api/candles':
+                q = parse_qs(u.query)
+                symbol = (q.get('symbol') or [''])[0]
+                tf = (q.get('tf') or [''])[0]
+                count = (q.get('count') or ['300'])[0]
+                try:
+                    candles = bridge.candles(symbol, tf, count)
+                except BridgeError as e:
+                    self._json(400, {'error': str(e)})
+                    return
+                except Exception as e:
+                    self._json(502, {'error': 'pont MT5 : %s' % e})
+                    return
+                self._json(200, {'symbol': symbol, 'tf': tf.upper(),
+                                 'count': len(candles), 'candles': candles})
+                return
+            self._json(404, {'error': 'endpoint inconnu (endpoints : /api/health, /api/candles)'})
+
+        def log_message(self, fmt, *args):
+            pass
+
+    return BridgeHandler
+
+
+def make_server(bridge, host, port, origins=()):
+    return ThreadingHTTPServer((host, port), make_handler(bridge, origins))

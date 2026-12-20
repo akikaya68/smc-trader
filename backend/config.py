@@ -99,3 +99,41 @@ def load_mt5_config(env=None, env_file=None):
     if transport == 'http' and not cfg.url:
         raise ConfigError('MT5_MCP_URL requis pour le transport http.')
     return cfg
+
+
+@dataclass(frozen=True)
+class Mt5BridgeConfig:
+    """Serveur HTTP du pont WellTrade (lecture seule) exposant les bougies MT5 à l'UI.
+
+    Par défaut écoute uniquement sur 127.0.0.1 : l'UI locale y accède, Internet non.
+    Pour écouter sur une interface accessible (VPS joignable depuis GitHub Pages),
+    MT5_BRIDGE_ALLOW_REMOTE=1 est OBLIGATOIRE — et le VPS doit alors imposer HTTPS.
+    """
+    host: str = '127.0.0.1'
+    port: int = 8787
+    origins: tuple = ('https://akikaya68.github.io',)
+
+
+def load_mt5_bridge_config(env=None, env_file=None):
+    e = dict(env) if env is not None else {}
+    if env is None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        e.update(load_env_file(env_file or os.path.join(here, '.env')))
+        e.update({k: v for k, v in os.environ.items() if k.startswith('MT5_BRIDGE_')})
+    host = (e.get('MT5_BRIDGE_HOST') or '127.0.0.1').strip()
+    try:
+        port = int(e.get('MT5_BRIDGE_PORT') or 8787)
+    except ValueError:
+        raise ConfigError('MT5_BRIDGE_PORT doit être un entier.')
+    if not (1 <= port <= 65535):
+        raise ConfigError('MT5_BRIDGE_PORT hors bornes (1-65535).')
+    remote = (e.get('MT5_BRIDGE_ALLOW_REMOTE') or '').strip() == '1'
+    loopback = host in ('127.0.0.1', 'localhost', '::1')
+    if not loopback and not remote:
+        raise ConfigError(
+            'MT5_BRIDGE_HOST non-local refusé : exposer le pont au-delà de 127.0.0.1 '
+            'exige MT5_BRIDGE_ALLOW_REMOTE=1 (et HTTPS côté VPS).')
+    origins = tuple(o.strip().rstrip('/')
+                    for o in (e.get('MT5_BRIDGE_ORIGINS') or
+                              'https://akikaya68.github.io').split(',') if o.strip())
+    return Mt5BridgeConfig(host=host, port=port, origins=origins)

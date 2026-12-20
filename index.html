@@ -329,8 +329,13 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   </div>
   <div class="card"><h2>Source de données</h2>
     <div class="field"><label for="src">Fournisseur (analyse en direct)</label>
-      <select id="src"><option value="deriv">Deriv WebSocket (public, sans clé)</option><option value="twelvedata">Twelve Data (clé requise)</option></select></div>
+      <select id="src"><option value="deriv">Deriv WebSocket (public, sans clé)</option><option value="twelvedata">Twelve Data (clé requise)</option><option value="welltrade">Welltrade — pont MT5 (backend requis)</option></select></div>
     <p class="hint">Le backtest utilise toujours Deriv.</p>
+  </div>
+  <div class="card"><h2>Pont Welltrade (MT5)</h2>
+    <div class="field"><label for="wt-url">URL du pont backend</label><input id="wt-url" type="url" placeholder="http://127.0.0.1:8787"></div>
+    <button class="btn" id="wt-save">Enregistrer</button><button class="btn" id="wt-test">Tester</button>
+    <p class="hint">Sur la machine du terminal MT5 Welltrade (Windows) : <code>python3 cli.py serve</code>. Lecture seule — aucun ordre n’est envoyé à Welltrade. Les noms d’instruments doivent correspondre à ceux de la fenêtre Market Watch de MT5.</p>
   </div>
   <div class="card"><h2>Twelve Data</h2>
     <div class="field"><label for="td-key">Clé API</label><input id="td-key" type="password" placeholder="Colle ta clé"></div>
@@ -467,7 +472,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 
 <script>
 /* ═══════════════ CONFIG ═══════════════ */
-const LS={td:'smc_td_key',tg:'smc_telegram',trades:'smc_trades',dark:'smc_dark',src:'smc_src',hist:'smc_history'};
+const LS={td:'smc_td_key',tg:'smc_telegram',trades:'smc_trades',dark:'smc_dark',src:'smc_src',wt:'smc_wt_url',hist:'smc_history'};
 const TD_API='https://api.twelvedata.com';
 const DERIV_WS='wss://api.derivws.com/trading/v1/options/ws/public';
 const SYMBOLS={
@@ -792,11 +797,28 @@ async function tdCandles(symbol,tf,count){
  return d.values.reverse().map(v=>({time:Math.floor(new Date(v.datetime).getTime()/1000),open:+v.open,high:+v.high,low:+v.low,close:+v.close}));
 }
 async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD_API+'/price?symbol='+encodeURIComponent(symbol)+'&apikey='+encodeURIComponent(k))).json();return d.price?+d.price:null;}catch(e){return null;}}
+/* ═══════════════ PONT WELLTRADE (MT5) : source lecture seule via backend cli.py serve ═══════════════ */
+const wtBase=()=>(load(LS.wt,'')||'').trim().replace(/\/+$/,'');
+const useMt5=()=>load(LS.src,'deriv')==='welltrade';
+async function wtCandles(symbol,tf,count){
+ const base=wtBase();if(!base)throw new Error('URL du pont Welltrade manquante (Réglages)');
+ let d;try{d=await (await fetch(base+'/api/candles?symbol='+encodeURIComponent(symbol)+'&tf='+encodeURIComponent(tf)+'&count='+count)).json();}
+ catch(e){throw new Error('Pont Welltrade injoignable ('+base+') — lance cli.py serve sur la machine MT5');}
+ if(d.error)throw new Error(d.error);
+ if(!Array.isArray(d.candles))throw new Error('Réponse du pont invalide');
+ return d.candles;
+}
+async function wtPrice(symbol){try{const c=await wtCandles(symbol,'M1',1);return c.length?c[c.length-1].close:null;}catch(e){return null;}}
 
 const useDeriv=()=>load(LS.src,'deriv')==='deriv';
-const getCandles=(s,tf,n)=>useDeriv()?derivCandles(s,tf,n):tdCandles(s,tf,n);
+const getCandles=(s,tf,n)=>useDeriv()?derivCandles(s,tf,n):(useMt5()?wtCandles(s,tf,n):tdCandles(s,tf,n));
 window.getCandles=getCandles; /* const ≠ propriété window : exposition requise pour smc-cascade, smc-mtf-bg, smc-dataset */
-const getPrice=s=>useDeriv()?derivPrice(s):tdPrice(s);
+const getPrice=s=>useDeriv()?derivPrice(s):(useMt5()?wtPrice(s):tdPrice(s));
+async function ensureSource(){
+ if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
+ if(useMt5()){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');return;}
+ if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
+}
 
 /* ═══════════════ MOTEUR SMC ═══════════════ */
 function swings(c,lb=3){
@@ -920,8 +942,7 @@ async function runAnalysis(){
  if($('an-scope').value!=='one')return runBatchAnalysis(batchList());
  const btn=$('analyze');btn.disabled=true;btn.textContent='Analyse en cours…';status('Chargement des données…');
  try{
-  if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
-  else if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
+  await ensureSource();
   const sym=$('symbol').value,mode=$('mtf').value;
   const tfs=mode==='h4h1m5'?['H4','H1','M5']:mode==='h4h1'?['H4','H1']:mode==='h1m15'?['H1','M15']:['H1','M15','M5'];
   const res={};let lastC=null;
@@ -1045,8 +1066,7 @@ function statsOf(trades,bal0,final,eqArr){
 async function runBacktest(){
  const btn=$('bt-run');btn.disabled=true;btn.textContent='⏳ En cours…';
  try{
-  if(useDeriv()){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
-  else if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
+  await ensureSource();
   const mode=$('bt-mode').value;
   const list=mode==='single'?[$('bt-symbol').value]:mode==='family'?(SYMBOLS[$('bt-family').value]||[]):[...document.querySelectorAll('.bt-cb:checked')].map(c=>c.value);
   if(!list.length)throw new Error('Aucun instrument sélectionné');
@@ -1765,8 +1785,17 @@ function initBacktestUI(){
 function initSettings(){
  $('src').value=load(LS.src,'deriv');
  $('src').addEventListener('change',async e=>{store(LS.src,e.target.value);
-  if(e.target.value==='deriv')await derivConnect();else await tdConnect();
-  startTicker();toast('Source : '+(useDeriv()?'Deriv':'Twelve Data'));});
+  if(e.target.value==='deriv')await derivConnect();
+  else if(e.target.value==='welltrade'){if(!wtBase())toast('Renseigne l’URL du pont Welltrade ci-dessous','warn');}
+  else await tdConnect();
+  startTicker();toast('Source : '+(useDeriv()?'Deriv':useMt5()?'Welltrade (pont MT5)':'Twelve Data'));});
+ $('wt-url').value=wtBase();
+ $('wt-save').onclick=()=>{const v=$('wt-url').value.trim().replace(/\/+$/,'');store(LS.wt,v);
+  toast(v?'URL du pont enregistrée ✓':'URL du pont effacée',v?'ok':'warn');};
+ $('wt-test').onclick=async()=>{const base=wtBase();if(!base)return toast('Renseigne l’URL du pont d’abord','warn');
+  try{const r=await (await fetch(base+'/api/health')).json();
+   toast(r&&r.ok?'Pont joignable ✓ — Welltrade MT5, lecture seule':(r&&r.error?('Pont : '+r.error):'Réponse inattendue du pont'),r&&r.ok?'ok':'err');}
+  catch(e){toast('Pont injoignable : '+base,'err');}};
  $('td-key').value=tdKey();
  $('td-save').onclick=async()=>{const v=$('td-key').value.trim();store(LS.td,v);if(!v)return toast('Clé supprimée','warn');toast(await tdConnect()?'Clé valide ✓':'Clé invalide','ok');};
  const tg=tgCfg();$('tg-token').value=tg.token||'';$('tg-chat').value=tg.chatId||'';if(tg.token&&tg.chatId)tgStartPolling();
@@ -2306,8 +2335,7 @@ async function mtfRun(){
   if(!sym){st.textContent='Choisis un instrument.';return;}
   st.textContent='Analyse multi-timeframe de '+sym+'…';
   try{
-    if(useDeriv()){ if(!await derivConnect()) throw new Error('Connexion Deriv impossible'); }
-    else if(!await tdConnect()) throw new Error('Clé Twelve Data invalide');
+    await ensureSource();
   }catch(e){st.textContent='Erreur données : '+e.message;return;}
 
   const keys=['SCALPING','INTRADAY','SWING'];
@@ -2406,7 +2434,7 @@ async function init(){
  $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
  $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const ok=await tgSendSignal({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr,rrNum:a.lv.rrNum},'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
  renderJournal();renderStats();
- if(useDeriv())await derivConnect();else await tdConnect();
+ if(useDeriv())await derivConnect();else if(!useMt5())await tdConnect();
  startTicker();
  setInterval(syncPrices,60*1000);
  setTimeout(syncPrices,5000);

@@ -4,6 +4,7 @@
 #   python3 cli.py token <CODE>             → échange le code (expire en ~1 min) contre les jetons
 #   python3 cli.py accounts                 → liste les comptes autorisés (démo/réel selon .env)
 #   python3 cli.py symbols [ACCOUNT_ID]     → liste les symboles du compte authentifié
+#   python3 cli.py serve [HOST] [PORT]      → pont WellTrade-MT5 (HTTP lecture seule) pour l'UI
 import json
 import os
 import sys
@@ -114,6 +115,34 @@ def main(argv):
             print('[ERREUR MCP] %s' % e)
             return 1
         finally:
+            tr.close()
+        return 0
+    if cmd == 'serve':
+        from bridge import WelltradeBridge
+        from config import load_mt5_bridge_config, load_mt5_config
+        from mt5.mcp_client import McpClient, StdioTransport, HttpTransport
+        from server import make_server
+        try:
+            m = load_mt5_config()
+            b = load_mt5_bridge_config()
+        except Exception as e:
+            print('CONFIG : %s' % e)
+            return 1
+        tr = StdioTransport(m.command) if m.transport == 'stdio' else HttpTransport(m.url)
+        from mt5.mcp_client import Mt5Market
+        bridge = WelltradeBridge(Mt5Market(McpClient(tr)))
+        httpd = make_server(bridge, b.host, b.port, b.origins)
+        print('Pont WellTrade-MT5 en écoute sur http://%s:%d (lecture seule, CORS : %s)'
+              % (b.host, b.port, ', '.join(b.origins) or '(aucune origine)'))
+        print('Endpoints : /api/health · /api/candles?symbol=…&tf=M5&count=300')
+        if b.host not in ('127.0.0.1', 'localhost', '::1'):
+            print('ATTENTION : écoute non-locale — impose HTTPS (reverse proxy) devant ce pont.')
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            httpd.server_close()
             tr.close()
         return 0
     print(__doc__)
