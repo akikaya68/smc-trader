@@ -69,3 +69,19 @@ class TestEnvFileEncoding(unittest.TestCase):
             self.assertTrue(cfg.read_only)
         finally:
             os.unlink(path)
+
+
+class TestMt5Preset(unittest.TestCase):
+    def test_preset_par_defaut_generic(self):
+        cfg = load_mt5_config({'MT5_MCP_COMMAND': 'x', 'MT5_MCP_TRANSPORT': 'stdio'})
+        self.assertEqual(cfg.preset, 'generic')
+
+    def test_preset_cloudmeru_lu(self):
+        cfg = load_mt5_config({'MT5_MCP_COMMAND': 'x', 'MT5_MCP_TRANSPORT': 'stdio',
+                               'MT5_MCP_PRESET': 'cloudmeru'})
+        self.assertEqual(cfg.preset, 'cloudmeru')
+
+    def test_preset_inconnu_refuse(self):
+        with self.assertRaises(ConfigError):
+            load_mt5_config({'MT5_MCP_COMMAND': 'x', 'MT5_MCP_TRANSPORT': 'stdio',
+                             'MT5_MCP_PRESET': 'nimporte'})
