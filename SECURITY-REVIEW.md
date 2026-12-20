@@ -376,3 +376,15 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 **Honnêteté** : ces positions sont du **paper trading** (journal simulé, capital de référence `smc_paper_cap`) — aucun ordre réel n'est envoyé chez le broker. La conversion `pending → open` suit les bougies du flux de données ; une position en attente non déclenchée est annulée après 24 h (R = 0).
 
 **Tests** : 101/101 (3 nouveaux tests de boutons : création automatique sans clic, anti-doublon au second cycle, interrupteur décoché = validation manuelle).
+
+## Walk-forward : sélection des instruments comme le backtest + cascade 3 styles
+
+**Demande** : le champ « Instruments (séparés par des virgules) » du Walk-forward devait ressembler aux paramètres du backtest (Mode + Instrument), pour faciliter une validation honnête avec les cascades.
+
+**Changement** (`smc-walkforward.js`) :
+- Le champ texte à virgules est remplacé par la même sélection que le backtest : **Mode** (Individuel / Famille / Groupe) avec liste déroulante d'instruments (mêmes familles, même catalogue), sélecteur de famille et cases à cocher « Groupe » avec compteur et Tout cocher/décocher. L'instrument du backtest préremplit le Walk-forward.
+- Nouvelle combinaison **🌐 Cascade 3 styles** (par défaut) : gèle les 5 TF (D1, H4, H1, M15, M5) et rejoue le walk-forward pour Tendance de fond (D1+H4+H1), Intraday (H1+M15) et Scalping (H1+M15+M5) sur le même jeu figé. Résultats : un verdict **par style** (badge de style sur chaque carte) + résumé « Cascade — X/3 style(s) validé(s) hors échantillon » par instrument. La règle d'honnêteté est inchangée : sous 100 trades OOS par style, pas de verdict.
+- Les anciennes combinaisons (D1+H4+H1, H4+H1, H1+M15, H1+M15+M5, H4+H1+M5) restent disponibles ; export/import du jeu figé inchangés.
+- Défauts défensifs : sélection vide et combinaison inconnue retombent sur Individuel / Cascade (vérifié par le harnais, qui ne simule pas les options sélectionnées du HTML).
+
+**Tests** : 105/105 (nouveau test de bout en bout dans le harnais de boutons : sélecteurs remplis comme le backtest, clic « Lancer le walk-forward » en cascade → verdicts par style affichés sans erreur).
