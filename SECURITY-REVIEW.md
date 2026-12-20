@@ -451,3 +451,21 @@ d'exécution, anti-doublon par clientOrderId). Aucun réseau, aucun ordre envoya
   d'ordres réel reste bloqué par la configuration (SMC_ALLOW_LIVE + activation Spotware).
 
 **Tests** : 46 tests Python verts, 102/102 tests Node du frontend (frontend non modifié).
+
+## Chantier Calculateur en arrière-plan
+
+**Changement** : l'onglet « 🧮 Calculateur » est retiré de la navigation ; le moteur de calcul
+de position (TradeCalc) reste chargé et passe en arrière-plan.
+
+**Sécurité** :
+- Le calcul se déclenche automatiquement quand un signal validé entre au journal (suivi auto ou
+  validation manuelle) ; il utilise les préférences déjà enregistrées (capital, risque, source).
+- Échec **silencieux** : si le service externe est injoignable, aucun lot n'est affiché et le
+  suivi de position n'est JAMAIS bloqué (testé) — le calcul est une aide, pas une dépendance.
+- Le panneau reste dans le DOM (masqué) : aucun id d'élément supprimé, aucun risque de
+  référence cassée dans le code existant.
+- Le remplissage réseau de la liste d'instruments au démarrage est supprimé (moins d'appels
+  externes au chargement).
+
+**Tests** : 104/104 (2 nouveaux : onglet retiré + panneau masqué + échec silencieux en null ;
+suivi auto non bloqué par l'échec du calcul). Syntaxe inline vérifiée (node --check).
