@@ -1,0 +1,72 @@
+# Configuration mono-utilisateur SMC TRADER PRO CFD.
+# Secrets LUS depuis l'environnement ou un fichier .env — JAMAIS dans le dépôt
+# ni dans GitHub Pages. Un seul cTrader ID : celui du propriétaire du VPS.
+import os
+from dataclasses import dataclass
+
+class ConfigError(Exception):
+    pass
+
+LIVE_CONFIRMATION = 'I_UNDERSTAND_REAL_MONEY'
+
+@dataclass(frozen=True)
+class Config:
+    client_id: str
+    client_secret: str
+    environment: str            # 'demo' | 'live'
+    redirect_uri: str = ''
+    access_token: str = ''
+    refresh_token: str = ''
+    account_id: int = 0
+    allow_live: bool = False
+
+def load_env_file(path):
+    """Parse un fichier .env minimal (CLÉ=VALEUR, # commentaires). Retourne un dict."""
+    out = {}
+    if not os.path.exists(path):
+        return out
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, _, value = line.partition('=')
+            out[key.strip()] = value.strip().strip('"').strip("'")
+    return out
+
+def load_config(env=None, env_file=None):
+    """Construit la Config depuis un dict (tests) ou l'environnement + .env optionnel."""
+    e = dict(env) if env is not None else {}
+    if env is None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        e.update(load_env_file(env_file or os.path.join(here, '.env')))
+        e.update({k: v for k, v in os.environ.items() if k.startswith('CTRADER_') or k.startswith('SMC_')})
+    cfg = Config(
+        client_id=e.get('CTRADER_CLIENT_ID', ''),
+        client_secret=e.get('CTRADER_CLIENT_SECRET', ''),
+        environment=(e.get('CTRADER_ENV') or 'demo').strip().lower(),
+        redirect_uri=e.get('CTRADER_REDIRECT_URI', ''),
+        access_token=e.get('CTRADER_ACCESS_TOKEN', ''),
+        refresh_token=e.get('CTRADER_REFRESH_TOKEN', ''),
+        account_id=int(e.get('CTRADER_ACCOUNT_ID') or 0),
+        allow_live=e.get('SMC_ALLOW_LIVE', '') == LIVE_CONFIRMATION,
+    )
+    validate(cfg)
+    return cfg
+
+def validate(cfg):
+    if not cfg.client_id or not cfg.client_secret:
+        raise ConfigError('CTRADER_CLIENT_ID et CTRADER_CLIENT_SECRET sont requis (fichier .env, jamais dans le dépôt).')
+    if cfg.environment not in ('demo', 'live'):
+        raise ConfigError("CTRADER_ENV doit valoir 'demo' ou 'live'.")
+    if cfg.environment == 'live' and not cfg.allow_live:
+        raise ConfigError(
+            "Compte RÉEL bloqué : définir SMC_ALLOW_LIVE=I_UNDERSTAND_REAL_MONEY pour autoriser "
+            "explicitement l'environnement réel. Le démo ne nécessite rien."
+        )
+
+def host_for(cfg):
+    """Hôte cTrader correspondant à l'environnement — import SDK paresseux (tests sans SDK)."""
+    from ctrader_open_api import EndPoints
+    return (EndPoints.PROTOBUF_DEMO_HOST if cfg.environment == 'demo'
+            else EndPoints.PROTOBUF_LIVE_HOST, EndPoints.PROTOBUF_PORT)

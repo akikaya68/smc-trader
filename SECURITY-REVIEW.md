@@ -393,3 +393,26 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 - Défauts défensifs : sélection vide et combinaison inconnue retombent sur Individuel / Cascade (vérifié par le harnais, qui ne simule pas les options sélectionnées du HTML).
 
 **Tests** : 102/102 (nouveau test de bout en bout dans le harnais de boutons : sélecteurs remplis comme le backtest, clic « Lancer le walk-forward » en cascade → verdicts par style affichés sans erreur). *Correction du registre : le total annoncé à la fusion de cette section était 102, pas 105 — erreur de compte rectifiée ici.*
+
+## Chantier Phase 2 cTrader — connecteur Python en lecture
+
+**Changement** : création de `backend/` (connecteur cTrader Open API, mono-utilisateur). Le backend
+n'est PAS servi par GitHub Pages : il s'exécutera sur le VPS de l'utilisateur uniquement.
+
+**Sécurité** :
+- Aucun secret dans le dépôt : `.env.example` seul est commité ; `backend/.gitignore` exclut `.env`,
+  `__pycache__/`, `*.pyc`.
+- CLIENT_SECRET et jetons OAuth vivent uniquement dans `backend/.env` sur le VPS.
+- Garde-fou live : `CTRADER_ENV=live` est refusé tant que `SMC_ALLOW_LIVE=I_UNDERSTAND_REAL_MONEY`
+  n'est pas posé explicitement (testé : `tests/test_config.py`).
+- Séparation démo/réel : en démo, tout compte marqué réel renvoyé par l'API est signalé et ignoré.
+- OAuth : le secret ne figure jamais dans l'URL d'autorisation (testé) ; le code (valide ~1 min)
+  est échangé côté serveur.
+- Limites de débit officielles (50 req/s général, 5 req/s historique) encadrées par un limiteur
+  à fenêtre glissante.
+- Note d'environnement : le SDK épingle `pyOpenSSL==24.1.0`, incompatible avec `cryptography`
+  récent ; `requirements.txt` force un couple cohérent (`pyopenssl>=26`, `cryptography>=44`,
+  vérifié en sandbox).
+
+**Tests** : 15 tests Python (`cd backend && python3 -m unittest discover tests -v`) + 102/102 tests
+Node du frontend (le frontend n'est pas modifié dans ce chantier).

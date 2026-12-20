@@ -318,6 +318,7 @@ direct non autorisé au portefeuille Deriv.
 Recommandation : ne pas modifier `index.html` et les modules existants avant la fin de l'audit ;
 construire ensuite un connecteur Python isolé, testé en démo, puis l'intégrer proprement.
 
+
 ## 22. Rapport d'audit de compatibilité (Phase 1) — 2026-12-20
 
 | Question | Réponse |
@@ -333,3 +334,35 @@ construire ensuite un connecteur Python isolé, testé en démo, puis l'intégre
 1. Vérifier visuellement la liste des instruments CFD dans cTrader (question 4).
 2. Enregistrer l'application sur le [portail Spotware](https://openapi.ctrader.com/) (cTrader ID, description SMC TRADER PRO, URL de redirection HTTPS) et récupérer `CLIENT_ID` / `CLIENT_SECRET` — le secret restera côté backend (`.env` sur le VPS), jamais dans le dépôt ni dans GitHub Pages.
 3. À décider avant la Phase 6 : hébergement du backend (VPS recommandé — GitHub Pages ne sert que le frontend statique).
+
+## 23. Décision mono-utilisateur (20 décembre 2026)
+
+L'application cTrader ne servira que le cTrader ID du propriétaire : pas de gestion multi-utilisateurs,
+pas de partage de compte, pas d'inscription. Conséquences techniques :
+
+- Configuration unique lue depuis `backend/.env` sur le VPS (CLIENT_ID/CLIENT_SECRET, jetons, compte).
+- Pas de table `users` ni de gestion de sessions multi-comptes ; le flux OAuth ne concerne qu'un compte.
+- Séparation démo/réel maintenue : `CTRADER_ENV=demo` par défaut, environnement réel refusé tant que
+  `SMC_ALLOW_LIVE=I_UNDERSTAND_REAL_MONEY` n'est pas posé explicitement dans le `.env`.
+- Aucun secret ne doit circuler dans la conversation ni être commité ; `.env` est ignoré par git.
+
+## 24. Phase 2 — connecteur Python en lecture (livrée)
+
+Structure : `backend/` (hors GitHub Pages, jamais exposée au frontend statique).
+
+- `backend/config.py` — configuration mono-utilisateur, lecture `.env` + environnement, garde-fou
+  environnement réel (`SMC_ALLOW_LIVE=I_UNDERSTAND_REAL_MONEY` requis pour `live`).
+- `backend/ctrader/auth.py` — OAuth 2.0 officiel : URL d'autorisation (client_id public uniquement),
+  échange de code (valide ~1 min) et renouvellement des jetons, via urllib standard.
+- `backend/ctrader/rate_limiter.py` — limiteur de débit à fenêtre glissante : 50 req/s général,
+  5 req/s historique (limites officielles), horloge injectable pour les tests.
+- `backend/ctrader/connector.py` — machine à états de lecture : auth application → comptes autorisés
+  → auth compte → liste des symboles. Garde-fou : en environnement démo, tout compte renvoyé comme
+  réel est signalé et ignoré. Imports SDK paresseux (tests sans Twisted ni réseau).
+- `backend/cli.py` — commandes VPS : `auth-url`, `token <CODE>`, `accounts`, `symbols [ACCOUNT_ID]`.
+- `backend/tests/` — 15 tests unitaires (config, OAuth, limiteur de débit) sans dépendance réseau.
+
+Reste à l'utilisateur : créer le compte démo dans l'espace Deriv cTrader, vérifier les instruments
+(audit question 4), enregistrer l'application sur https://openapi.ctrader.com/ puis exécuter le flux
+OAuth depuis un VPS. Aucun ordre n'est envoyé à ce stade : Phase 2 = lecture uniquement.
+
