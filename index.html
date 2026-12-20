@@ -118,6 +118,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card">
     <div class="grid2">
       <div class="field"><label for="symbol">Instrument</label><select id="symbol"></select></div>
+      <div class="field" id="an-wt-sym-wrap" hidden><label for="an-wt-symbol">Instrument Welltrade (nom exact du Market Watch MT5)</label><input id="an-wt-symbol" placeholder="copie-colle depuis la fenêtre Market Watch de MT5"></div>
       <div class="field"><label for="mtf">Multi-timeframe</label>
         <select id="mtf">
           <option value="h4h1">H4 + H1 — Tendance de fond</option>
@@ -817,6 +818,8 @@ const useDeriv=()=>load(LS.src,'deriv')==='deriv';
 const settingsSource=()=>useDeriv()?'deriv':(useMt5()?'welltrade':'twelvedata');
 const anSource=()=>{const el=$('an-source');const v=el?el.value:'auto';return (v&&v!=='auto')?v:settingsSource();};
 const anSrcShared=()=>{const s=anSource();return s==='both'?'deriv':s;};
+const usesWelltradeSrc=()=>anSource()==='welltrade'||anSource()==='both';
+const analysisSymbol=()=>{const v=(($('an-wt-symbol')||{}).value||'').trim();return usesWelltradeSrc()&&v?v:$('symbol').value;};
 const candlesFrom=(src,s,tf,n)=>src==='deriv'?derivCandles(s,tf,n):(src==='welltrade'?wtCandles(s,tf,n):tdCandles(s,tf,n));
 const getCandles=(s,tf,n)=>candlesFrom(anSrcShared(),s,tf,n);
 window.getCandles=getCandles; /* const ≠ propriété window : exposition requise pour smc-cascade, smc-mtf-bg, smc-dataset */
@@ -974,19 +977,22 @@ function renderSrcCompare(d,w,agree){
          :'<b class="down">❌ sources en désaccord : aucun signal journalisé</b>');
 }
 async function runAnalysisBoth(){
- const sym=$('symbol').value,mode=$('mtf').value;
+ const mode=$('mtf').value;
+ const dsym=$('symbol').value;
+ const wsym=analysisSymbol();
  if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');
  await ensureSource('deriv');
  status('Analyse Deriv…');
- const d=await analyzeSingle(sym,mode,'deriv');
+ const d=await analyzeSingle(dsym,mode,'deriv');
  status('Analyse Welltrade (pont MT5)…');
- const w=await analyzeSingle(sym,mode,'welltrade');
+ const w=await analyzeSingle(wsym,mode,'welltrade');
  const agree=d.fin.signal!=='ATTENDRE'&&d.fin.signal===w.fin.signal;
  const fin=agree?{...d.fin,conf:Math.min(d.fin.conf,w.fin.conf)}:{...d.fin,signal:'ATTENDRE',cls:'wait'};
- renderReport(d.res,fin,d.lv,d.price,sym+' · Deriv + Welltrade');
+ const label=(dsym===wsym)?dsym:dsym+' (Deriv) + '+wsym+' (Welltrade)';
+ renderReport(d.res,fin,d.lv,d.price,label);
  renderSrcCompare(d,w,agree);
- window.lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv:d.lv};
- if(fin.signal!=='ATTENDRE'){const _s={sym,signal:fin.signal,en:d.lv.en,sl:d.lv.sl,tp:d.lv.tp,conf:fin.conf,rr:d.lv.rr,rrNum:d.lv.rrNum};await sigToJournal(_s,'deriv+welltrade');autoTrackValidated(_s,'deriv+welltrade');}
+ window.lastAnalysis={ts:Date.now(),sym:dsym,signal:fin.signal,conf:fin.conf,lv:d.lv};
+ if(fin.signal!=='ATTENDRE'){const _s={sym:dsym,signal:fin.signal,en:d.lv.en,sl:d.lv.sl,tp:d.lv.tp,conf:fin.conf,rr:d.lv.rr,rrNum:d.lv.rrNum};await sigToJournal(_s,'deriv+welltrade');autoTrackValidated(_s,'deriv+welltrade');}
  toast(agree?'Double confirmation ✓ — '+fin.signal+' validé par Deriv et Welltrade':'Sources en désaccord : aucun signal journalisé',agree?'ok':'warn',4500);
 }
 async function runAnalysis(){
@@ -996,7 +1002,7 @@ async function runAnalysis(){
   const src=anSource();
   if(src==='both')return await runAnalysisBoth();
   await ensureSource(src);
-  const sym=$('symbol').value,mode=$('mtf').value;
+  const sym=analysisSymbol(),mode=$('mtf').value;
   const a=await analyzeSingle(sym,mode,src);
   const{res,syn,lv,price,fin,ok,why}=a;
   if(!ok)toast(why+' : signal annulé','warn',4500);
@@ -2458,6 +2464,8 @@ async function init(){
   $('an-fam-wrap').hidden=v!=='fam';
   const w=$('an-picks-wrap');if(w)w.hidden=v!=='wl';
  });
+ const syncWtSym=()=>{const w=$('an-wt-sym-wrap');if(w)w.hidden=!usesWelltradeSrc();};
+ $('an-source').addEventListener('change',syncWtSym);syncWtSym();
  $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
  $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrée ✓');};
