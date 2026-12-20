@@ -131,7 +131,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   </div>
   <div class="card">
     <div class="field"><label for="an-rr">R/R minimum accepté</label>
-      <input id="an-rr" type="number" value="2" min="0.5" max="20" step="0.1"></div>
+      <input id="an-rr" type="number" value="3" min="0.5" max="20" step="0.1"></div>
       <div class="field"><label for="an-conf">Confiance minimum (%)</label>
         <input id="an-conf" type="number" value="60" min="0" max="95" step="5"></div>
     <p class="hint">Tape le ratio que tu exiges : 2 = 1:2, 2.5 = 1:2,5, 3 = 1:3. Si le setup est inférieur, le signal devient ATTENDRE.</p>
@@ -973,7 +973,7 @@ async function analyzeSingle(sym,mode,src){
  const syn=synthesize(res,mode);if(!syn)throw new Error('Données insuffisantes');
  const price=lastC[lastC.length-1].close;
  const lv=levels(res,syn,price);
- const minRR=+$('an-rr').value||2;
+ const minRR=+$('an-rr').value||3;
  const _dec=window.SMC_DECIDE?window.SMC_DECIDE.decide(res,syn,price,window.SMC_DECIDE.settings({mtf:mode,minRR:minRR,minConf:(+$('an-conf').value||0)})):null;
  // Bug 8 : OB incohérent avec la zone (achat au sommet d'une premium) -> signal annulé
  const zoneWhy=lv.inval?'Order Block en zone opposée (premium pour un achat / discount pour une vente)':null;
@@ -1601,7 +1601,7 @@ async function runBatchAnalysis(list){
  try{
   if(anSrcShared()==='deriv'){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   else if(anSrcShared()==='welltrade'&&!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');
-  const minRR=+$('an-rr').value||2;
+  const minRR=+$('an-rr').value||3;
   const scanMode=(document.getElementById('an-scan-mode')||{}).value||'cascade';
   const cascadeOn=scanMode!=='classic'&&window.SMC_CASCADE&&typeof window.SMC_CASCADE.analyze==='function';
   BATCH.cancel=false;BATCH.running=true;

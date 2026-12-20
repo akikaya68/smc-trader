@@ -33,7 +33,7 @@
     const q = loadJSON('smc_quality', { maxRR: 5.1, minStop: 0.1, maxStop: 3 });
     return Object.assign({
       mtf: 'h1m15',
-      minRR: 2,
+      minRR: 3,
       minConf: 55,          // 0 = pas de filtre (Analyse historique n'en avait pas)
       riskPct: risk.risk > 0 && risk.risk <= 10 ? +risk.risk : 1,
       quality: q,

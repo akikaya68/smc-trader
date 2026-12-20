@@ -73,7 +73,7 @@
   /* ─────────────────────────── Configuration ───────────────────────────── */
   const CFG = () => Object.assign({
     mode: 'market', families: [], symbols: [],
-    mtf: 'h1m15', rr: 2, conf: 55, entry: 'market', auto: 'both',
+    mtf: 'h1m15', rr: 3, conf: 55, entry: 'market', auto: 'both',
     every: 15, maxPos: 3, filterATR: false, weekdaysOnly: true, hoursOnly: false,
     sessions: [7, 22], scopeLimit: 120,
     scanMode: 'cascade',
