@@ -80,3 +80,35 @@ test('mode « both » : les deux sources sont interrogées et la bannière compa
   assert.match(banner.innerHTML, /Deriv/, 'leg Deriv affiché');
   assert.match(banner.innerHTML, /Welltrade/, 'leg Welltrade affiché');
 });
+
+test('source « welltrade » : le nom exact saisi est envoyé au pont', async () => {
+  const a = await app();
+  const calls = [];
+  a.sandbox.localStorage.setItem('smc_wt_url', 'http://127.0.0.1:8787');
+  a.sandbox.fetch = async (url) => { calls.push(String(url)); return { json: async () => ({ candles: fakeCandles(200) }) }; };
+  a.doc.getElementById('an-source').value = 'welltrade';
+  a.doc.getElementById('an-wt-symbol').value = 'Volatility 50 (Welltrade)';
+  a.click('analyze');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur : ' + a.bootErrors.join(' | '));
+  const candleCalls = calls.filter((u) => u.includes('/api/candles'));
+  assert.ok(candleCalls.length > 0, 'le pont a été interrogé');
+  assert.ok(candleCalls.every((u) => u.includes('symbol=Volatility%2050%20(Welltrade)')),
+            'symbole exact transmis : ' + candleCalls[0]);
+  assert.ok(a.sandbox.lastAnalysis, 'analyse produite avec le nom exact');
+});
+
+test('mode « both » : Deriv reçoit l\'instrument du select, Welltrade le nom exact', async () => {
+  const a = await app();
+  const calls = [];
+  a.sandbox.localStorage.setItem('smc_wt_url', 'http://127.0.0.1:8787');
+  a.sandbox.fetch = async (url) => { calls.push(String(url)); return { json: async () => ({ candles: fakeCandles(200) }) }; };
+  a.doc.getElementById('an-source').value = 'both';
+  a.doc.getElementById('an-wt-symbol').value = 'VIX 50 WT';
+  a.click('analyze');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur : ' + a.bootErrors.join(' | '));
+  const wt = calls.filter((u) => u.includes('/api/candles') && u.includes('symbol=VIX%2050%20WT'));
+  assert.ok(wt.length > 0, 'jambe Welltrade avec le nom exact');
+  assert.ok(a.sandbox.lastAnalysis, 'analyse double produite');
+});
