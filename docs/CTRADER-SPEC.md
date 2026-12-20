@@ -384,3 +384,26 @@ Vérifié contre les tutoriels « Proxies and endpoints », « Establish a conne
   abonnement spots AVANT l'abonnement aux trendbars live, ticks historiques limités à 1 semaine par
   requête, P&L non réalisé via `ProtoOAGetPositionUnrealizedPnLReq` (≤ 50 req/s, rafraîchissement
   conseillé toutes les 2-3 s) — ces règles encadreront l'implémentation Phase 3.
+
+## 25. Phases 3 et 4 — Market Data et Risk Engine (code livré, validation API en attente)
+
+L'approbation Spotware de l'application étant en attente, la Phase 3 (Market Data) et la Phase 4
+(Risk Engine) sont livrées en **modules purs testables hors réseau**, à brancher sur la connexion
+dès l'activation de l'application.
+
+- `backend/ctrader/market_data.py` — conversion des prix relatifs (/100 000, arrondi aux décimales
+  du symbole), trendbar → OHLC (low + deltas), fenêtres de requêtes trendbars (limite conservatrice
+  de barres par requête), fenêtres de ticks ≤ 7 jours (limite officielle), conversion des évènements
+  spot (bid/ask optionnels). Périodes `ProtoOATrendbarPeriod` vérifiées dans le SDK : M1-M30, H1, H4,
+  H12, D1, W1, MN1 — tous les TF SMC (M5, M15, H1, H4, D1) sont disponibles ; H2/H6/H8 n'existent
+  pas dans l'API (l'analyse SMC ne les utilise pas).
+- `backend/ctrader/connector.py` — évènements `PROTO_OA_SPOT_EVENT` convertis et transmis via le
+  callback `on_spot` ; décimales par symbole mémorisées depuis la liste des symboles.
+- `backend/engine/risk.py` — Risk Engine : montant fixe ou pourcentage d'equity, volume =
+  risque / perte par lot (distance ÷ tick_size × tick_value), arrondi **au pas de volume vers le
+  bas** (jamais d'augmentation du risque), application des limites min/max du broker, refus motivé
+  (`RISQUE_MIN_DEPASSE`, `STOP_INVALIDE`, `SPEC_INVALIDE`) sans jamais forcer un ordre acceptable.
+
+**Tests** : 29 tests Python (dont 14 nouveaux pour Market Data et Risk Engine). Le calcul de marge et
+la conversion de devise inter-comptes seront branchés à la Phase 5 (exécution), avec les données
+réelles du compte. Rappel : aucun ordre n'est envoyé ; ce code ne fait que préparer lecture et calcul.

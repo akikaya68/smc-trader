@@ -17,10 +17,12 @@ class CtraderConnector:
       on_error(text)         — erreurs fatales
     """
 
-    def __init__(self, cfg, on_accounts=None, on_symbols=None, on_notice=None, on_error=None):
+    def __init__(self, cfg, on_accounts=None, on_symbols=None, on_notice=None, on_error=None,
+                 on_spot=None):
         self.cfg = cfg
         self.on_accounts = on_accounts
         self.on_symbols = on_symbols
+        self.on_spot = on_spot or (lambda p: None)
         self.on_notice = on_notice or (lambda t: None)
         self.on_error = on_error or (lambda t: None)
         self.limiter = RateLimiter(GENERAL_RPS)
@@ -28,6 +30,7 @@ class CtraderConnector:
         self._client = None
         self._account_authed = False
         self._heartbeat = None
+        self._digits_by_symbol = {}
 
     # ── SDK (imports paresseux) ─────────────────────────────────────────────
     def _sdk(self):
@@ -116,8 +119,12 @@ class CtraderConnector:
         elif pt == PT.PROTO_OA_SYMBOLS_LIST_RES:
             symbols = [{'id': s.symbolId, 'name': s.symbolName,
                         'digits': s.digits} for s in res.symbol]
+            self._digits_by_symbol = {s.symbolId: s.digits for s in res.symbol}
             if self.on_symbols:
                 self.on_symbols(symbols)
+        elif pt == PT.PROTO_OA_SPOT_EVENT:
+            from ctrader import market_data
+            self.on_spot(market_data.spot_to_prices(res, self._digits_by_symbol))
         elif pt == PT.PROTO_OA_ERROR_RES:
             self.on_error('Erreur cTrader : %s (code %s)' % (res.errorCode, res.errorCode))
 
