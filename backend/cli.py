@@ -20,11 +20,14 @@ def main(argv):
         print(__doc__)
         return 2
     cmd, rest = argv[0], argv[1:]
-    try:
-        cfg = load_config()
-    except ConfigError as e:
-        print('CONFIG : %s' % e)
-        return 1
+    if cmd in ('mt5-tools', 'mt5-candles', 'serve'):
+        cfg = None  # commandes WellTrade-MT5 : aucun identifiant cTrader requis
+    else:
+        try:
+            cfg = load_config()
+        except ConfigError as e:
+            print('CONFIG : %s' % e)
+            return 1
     if cmd == 'auth-url':
         print(ct_auth.build_auth_url(cfg))
         return 0
