@@ -359,5 +359,41 @@ create policy "strategy_configs_delete_own" on public.strategy_configs
 -- Vérification (à exécuter après le script) :
 --   select tablename, rowsecurity from pg_tables
 --    where schemaname = 'public' order by tablename;
---   → 20 lignes, rowsecurity = true partout.
+--   → 22 lignes, rowsecurity = true partout (20 du schéma + trades/signals de compatibilité).
 -- ============================================================================
+
+-- ============================================================================
+-- Tables de compatibilité (ajoutées après audit — 21 décembre 2026)
+-- Le module cloud existant de l'app (Réglages → URL/clé Supabase) attend
+-- `trades` (journal synchronisé) et `signals` (signaux poussés).
+-- ============================================================================
+
+create table if not exists public.trades (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  id         text not null,
+  data       jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+alter table public.trades enable row level security;
+create policy "trades_select_own" on public.trades for select using (user_id = auth.uid());
+create policy "trades_insert_own" on public.trades for insert with check (user_id = auth.uid());
+create policy "trades_update_own" on public.trades for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "trades_delete_own" on public.trades for delete using (user_id = auth.uid());
+
+create table if not exists public.signals (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  sym        text not null,
+  signal     text not null,
+  conf       numeric,
+  entry      numeric,
+  sl         numeric,
+  tp         numeric,
+  rr         text,
+  source     text,
+  created_at timestamptz not null default now()
+);
+alter table public.signals enable row level security;
+create policy "signals_select_own" on public.signals for select using (user_id = auth.uid());
+create policy "signals_insert_own" on public.signals for insert with check (user_id = auth.uid());
