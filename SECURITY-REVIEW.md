@@ -363,6 +363,11 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 
 **Tests** : 98/98 (7 nouveaux tests de boutons ; `node --check` inline et modules verts).
 
+## cTrader : cahier des charges enregistré (documentation seule)
+
+**Décision** : le cahier des charges « Intégration Deriv cTrader Open API » (v1.0, 2026-12-20) est enregistré comme référence permanente du projet dans [`docs/CTRADER-SPEC.md`](docs/CTRADER-SPEC.md). Aucun changement au code de l'application : l'audit de compatibilité (Phase 1) précède tout développement, et l'application actuelle reste en paper trading tant que le connecteur n'est pas construit et validé.
+
+**Points d'architecture à trancher plus tard** (notés dans le document) : hébergement du backend Python (le VPS, pas GitHub Pages), enregistrement de l'application chez Spotware, éligibilité cTrader du compte Deriv.
 ## Suivi automatique des setups validés (plus de validation manuelle)
 
 **Demande** : un signal déjà validé par les conditions (seuils confiance/R-R, cascade 3 styles, moteur de décision, garde-fous Telegram/IA) ne doit pas exiger un clic humain de plus pour être suivi. Il entre **directement au journal** comme position suivie.
@@ -387,4 +392,4 @@ Audit complet du moteur (structure, OB, FVG, sweeps, premium/discount, entrée/S
 - Les anciennes combinaisons (D1+H4+H1, H4+H1, H1+M15, H1+M15+M5, H4+H1+M5) restent disponibles ; export/import du jeu figé inchangés.
 - Défauts défensifs : sélection vide et combinaison inconnue retombent sur Individuel / Cascade (vérifié par le harnais, qui ne simule pas les options sélectionnées du HTML).
 
-**Tests** : 105/105 (nouveau test de bout en bout dans le harnais de boutons : sélecteurs remplis comme le backtest, clic « Lancer le walk-forward » en cascade → verdicts par style affichés sans erreur).
+**Tests** : 102/102 (nouveau test de bout en bout dans le harnais de boutons : sélecteurs remplis comme le backtest, clic « Lancer le walk-forward » en cascade → verdicts par style affichés sans erreur). *Correction du registre : le total annoncé à la fusion de cette section était 102, pas 105 — erreur de compte rectifiée ici.*
