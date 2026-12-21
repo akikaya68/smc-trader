@@ -77,9 +77,44 @@ class TestNormalisation(unittest.TestCase):
         out = normalize_candles(rows)
         self.assertEqual(out[0]['open'], 2.0)
 
-    def test_format_inconnu_refuse(self):
-        with self.assertRaises(McpError):
+    def test_format_inconnu_refuse_avec_extrait(self):
+        with self.assertRaises(McpError) as ctx:
             normalize_candles('pas des bougies')
+        self.assertIn('pas des bougies', str(ctx.exception))
+
+    def test_liste_de_listes_positionnelle_mt5(self):
+        rows = [[200, 1.1, 1.2, 1.0, 1.15, 10], [100, 1.0, 1.1, 0.9, 1.1, 5]]
+        out = normalize_candles(rows)
+        self.assertEqual([x['time'] for x in out], [100, 200])
+        self.assertEqual(out[0]['volume'], 5.0)
+        self.assertEqual(out[1]['close'], 1.15)
+
+    def test_format_en_colonnes(self):
+        cols = {'time': [1, 2], 'open': [1.0, 1.1], 'high': [1.2, 1.3],
+                'low': [0.9, 1.0], 'close': [1.1, 1.2], 'tick_volume': [5, 8]}
+        out = normalize_candles(cols)
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[0]['open'], 1.0)
+        self.assertEqual(out[1]['volume'], 8.0)
+
+    def test_wrapper_imbrique_result_data(self):
+        rows = {'result': {'data': [{'time': 1, 'open': 1, 'high': 2,
+                                     'low': 0.5, 'close': 1.5}]}}
+        out = normalize_candles(rows)
+        self.assertEqual(out[0]['close'], 1.5)
+
+    def test_wrapper_pandas_split(self):
+        rows = {'columns': ['time', 'open', 'high', 'low', 'close', 'volume'],
+                'index': [0, 1],
+                'data': [[1, 1.0, 1.2, 0.9, 1.1, 5], [2, 1.1, 1.3, 1.0, 1.2, 8]]}
+        out = normalize_candles(rows)
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[1]['high'], 1.3)
+
+    def test_texte_avec_json_prefixe(self):
+        out = normalize_candles('Résultat MT5: [{"time":1,"open":1,"high":2,"low":0.5,"close":1.5}]')
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]['close'], 1.5)
 
 class TestMt5Market(unittest.TestCase):
     def test_candles_bout_en_bout(self):
