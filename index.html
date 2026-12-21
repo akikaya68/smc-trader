@@ -94,6 +94,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 .disc{font-size:11px;color:var(--dim);text-align:center;margin-top:12px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="smc-store.js"></script>
 </head>
 <body>
 <header>
@@ -402,6 +403,9 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="field" style="margin-top:8px"><label for="cl-email">Adresse e-mail</label><input id="cl-email" type="email" placeholder="ton@email.com"></div>
     <button class="btn" id="cl-login">Recevoir le lien de connexion</button>
     <button class="btn" id="cl-logout">Déconnexion</button>
+    <button class="btn" id="cl-export" style="margin-top:8px">📦 Exporter mes données (sauvegarde JSON)</button>
+    <button class="btn" id="cl-import">⬆️ Importer mes données vers Supabase</button>
+    <div class="hint" id="cl-imp-status"></div>
     <div class="hint" id="cl-status">Non configuré</div>
   </div>
   <div class="card"><h2>Diagnostic symboles Deriv</h2>
@@ -1678,7 +1682,7 @@ async function clInit(){
   const {data}=await CL.sb.auth.getSession();
   CL.user=data.session?data.session.user:null;
   clStatus(CL.user?'Connecté : '+CL.user.email:'Non connecté — saisis ton e-mail');
-  if(CL.user)cloudTradesPull();
+  if(CL.user){cloudTradesPull();cloudRealtime();}
  }catch(e){clStatus('Erreur : '+e.message);}
 }
 async function clUser(){
@@ -1699,6 +1703,7 @@ async function clLogin(){
 }
 async function clLogout(){
  if(CL.sb)await CL.sb.auth.signOut();
+ if(CL.unsub){try{CL.unsub();}catch(e){}CL.unsub=null;}
  CL.user=null;clStatus('Déconnecté');
 }
 function cloudTradesSoon(){clearTimeout(CL.timer);CL.timer=setTimeout(cloudTradesPush,4000);}
@@ -1732,6 +1737,33 @@ async function cloudSignal(s,source){
  const {error}=await CL.sb.from('signals').insert({user_id:u.id,sym:s.sym,signal:s.signal,conf:s.conf,
   entry:s.en,sl:s.sl,tp:s.tp,rr:String(s.rr),source,created_at:new Date().toISOString()});
  if(error)console.warn('cloud signal :',error.message);
+}
+function cloudExport(){
+ if(!window.SMC_STORE)return toast('Module smc-store.js manquant','err');
+ const b=SMC_STORE.collectBackup((k)=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return localStorage.getItem(k)}});
+ download(JSON.stringify(b,null,1),'smc-backup-'+Date.now()+'.json','application/json');
+ toast('Sauvegarde téléchargée ✓ (toutes les données smc_*)');
+}
+async function cloudImportAll(){
+ const u=await clUser();
+ if(!u)return toast('Connecte-toi au cloud d\'abord (Réglages)','warn');
+ if(!window.SMC_STORE)return toast('Module smc-store.js manquant','err');
+ const st=$('cl-imp-status');if(st)st.textContent='Import en cours…';
+ const out=await SMC_STORE.importAll({
+  sb:CL.sb,userId:u.id,
+  getTrades:()=>load(LS.trades,[]),
+  getHistory:()=>load(LS.hist,[]),
+  getFindings:()=>{try{return (window.LOCAL_LEARNER?LOCAL_LEARNER.findings():[])}catch(e){return []}}
+ });
+ const msg='Import : '+out.trades+' trades · '+out.history+' analyses · '+out.findings+' trouvailles IA'
+  +(out.errors.length?' · ERREURS : '+out.errors.join(' ; '):' — ✓');
+ if(st)st.textContent=msg;
+ toast(out.errors.length?'Import partiel — voir le détail sous les boutons':'Import vers Supabase terminé ✓',out.errors.length?'warn':'ok');
+ renderJournal();renderStats();
+}
+function cloudRealtime(){
+ if(!window.SMC_STORE||CL.unsub)return;
+ CL.unsub=SMC_STORE.subscribeTrades(CL.sb,()=>{clearTimeout(CL.rt);CL.rt=setTimeout(cloudTradesPull,1500);});
 }
 /* ═══════════════ STATISTIQUES DÉTAILLÉES ═══════════════ */
 function renderDetailed(all){
@@ -2475,6 +2507,8 @@ async function init(){
  const cc=clCfg();$('cl-url').value=cc.url||'';$('cl-key').value=cc.key||'';
  $('cl-cfg').onclick=async()=>{store('smc_cloud',{url:$('cl-url').value.trim(),key:$('cl-key').value.trim()});CL.sb=null;await clInit();toast('Configuration cloud enregistrée ✓');};
  $('cl-login').onclick=clLogin;$('cl-logout').onclick=clLogout;
+ $('cl-export').onclick=cloudExport;
+ $('cl-import').onclick=cloudImportAll;
  $('cloud-sync').onclick=cloudSyncAll;
  clInit();
  $('an-family').innerHTML=Object.keys(SYMBOLS).map(k=>`<option>${esc(k)}</option>`).join('');
