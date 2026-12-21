@@ -141,7 +141,7 @@ create table if not exists public.analysis_history (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
   instrument text not null,
-  timeframe  text not null,
+  timeframe  text,
   summary    jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
