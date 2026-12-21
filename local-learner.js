@@ -178,6 +178,144 @@
   }
   function resetFindings() { store(FINDINGS_KEY, []); }
 
+  /* ═════════ Apprentissage trade par trade (Phase IA renforcée) ═════════
+   * Chaque trade clôturé produit une leçon immédiate : pourquoi SL, TP ou BE.
+   * Chaque leçon alimente des hypothèses testables (compteurs d'évidence).
+   * À chaque 100 trades clôturés : une conclusion confirme ou réfute les
+   * hypothèses émises, sur les statistiques réellement accumulées.
+   * Aucun contenu simulé : ce qui n'est pas prouvé est dit non concluant.   */
+
+  const EVIDENCE_KEY = 'smc_learner_evidence';
+  const LESSONS_KEY = 'smc_learner_lessons';
+  const MILESTONES_KEY = 'smc_learner_milestones';
+  const MILESTONE_EVERY = 100;
+
+  /* Hypothèses testables : la prédiction est évaluée par les compteur réels. */
+  const HYPOTHESES = [
+    { id: 'h_conf_low', label: 'Confiance < 60 % → issue défavorable (SL) plus fréquente', predict: 'sl' },
+    { id: 'h_conf_high', label: 'Confiance ≥ 75 % → TP plus fréquent', predict: 'tp' },
+    { id: 'h_rr_high', label: 'R/R ≥ 1:3 → moins de TP directs (plus de BE/timeout)', predict: 'not_tp' },
+    { id: 'h_stop_tight', label: 'Stop serré (< 0,25 % du prix) → BE plus fréquent', predict: 'be' },
+  ];
+
+  function evidence() { return load(EVIDENCE_KEY, { v: 1, n: 0, hyp: {}, seen: [] }); }
+  function lessons() { return load(LESSONS_KEY, []); }
+  function milestones() { return load(MILESTONES_KEY, []); }
+
+  function resetLearning() {
+    store(EVIDENCE_KEY, { v: 1, n: 0, hyp: {}, seen: [] });
+    store(LESSONS_KEY, []);
+    store(MILESTONES_KEY, []);
+  }
+
+  function bump(hyp, outcome) {
+    const h = hyp.hyp;
+    h[outcome] = (h[outcome] || 0) + 1;
+    h.n = (h.n || 0) + 1;
+  }
+
+  function learnFromTrade(t) {
+    if (!t) return null;
+    const outcome = t.result;
+    if (['tp', 'sl', 'be', 'timeout'].indexOf(outcome) < 0) return null;
+    const ev = evidence();
+    const tid = String(t.id);
+    if (ev.seen.indexOf(tid) >= 0) return null;
+
+    const conf = num(t.conf), rr = num(t.rr);
+    const entry = num(t.entry), sl = num(t.sl);
+    const stopPct = (Number.isFinite(entry) && Number.isFinite(sl) && entry > 0)
+      ? r2(Math.abs(entry - sl) / entry * 100) : NaN;
+
+    /* Causes observées (facteurs statistiques, jamais une certitude). */
+    const causes = [];
+    if (Number.isFinite(conf) && conf < 60) causes.push('confiance faible (< 60 %)');
+    if (Number.isFinite(conf) && conf >= 75) causes.push('confiance élevée (≥ 75 %)');
+    if (Number.isFinite(rr) && rr >= 3) causes.push('R/R ambitieux (≥ 1:3)');
+    if (Number.isFinite(rr) && rr > 0 && rr < 1.5) causes.push('R/R court (< 1:1,5)');
+    if (Number.isFinite(stopPct) && stopPct < 0.25) causes.push('stop très serré (< 0,25 % du prix)');
+    if (Number.isFinite(stopPct) && stopPct > 1) causes.push('stop large (> 1 % du prix)');
+    if (t.backtest) causes.push('issu d\'un backtest (simulation, hors évidence réelle)');
+    const base = outcome === 'tp' ? 'objectif atteint'
+      : outcome === 'sl' ? 'le prix a atteint l\'invalidation (SL)'
+      : outcome === 'be' ? 'sortie break-even (palier de sécurité touché)'
+      : 'clôture sans objectif (timeout)';
+    const lesson = {
+      id: 'lesson:' + tid, tradeId: tid, outcome, R: rOf(t), ts: Date.now(),
+      instrument: t.instrument || null, direction: t.direction || null,
+      source: t.source || null, backtest: !!t.backtest,
+      stopPct: Number.isFinite(stopPct) ? stopPct : null,
+      causes: causes.length ? causes : ['aucun facteur marquant (profil neutre)'],
+      note: base + ' — observation statistique, pas une certitude.',
+    };
+
+    /* Évidence : uniquement les trades RÉELS (backtests exclus, §théorique≠réel). */
+    if (!t.backtest) {
+      ev.n += 1;
+      ev.seen.push(tid);
+      if (ev.seen.length > 2000) ev.seen = ev.seen.slice(-2000);
+      if (!ev.hyp) ev.hyp = {};
+      for (const H of HYPOTHESES) {
+        ev.hyp[H.id] = ev.hyp[H.id] || { n: 0, tp: 0, sl: 0, be: 0, other: 0 };
+        if (H.id === 'h_conf_low' && !(Number.isFinite(conf) && conf < 60)) continue;
+        if (H.id === 'h_conf_high' && !(Number.isFinite(conf) && conf >= 75)) continue;
+        if (H.id === 'h_rr_high' && !(Number.isFinite(rr) && rr >= 3)) continue;
+        if (H.id === 'h_stop_tight' && !(Number.isFinite(stopPct) && stopPct < 0.25)) continue;
+        const bucket = outcome === 'tp' || outcome === 'sl' || outcome === 'be' ? outcome : 'other';
+        bumpOutcome(ev.hyp[H.id], bucket);
+      }
+      store(EVIDENCE_KEY, ev);
+      if (ev.n > 0 && ev.n % MILESTONE_EVERY === 0) milestone(ev);
+    }
+
+    const ls = lessons();
+    ls.unshift(lesson);
+    store(LESSONS_KEY, ls.slice(0, 200));
+    return lesson;
+  }
+
+  function bumpOutcome(h, bucket) { h[bucket] = (h[bucket] || 0) + 1; h.n = (h.n || 0) + 1; }
+
+  /* Évaluation d'une hypothèse : écart ≥ 15 points et n ≥ 30 pour conclure. */
+  function evaluateHypothesis(H, h) {
+    if (!h || h.n < 30) return { state: 'non_conclue', detail: 'échantillon insuffisant (' + (h ? h.n : 0) + ' < 30)' };
+    const rate = (k) => h.n ? Math.round((h[k] || 0) / h.n * 100) : 0;
+    const tp = rate('tp'), sl = rate('sl'), be = rate('be');
+    let predicted, opposite;
+    if (H.predict === 'sl') { predicted = sl; opposite = tp + be; }
+    else if (H.predict === 'tp') { predicted = tp; opposite = sl + be; }
+    else if (H.predict === 'not_tp') { predicted = sl + be; opposite = tp; }
+    else { predicted = be; opposite = tp; }
+    if (predicted - opposite >= 15) return { state: 'confirmee', detail: 'taux prédit ' + predicted + ' % vs ' + opposite + ' % sur ' + h.n + ' trades' };
+    if (opposite - predicted >= 15) return { state: 'refusee', detail: 'le contraire observé : ' + opposite + ' % vs ' + predicted + ' % sur ' + h.n + ' trades' };
+    return { state: 'non_conclue', detail: 'écart trop faible (' + predicted + ' % vs ' + opposite + ' % sur ' + h.n + ' trades)' };
+  }
+
+  function milestone(ev) {
+    const num = ev.n / MILESTONE_EVERY;
+    const conclusions = HYPOTHESES.map((H) => {
+      const r = evaluateHypothesis(H, ev.hyp[H.id]);
+      return { id: H.id, label: H.label, state: r.state, detail: r.detail };
+    });
+    const confirmed = conclusions.filter((c) => c.state === 'confirmee').length;
+    const refuted = conclusions.filter((c) => c.state === 'refusee').length;
+    const ms = { n: num, ts: Date.now(), conclusions };
+    const all = milestones();
+    all.push(ms);
+    store(MILESTONES_KEY, all.slice(-50));
+
+    const f = findings();
+    f.push({
+      id: 'conclusion:m' + num,
+      title: 'Conclusion après ' + ev.n + ' trades (' + confirmed + ' confirmée(s), ' + refuted + ' réfutée(s))',
+      stat: conclusions.map((c) => c.label + ' → ' + c.state.replace('_', ' ') + ' (' + c.detail + ')').join(' ; '),
+      action: 'Confirmer chaque hypothèse retenue en backtest/walk-forward avant tout changement de règle.',
+      severity: confirmed ? 'warn' : 'info', status: 'new', ts: Date.now(),
+    });
+    store(FINDINGS_KEY, f.slice(-100));
+    return ms;
+  }
+
   function bucketTable(dims) {
     const keys = Object.keys(dims);
     if (!keys.length) return '<div class="empty">Aucune dimension</div>';
@@ -223,6 +361,22 @@
       html += '<h3>📊 Par R planifié</h3>' + bucketTable(rep.dims.byRR);
       html += '<h3>📊 Par direction</h3>' + bucketTable(rep.dims.byDirection);
       html += '<h3>📊 Par instrument</h3>' + bucketTable(rep.dims.byInstrument);
+      const ev = evidence();
+      const rest = MILESTONE_EVERY - (ev.n % MILESTONE_EVERY);
+      const ms = milestones();
+      const last = ms.length ? ms[ms.length - 1] : null;
+      html += '<h3>🧭 Apprentissage continu</h3>'
+        + '<div class="hint">' + ev.n + ' trades réels appris · prochaine conclusion dans ' + rest + ' trade(s) (à chaque ' + MILESTONE_EVERY + ')</div>'
+        + (last ? '<div class="hint">Dernière conclusion (après ' + last.n * MILESTONE_EVERY + ' trades) : '
+          + last.conclusions.map((c) => c.id + ' ' + c.state.replace('_', ' ')).join(' · ') + '</div>' : '')
+        + '<div class="hint">Hypothèses suivies : ' + HYPOTHESES.map((H) => H.label).join(' · ') + '</div>';
+      const ls = lessons();
+      if (ls.length) {
+        html += '<h3>🎓 Dernières leçons (trade par trade)</h3>' + ls.slice(0, 5).map((l) =>
+          '<div class="trade"><div class="t1">' + esc(l.outcome.toUpperCase()) + ' · R ' + (Number.isFinite(l.R) ? l.R : '—')
+          + (l.backtest ? ' · <span class="tag">backtest</span>' : '') + '</div>'
+          + '<div class="hint">' + esc(l.causes.join(' ; ')) + '</div></div>').join('');
+      }
       html += '<div class="hint">🧠 IA locale : statistiques calculées dans ton navigateur, à partir de ton journal uniquement. '
             + 'Aucune donnée envoyée, aucune règle modifiée automatiquement, pas un conseil financier.</div>';
     }
@@ -235,5 +389,7 @@
     if (outEl) render(outEl);
   }
 
-  W.LOCAL_LEARNER = { MIN_SAMPLE, MIN_TOTAL, analyze, render, findings, setStatus, remember, resetFindings, setStatusAndRender };
+  W.LOCAL_LEARNER = { MIN_SAMPLE, MIN_TOTAL, MILESTONE_EVERY, HYPOTHESES,
+                      analyze, render, findings, setStatus, remember, resetFindings, setStatusAndRender,
+                      learnFromTrade, evidence, lessons, milestones, resetLearning, evaluateHypothesis };
 })();
