@@ -40,13 +40,14 @@ test('bouton « 🌐 Relancer la cascade » (#cascade-run) : la cascade se termi
   assert.deepEqual(a.bootErrors, [], 'aucune erreur pendant la cascade : ' + a.bootErrors.join(' | '));
 });
 
-test('recherche auto : « ▶️ Démarrer / ⏹ Arrêter » (#an-scan-toggle) démarre puis arrête le cycle', async () => {
+test('recherche auto : active dès le démarrage, « ⏹ Arrêter / ▶️ Démarrer » bascule', async () => {
   const a = await app();
+  assert.equal(a.sandbox.anAutoRunning(), true, 'recherche auto démarrée automatiquement au chargement');
+  assert.match(a.doc.getElementById('an-scan-state').textContent, /Actif/, 'état peint : Actif dès le boot');
   a.click('an-scan-toggle');
-  assert.equal(a.sandbox.anAutoRunning(), true, 'recherche auto active après Démarrer');
-  assert.match(a.doc.getElementById('an-scan-state').textContent, /Actif/, 'état peint : Actif');
+  assert.equal(a.sandbox.anAutoRunning(), false, 'recherche auto arrêtée après clic sur Arrêter');
   a.click('an-scan-toggle');
-  assert.equal(a.sandbox.anAutoRunning(), false, 'recherche auto arrêtée après le second clic');
+  assert.equal(a.sandbox.anAutoRunning(), true, 'recherche auto relancée après clic sur Démarrer');
 });
 
 test('scan en mode cascade : runBatchAnalysis analyse chaque instrument dans les 3 styles et journalise les setups', async () => {
@@ -60,7 +61,7 @@ test('scan en mode cascade : runBatchAnalysis analyse chaque instrument dans les
   if (table.includes('✅ journal')) {
     const trades = JSON.parse(a.sandbox.localStorage.getItem('smc_trades') || '[]');
     assert.ok(trades.length >= 1, 'setup validé tracé au journal');
-    assert.ok(trades.some((t) => t.style && /Tendance de fond|Intraday|Scalping/.test(t.style)), 'type de trade porté par l\'entrée du journal');
+    assert.ok(trades.some((t) => t.style && /Tendance de fond|Swing|Intraday|Scalping/.test(t.style)), 'type de trade porté par l\'entrée du journal');
   }
 });
 

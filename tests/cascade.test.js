@@ -21,13 +21,15 @@ function cascade() {
 }
 
 /* ── Styles ────────────────────────────────────────────────────────────────── */
-test('STYLES : les 3 styles avec leurs timeframes, du plus large au plus fin', () => {
+test('STYLES : les 4 styles avec leurs timeframes, du plus large au plus fin', () => {
   const C = cascade();
-  assert.equal(C.ORDER.join(','), 'fond,intraday,scalping');
+  assert.equal(C.ORDER.join(','), 'fond,swing,intraday,scalping');
   assert.equal(C.STYLES.fond.tfs.join(','), 'D1,H4,H1');
+  assert.equal(C.STYLES.swing.tfs.join(','), 'H4,H1,M15');
   assert.equal(C.STYLES.intraday.tfs.join(','), 'H1,M15');
   assert.equal(C.STYLES.scalping.tfs.join(','), 'H1,M15,M5');
   assert.equal(C.styleLabel('fond'), 'Tendance de fond');
+  assert.equal(C.styleLabel('swing'), 'Swing');
   assert.equal(C.styleLabel('intraday'), 'Intraday');
   assert.equal(C.styleLabel('scalping'), 'Scalping');
 });
@@ -51,6 +53,23 @@ test('synthesize : pondération d1h4h1 — direction du D1 prédomine', () => {
   assert.equal(out.conf, 58, 'confiance calculée avec les poids D1 .5 / H4 .3 / H1 .2');
   const allBull = synthesize({ D1: { dir: 'bullish', strength: 70 }, H4: { dir: 'bullish', strength: 65 }, H1: { dir: 'bullish', strength: 60 } }, 'd1h4h1');
   assert.equal(allBull.signal, 'ACHAT');
+});
+
+/* ── synthesize (inline index.html) : mode swing h4h1m15, le H4 domine ────── */
+test('synthesize : pondération h4h1m15 — le H4 prédomine, le M15 pèse le moins', () => {
+  const html = read('index.html');
+  const start = html.indexOf('function synthesize(res,mode){');
+  const end = html.indexOf('\nfunction levels', start);
+  const ctx = { console };
+  vm.createContext(ctx);
+  vm.runInContext(html.slice(start, end) + '\nthis.synthesize = synthesize;', ctx);
+  const mixed = {
+    H4: { dir: 'bearish', strength: 90 },
+    H1: { dir: 'bullish', strength: 20 },
+    M15: { dir: 'bullish', strength: 20 },
+  };
+  const out = ctx.synthesize(mixed, 'h4h1m15');
+  assert.equal(out.signal, 'VENTE', 'H4 baissier domine H1+M15 haussiers faibles (poids .45/.35/.20)');
 });
 
 /* ── dedupeSignals ─────────────────────────────────────────────────────────── */
