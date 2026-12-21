@@ -326,6 +326,100 @@
     return ms;
   }
 
+  /* ═══ Conseil d'agents (inspiré des architectures multi-agents locaux) ═══
+     Quatre agents déterministes analysent le journal sous un angle propre et
+     un modérateur synthétise. Chaque agent cite ses effectifs (traçabilité) et
+     refuse de conclure sans données suffisantes. Aucune prédiction, aucune
+     donnée inventée : tout vient des trades réels du journal. */
+
+  function median(xs) {
+    const v = xs.slice().sort((a, b) => a - b);
+    const n = v.length;
+    if (!n) return NaN;
+    return n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+  }
+
+  function agentHistorique(trades) {
+    const by = {};
+    let total = 0;
+    for (const t of trades) {
+      if (!t || ['tp', 'sl', 'timeout'].indexOf(t.result) < 0) continue;
+      const k = t.instrument || 'inconnu';
+      by[k] = by[k] || { n: 0, tp: 0, sumR: 0 };
+      by[k].n += 1; total += 1;
+      if (t.result === 'tp') by[k].tp += 1;
+      by[k].sumR += Number.isFinite(num(t.R)) ? num(t.R) : 0;
+    }
+    const rows = Object.keys(by).map((k) => ({ k, ...by[k], wr: Math.round(by[k].tp / by[k].n * 100) }))
+      .sort((a, b) => b.n - a.n).slice(0, 3);
+    if (!rows.length) return { id: 'historique', name: 'Agent Historique', verdict: 'insuffisant', detail: 'aucun trade clôturé dans le journal (n=0)' };
+    const det = rows.map((r) => r.k + ' : ' + r.n + ' trades, WR ' + r.wr + ' %, R moyen ' + r2(r.sumR / r.n)).join(' ; ');
+    return { id: 'historique', name: 'Agent Historique', verdict: total >= 20 ? 'info' : 'insuffisant', detail: 'journal, ' + total + ' trades clôturés — ' + det };
+  }
+
+  function agentRisque(trades) {
+    const rows = trades.filter((t) => t && ['tp', 'sl', 'timeout'].indexOf(t.result) >= 0
+      && Number.isFinite(num(t.R)) && Number.isFinite(num(t.rr)) && num(t.rr) > 0);
+    if (rows.length < 20) return { id: 'risque', name: 'Agent Risque', verdict: 'insuffisant', detail: 'seulement ' + rows.length + ' trades avec R réalisé et R/R planifié (minimum 20)' };
+    const avgR = rows.reduce((s, t) => s + num(t.R), 0) / rows.length;
+    const avgRR = rows.reduce((s, t) => s + num(t.rr), 0) / rows.length;
+    const ratio = avgRR ? avgR / avgRR : 0;
+    const det = 'R réalisé moyen ' + r2(avgR) + ' vs R/R planifié moyen ' + r2(avgRR) + ' (n=' + rows.length + ')';
+    if (avgR < 0 && ratio < 0.5) return { id: 'risque', name: 'Agent Risque', verdict: 'warn', detail: det + ' — le R réalisé est très inférieur au plan : objectifs rarement atteints, revois la sélection des entrées' };
+    if (ratio < 0.5) return { id: 'risque', name: 'Agent Risque', verdict: 'warn', detail: det + ' — moins de la moitié du R planifié est capté' };
+    return { id: 'risque', name: 'Agent Risque', verdict: 'info', detail: det };
+  }
+
+  function agentRegime(trades) {
+    const stops = trades.filter((t) => t && ['tp', 'sl', 'timeout', 'be'].indexOf(t.result) >= 0)
+      .map((t) => {
+        const e = num(t.entry), s = num(t.sl);
+        return (Number.isFinite(e) && Number.isFinite(s) && e > 0) ? Math.abs(e - s) / e * 100 : NaN;
+      }).filter(Number.isFinite);
+    if (stops.length < 30) return { id: 'regime', name: 'Agent Régime', verdict: 'insuffisant', detail: stops.length + ' stops mesurables (minimum 30) — largeur de stop = proxy de volatilité' };
+    const recent = median(stops.slice(-15));
+    const older = median(stops.slice(-30, -15));
+    if (!Number.isFinite(older) || older === 0) return { id: 'regime', name: 'Agent Régime', verdict: 'info', detail: 'volatilité stable (référence antérieure indisponible), stop médian ' + r2(recent) + ' %' };
+    const ratio = recent / older;
+    const det = 'stop médian récent ' + r2(recent) + ' % vs antérieur ' + r2(older) + ' % (15 vs 15 derniers trades)';
+    if (ratio > 1.5) return { id: 'regime', name: 'Agent Régime', verdict: 'warn', detail: det + ' — volatilité en hausse : les stops serrés deviennent plus vulnérables' };
+    if (ratio < 0.67) return { id: 'regime', name: 'Agent Régime', verdict: 'info', detail: det + ' — volatilité en baisse : contextes stop serré plus favorables en théorie (à vérifier par tes statistiques)' };
+    return { id: 'regime', name: 'Agent Régime', verdict: 'info', detail: det + ' — régime stable' };
+  }
+
+  function agentMemoire() {
+    const ms = milestones();
+    if (!ms.length) return { id: 'memoire', name: 'Agent Mémoire', verdict: 'insuffisant', detail: 'aucune conclusion encore émise (la première viendra au trade réel n°' + MILESTONE_EVERY + ')' };
+    const last = ms[ms.length - 1];
+    const c = last.conclusions.filter((x) => x.state === 'confirmee').map((x) => x.id);
+    const r = last.conclusions.filter((x) => x.state === 'refusee').map((x) => x.id);
+    const det = 'conclusion n°' + last.n + ' (après ' + last.n * MILESTONE_EVERY + ' trades réels) : '
+      + (c.length ? 'confirmée(s) ' + c.join(', ') + ' — ' : '')
+      + (r.length ? 'réfutée(s) ' + r.join(', ') : '')
+      + (!c.length && !r.length ? 'aucune hypothèse statistiquement tranchée à ce stade' : '');
+    return { id: 'memoire', name: 'Agent Mémoire', verdict: c.length ? 'warn' : 'info', detail: det };
+  }
+
+  function council(trades, report) {
+    const rep = report || analyze(trades);
+    const agents = [agentHistorique(trades), agentRisque(trades), agentRegime(trades), agentMemoire()];
+    const warns = agents.filter((a) => a.verdict === 'warn').length;
+    const ready = agents.filter((a) => a.verdict !== 'insuffisant').length;
+    const summary = rep.insufficient
+      ? 'Journal insuffisant (' + rep.scored + ' trades évalués) : le conseil reste en observation, aucune conclusion inventée.'
+      : ready + ' agent(s) sur 4 ont assez de données · ' + warns + ' alerte(s) · les agents observent, ils ne prédisent pas.';
+    return { agents, summary, ts: Date.now() };
+  }
+
+  function councilHtml(c) {
+    const tag = (v) => v === 'warn' ? '<span class="tag bear">ALERTE</span>'
+      : v === 'insuffisant' ? '<span class="tag">DONNÉES INSUFFISANTES</span>'
+      : '<span class="tag bull">OK</span>';
+    return '<div class="hint">' + esc(c.summary) + '</div>'
+      + c.agents.map((a) => '<div class="trade"><div class="t1"><span>' + esc(a.name) + '</span>' + tag(a.verdict) + '</div>'
+        + '<div class="hint">' + esc(a.detail) + '</div></div>').join('');
+  }
+
   function bucketTable(dims) {
     const keys = Object.keys(dims);
     if (!keys.length) return '<div class="empty">Aucune dimension</div>';
@@ -371,6 +465,7 @@
       html += '<h3>📊 Par R planifié</h3>' + bucketTable(rep.dims.byRR);
       html += '<h3>📊 Par direction</h3>' + bucketTable(rep.dims.byDirection);
       html += '<h3>📊 Par instrument</h3>' + bucketTable(rep.dims.byInstrument);
+      html += '<h3>🏛️ Conseil des agents</h3>' + councilHtml(council(load('smc_trades', []), rep));
       const ev = evidence();
       const rest = MILESTONE_EVERY - (ev.n % MILESTONE_EVERY);
       const ms = milestones();
@@ -401,5 +496,6 @@
 
   W.LOCAL_LEARNER = { MIN_SAMPLE, MIN_TOTAL, MILESTONE_EVERY, HYPOTHESES,
                       analyze, render, findings, setStatus, remember, resetFindings, setStatusAndRender,
-                      learnFromTrade, evidence, lessons, milestones, resetLearning, evaluateHypothesis };
+                      learnFromTrade, evidence, lessons, milestones, resetLearning, evaluateHypothesis,
+                      council, agentHistorique, agentRisque, agentRegime, agentMemoire };
 })();

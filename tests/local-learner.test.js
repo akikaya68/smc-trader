@@ -230,3 +230,60 @@ test('progression affichée : prochaine conclusion dans 100 - n', () => {
   assert.equal(L.MILESTONE_EVERY - (L.evidence().n % L.MILESTONE_EVERY), 60);
   assert.equal(L.milestones().length, 0, 'pas de conclusion avant 100');
 });
+
+/* ═══ Conseil des agents (multi-agents, inspiré des architectures locales type Voanh) ═══ */
+
+test('council : journal vide → tous les agents refusent de conclure (traçabilité n=0)', () => {
+  const { L } = makeLearnSandbox();
+  const c = L.council([]);
+  assert.equal(c.agents.length, 4, 'quatre agents');
+  for (const a of c.agents) assert.equal(a.verdict, 'insuffisant', a.id + ' refuse sans données');
+  assert.match(c.summary, /aucune conclusion inventée/);
+});
+
+test('council : agents Historique/Risque/Régime produisent des verdicts traçables', () => {
+  const { L } = makeLearnSandbox();
+  const trades = [];
+  for (let i = 0; i < 30; i++) trades.push(makeTrade({ id: 5000 + i, instrument: 'EUR/USD', result: i < 15 ? 'tp' : 'sl', R: i < 15 ? 2 : -1, rr: 2, entry: 1.1, sl: 1.095 }));
+  const c = L.council(trades);
+  const hist = c.agents.find((a) => a.id === 'historique');
+  assert.equal(hist.verdict, 'info');
+  assert.match(hist.detail, /EUR\/USD : 30 trades, WR 50 %/, 'effectifs cités');
+  const risk = c.agents.find((a) => a.id === 'risque');
+  assert.match(risk.detail, /n=30/, 'R réalisé vs planifié avec effectif');
+  const reg = c.agents.find((a) => a.id === 'regime');
+  assert.equal(reg.verdict, 'info');
+  assert.match(reg.detail, /régime stable/);
+  assert.match(c.summary, /les agents observent, ils ne prédisent pas/);
+});
+
+test('council : Agent Risque alerte quand le R réalisé est très inférieur au plan', () => {
+  const { L } = makeLearnSandbox();
+  const trades = [];
+  for (let i = 0; i < 25; i++) trades.push(makeTrade({ id: 6000 + i, result: 'sl', R: -1, rr: 3, entry: 1.1, sl: 1.095 }));
+  const risk = L.council(trades).agents.find((a) => a.id === 'risque');
+  assert.equal(risk.verdict, 'warn', 'R moyen -1 vs plan 3 → alerte');
+});
+
+test('council : Agent Régime alerte sur un changement de volatilité', () => {
+  const { L } = makeLearnSandbox();
+  const trades = [];
+  for (let i = 0; i < 30; i++) {
+    const wide = i >= 15;
+    trades.push(makeTrade({ id: 7000 + i, result: 'sl', entry: 100, sl: wide ? 95 : 99.8 }));
+  }
+  const reg = L.council(trades).agents.find((a) => a.id === 'regime');
+  assert.equal(reg.verdict, 'warn', 'stops 5 % vs 0,2 % → volatilité en hausse');
+});
+
+test('council : Agent Mémoire reflète les conclusions du jalonnement', () => {
+  const { L } = makeLearnSandbox();
+  let mem = L.council([]).agents.find((a) => a.id === 'memoire');
+  assert.equal(mem.verdict, 'insuffisant', 'pas de conclusion avant 100 trades réels');
+  let id = 8000;
+  for (let i = 0; i < 60; i++) L.learnFromTrade(makeTrade({ id: id++, result: i < 48 ? 'sl' : 'tp', conf: 50, rr: 1 }));
+  for (let i = 0; i < 40; i++) L.learnFromTrade(makeTrade({ id: id++, result: i < 8 ? 'sl' : 'tp', conf: 80, rr: 1 }));
+  mem = L.council([]).agents.find((a) => a.id === 'memoire');
+  assert.equal(mem.verdict, 'warn', 'h_conf_low confirmée par test z → l\'agent mémoire le rapporte');
+  assert.match(mem.detail, /confirmée\(s\) h_conf_low/);
+});
