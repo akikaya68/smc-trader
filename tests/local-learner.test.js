@@ -182,29 +182,38 @@ test('évidence : les backtests produisent une leçon mais sont exclus du compte
   assert.equal(L.evidence().n, 0, 'théorique ≠ réel');
 });
 
-test('conclusion au 100ᵉ trade réel : hypothèses confirmées si l\'écart ≥ 15 points', () => {
+test('conclusion au 100ᵉ trade : test z confirme l\'hypothèse (groupe vs groupe contrôle)', () => {
   const { L } = makeLearnSandbox();
-  for (let i = 0; i < 100; i++) {
-    L.learnFromTrade(makeTrade({ id: 1000 + i, result: i < 70 ? 'sl' : 'tp', conf: 50, rr: 1 }));
-  }
+  let id = 1000;
+  for (let i = 0; i < 60; i++) L.learnFromTrade(makeTrade({ id: id++, result: i < 48 ? 'sl' : 'tp', conf: 50, rr: 1 }));
+  for (let i = 0; i < 40; i++) L.learnFromTrade(makeTrade({ id: id++, result: i < 8 ? 'sl' : 'tp', conf: 80, rr: 1 }));
   const ev = L.evidence();
   assert.equal(ev.n, 100);
+  assert.equal(ev.out.sl, 56, 'issues globales comptées (48+8 SL)');
   assert.equal(L.milestones().length, 1, 'une conclusion à 100');
-  const ms = L.milestones()[0];
-  const h = ms.conclusions.find((c) => c.id === 'h_conf_low');
-  assert.equal(h.state, 'confirmee', 'conf<60 → SL dans 70 % des cas : hypothèse confirmée');
+  const h = L.milestones()[0].conclusions.find((c) => c.id === 'h_conf_low');
+  assert.equal(h.state, 'confirmee', 'groupe 80 % SL vs global 56 % : z ≈ 2,37 ≥ 2 (p < 0,05)');
+  assert.match(h.detail, /z=/, 'détail chiffré avec z');
   const f = JSON.parse(JSON.stringify(L.findings()));
   assert.ok(f.some((x) => x.id === 'conclusion:m1'), 'conclusion ajoutée aux propositions');
 });
 
-test('conclusion : hypothèse réfutée quand le contraire est observé', () => {
+test('conclusion : hypothèse réfutée quand le groupe fait significativement moins bien', () => {
+  const { L } = makeLearnSandbox();
+  let id = 2000;
+  for (let i = 0; i < 60; i++) L.learnFromTrade(makeTrade({ id: id++, result: i < 12 ? 'sl' : 'tp', conf: 50, rr: 1 }));
+  for (let i = 0; i < 40; i++) L.learnFromTrade(makeTrade({ id: id++, result: i < 32 ? 'sl' : 'tp', conf: 80, rr: 1 }));
+  const h = L.milestones()[0].conclusions.find((c) => c.id === 'h_conf_low');
+  assert.equal(h.state, 'refusee', 'groupe 20 % SL vs global 44 % : z ≈ -2,37 ≤ -2');
+});
+
+test('conclusion honnête : groupe identique au global → non conclue (z = 0)', () => {
   const { L } = makeLearnSandbox();
   for (let i = 0; i < 100; i++) {
-    L.learnFromTrade(makeTrade({ id: 2000 + i, result: i < 70 ? 'tp' : 'sl', conf: 50, rr: 1 }));
+    L.learnFromTrade(makeTrade({ id: 2500 + i, result: i < 70 ? 'sl' : 'tp', conf: 50, rr: 1 }));
   }
-  const ms = L.milestones()[0];
-  const h = ms.conclusions.find((c) => c.id === 'h_conf_low');
-  assert.equal(h.state, 'refusee', 'conf<60 → TP dans 70 % des cas : hypothèse réfutée');
+  const h = L.milestones()[0].conclusions.find((c) => c.id === 'h_conf_low');
+  assert.equal(h.state, 'non_conclue', 'groupe == global : aucune hypothèse confirmable sans groupe de contrôle');
 });
 
 test('échantillon insuffisant : hypothèse non conclue avant 30 observations', () => {

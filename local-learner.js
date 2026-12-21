@@ -198,7 +198,7 @@
     { id: 'h_stop_tight', label: 'Stop serré (< 0,25 % du prix) → BE plus fréquent', predict: 'be' },
   ];
 
-  function evidence() { return load(EVIDENCE_KEY, { v: 1, n: 0, hyp: {}, seen: [] }); }
+  function evidence() { return load(EVIDENCE_KEY, { v: 1, n: 0, hyp: {}, seen: [], out: { n: 0, tp: 0, sl: 0, be: 0, other: 0 } }); }
   function lessons() { return load(LESSONS_KEY, []); }
   function milestones() { return load(MILESTONES_KEY, []); }
 
@@ -251,7 +251,11 @@
 
     /* Évidence : uniquement les trades RÉELS (backtests exclus, §théorique≠réel). */
     if (!t.backtest) {
+      const bucket = outcome === 'tp' || outcome === 'sl' || outcome === 'be' ? outcome : 'other';
       ev.n += 1;
+      if (!ev.out) ev.out = { n: 0, tp: 0, sl: 0, be: 0, other: 0 };
+      ev.out.n = (ev.out.n || 0) + 1;
+      ev.out[bucket] = (ev.out[bucket] || 0) + 1;
       ev.seen.push(tid);
       if (ev.seen.length > 2000) ev.seen = ev.seen.slice(-2000);
       if (!ev.hyp) ev.hyp = {};
@@ -261,7 +265,6 @@
         if (H.id === 'h_conf_high' && !(Number.isFinite(conf) && conf >= 75)) continue;
         if (H.id === 'h_rr_high' && !(Number.isFinite(rr) && rr >= 3)) continue;
         if (H.id === 'h_stop_tight' && !(Number.isFinite(stopPct) && stopPct < 0.25)) continue;
-        const bucket = outcome === 'tp' || outcome === 'sl' || outcome === 'be' ? outcome : 'other';
         bumpOutcome(ev.hyp[H.id], bucket);
       }
       store(EVIDENCE_KEY, ev);
@@ -276,25 +279,32 @@
 
   function bumpOutcome(h, bucket) { h[bucket] = (h[bucket] || 0) + 1; h.n = (h.n || 0) + 1; }
 
-  /* Évaluation d'une hypothèse : écart ≥ 15 points et n ≥ 30 pour conclure. */
-  function evaluateHypothesis(H, h) {
+  /* Évaluation d'une hypothèse : test z de comparaison de deux proportions
+     (groupe vs ensemble des trades réels), significativité p < 0,05 (|z| ≥ 2),
+     minimum 30 trades dans le groupe. Standard quantitatif, pas de seuil arbitraire. */
+  function evaluateHypothesis(H, h, g) {
     if (!h || h.n < 30) return { state: 'non_conclue', detail: 'échantillon insuffisant (' + (h ? h.n : 0) + ' < 30)' };
-    const rate = (k) => h.n ? Math.round((h[k] || 0) / h.n * 100) : 0;
-    const tp = rate('tp'), sl = rate('sl'), be = rate('be');
-    let predicted, opposite;
-    if (H.predict === 'sl') { predicted = sl; opposite = tp + be; }
-    else if (H.predict === 'tp') { predicted = tp; opposite = sl + be; }
-    else if (H.predict === 'not_tp') { predicted = sl + be; opposite = tp; }
-    else { predicted = be; opposite = tp; }
-    if (predicted - opposite >= 15) return { state: 'confirmee', detail: 'taux prédit ' + predicted + ' % vs ' + opposite + ' % sur ' + h.n + ' trades' };
-    if (opposite - predicted >= 15) return { state: 'refusee', detail: 'le contraire observé : ' + opposite + ' % vs ' + predicted + ' % sur ' + h.n + ' trades' };
-    return { state: 'non_conclue', detail: 'écart trop faible (' + predicted + ' % vs ' + opposite + ' % sur ' + h.n + ' trades)' };
+    const succ = (o) => H.predict === 'not_tp' ? ((o.sl || 0) + (o.be || 0)) : (o[H.predict] || 0);
+    const s1 = succ(h);
+    const s2 = g && g.n ? succ(g) : h.n;
+    const n2 = g && g.n ? g.n : h.n;
+    const p1 = s1 / h.n;
+    const p2 = s2 / n2;
+    const pPool = (s1 + s2) / (h.n + n2);
+    const se = Math.sqrt(pPool * (1 - pPool) * (1 / h.n + 1 / n2));
+    if (!se) return { state: 'non_conclue', detail: 'comparaison impossible (variance nulle)' };
+    const z = (p1 - p2) / se;
+    const pct = (x) => Math.round(x * 100);
+    const det = pct(p1) + ' % (groupe, n=' + h.n + ') vs ' + pct(p2) + ' % (global, n=' + n2 + '), z=' + (Math.round(z * 100) / 100);
+    if (z >= 2) return { state: 'confirmee', detail: det };
+    if (z <= -2) return { state: 'refusee', detail: det };
+    return { state: 'non_conclue', detail: det };
   }
 
   function milestone(ev) {
     const num = ev.n / MILESTONE_EVERY;
     const conclusions = HYPOTHESES.map((H) => {
-      const r = evaluateHypothesis(H, ev.hyp[H.id]);
+      const r = evaluateHypothesis(H, ev.hyp[H.id], ev.out);
       return { id: H.id, label: H.label, state: r.state, detail: r.detail };
     });
     const confirmed = conclusions.filter((c) => c.state === 'confirmee').length;
