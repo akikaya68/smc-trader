@@ -1332,6 +1332,7 @@ function autoTrackValidated(s,source){
 function jTypeTag(t){const s=t&&t.style;if(!s)return'';const c=s.indexOf('Tendance')===0?'#3d6fb4':s==='Intraday'?'#d9a21b':s==='Scalping'?'#8e6fd6':'#6b7686';return '<span style="background:'+c+';color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">'+esc(s)+'</span>';}
 function renderJournal(){
  const all=trades();
+ if(window.LOCAL_LEARNER&&LOCAL_LEARNER.learnFromTrade){for(const t of all)LOCAL_LEARNER.learnFromTrade(t);}
  const open=all.filter(t=>t.status==='open');
  const pending=all.filter(t=>t.status==='pending');
  const signals=all.filter(t=>t.status==='signal').slice(0,60);

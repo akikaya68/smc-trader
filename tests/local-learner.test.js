@@ -143,3 +143,81 @@ test('panneau IA locale : nav, panneau et bouton « Analyser » sans erreur de b
   assert.ok(out, 'conteneur du rapport présent');
   assert.match(out.innerHTML, /Données insuffisantes|proposition/i, 'rapport peint (journal vide → insuffisant)');
 });
+
+/* ═══ Apprentissage trade par trade + conclusion à chaque 100 trades ═══ */
+
+function makeLearnSandbox() {
+  const store = {};
+  const L = makeLearner(store);
+  return { L, store };
+}
+
+test('learnFromTrade : une leçon immédiate par trade, causes factuelles', () => {
+  const { L } = makeLearnSandbox();
+  const l1 = L.learnFromTrade(makeTrade({ id: 1, result: 'sl', conf: 55, rr: 3.2, entry: 100, sl: 99.8 }));
+  assert.ok(l1, 'leçon produite');
+  assert.equal(l1.outcome, 'sl');
+  assert.ok(l1.causes.some((c) => c.includes('confiance faible')), 'cause confiance < 60 relevée');
+  assert.ok(l1.causes.some((c) => c.includes('R/R ambitieux')), 'cause R/R ≥ 3 relevée');
+  assert.ok(l1.causes.some((c) => c.includes('stop très serré')), 'cause stop < 0,25 % relevée');
+  assert.ok(l1.note.includes('pas une certitude'), 'honnêteté : observation, pas certitude');
+  const l2 = L.learnFromTrade(makeTrade({ id: 2, result: 'cancel' }));
+  assert.equal(l2, null, 'les annulations ne produisent pas de leçon');
+});
+
+test('learnFromTrade : idempotent (un trade déjà vu n\'est pas recompté)', () => {
+  const { L } = makeLearnSandbox();
+  const t = makeTrade({ id: 7, result: 'tp', conf: 80 });
+  L.learnFromTrade(t);
+  L.learnFromTrade(t);
+  L.learnFromTrade(t);
+  assert.equal(L.evidence().n, 1);
+  assert.equal(L.lessons().length, 1);
+});
+
+test('évidence : les backtests produisent une leçon mais sont exclus du compteur réel', () => {
+  const { L } = makeLearnSandbox();
+  L.learnFromTrade(makeTrade({ id: 1, result: 'tp', backtest: true }));
+  assert.equal(L.lessons().length, 1);
+  assert.equal(L.evidence().n, 0, 'théorique ≠ réel');
+});
+
+test('conclusion au 100ᵉ trade réel : hypothèses confirmées si l\'écart ≥ 15 points', () => {
+  const { L } = makeLearnSandbox();
+  for (let i = 0; i < 100; i++) {
+    L.learnFromTrade(makeTrade({ id: 1000 + i, result: i < 70 ? 'sl' : 'tp', conf: 50, rr: 1 }));
+  }
+  const ev = L.evidence();
+  assert.equal(ev.n, 100);
+  assert.equal(L.milestones().length, 1, 'une conclusion à 100');
+  const ms = L.milestones()[0];
+  const h = ms.conclusions.find((c) => c.id === 'h_conf_low');
+  assert.equal(h.state, 'confirmee', 'conf<60 → SL dans 70 % des cas : hypothèse confirmée');
+  const f = JSON.parse(JSON.stringify(L.findings()));
+  assert.ok(f.some((x) => x.id === 'conclusion:m1'), 'conclusion ajoutée aux propositions');
+});
+
+test('conclusion : hypothèse réfutée quand le contraire est observé', () => {
+  const { L } = makeLearnSandbox();
+  for (let i = 0; i < 100; i++) {
+    L.learnFromTrade(makeTrade({ id: 2000 + i, result: i < 70 ? 'tp' : 'sl', conf: 50, rr: 1 }));
+  }
+  const ms = L.milestones()[0];
+  const h = ms.conclusions.find((c) => c.id === 'h_conf_low');
+  assert.equal(h.state, 'refusee', 'conf<60 → TP dans 70 % des cas : hypothèse réfutée');
+});
+
+test('échantillon insuffisant : hypothèse non conclue avant 30 observations', () => {
+  const { L } = makeLearnSandbox();
+  L.learnFromTrade(makeTrade({ id: 1, result: 'sl', conf: 50 }));
+  const r = L.evaluateHypothesis(L.HYPOTHESES[0], L.evidence().hyp.h_conf_low);
+  assert.equal(r.state, 'non_conclue');
+});
+
+test('progression affichée : prochaine conclusion dans 100 - n', () => {
+  const { L } = makeLearnSandbox();
+  for (let i = 0; i < 40; i++) L.learnFromTrade(makeTrade({ id: 3000 + i, result: 'tp', conf: 80 }));
+  assert.equal(L.evidence().n, 40);
+  assert.equal(L.MILESTONE_EVERY - (L.evidence().n % L.MILESTONE_EVERY), 60);
+  assert.equal(L.milestones().length, 0, 'pas de conclusion avant 100');
+});
