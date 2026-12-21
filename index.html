@@ -233,6 +233,15 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 <!-- ════════ PHOTOS (vision IA) ════════ -->
 <section class="panel" id="p-photos">
   <div class="card">
+    <h2>📷 Lecture locale — instrument &amp; timeframe depuis une photo</h2>
+    <p class="hint">100 % local : l'OCR embarqué (Tesseract.js, wasm dans ton navigateur) lit l'en-tête de la capture (ex. « FX Vol 20,M5 ») et identifie l'instrument et le timeframe. Aucune image n'est envoyée à un service d'analyse. Les valeurs trouvées préremplissent l'onglet Analyse, où le moteur SMC local fait le calcul réel. S'il ne lit rien de fiable, il le dit — il n'invente jamais.</p>
+    <div class="grid2">
+      <div class="field"><label for="phl-files">Capture(s) de graphique</label><input type="file" id="phl-files" accept="image/*" multiple></div>
+      <div class="field"><label>&nbsp;</label><button class="btn primary" id="phl-run">🔎 Identifier localement</button></div>
+    </div>
+    <div id="phl-out"></div>
+  </div>
+  <div class="card">
     <h2>📸 Analyse photo — lecture des graphiques par l'IA</h2>
     <p class="hint">Charge une ou plusieurs captures de graphique (idéalement une par timeframe : D1, H4, H1, M15, M5). L'IA vision lit chaque image et propose entrée / SL / TP comme l'onglet Analyse : le biais vient des timeframes élevés, les niveaux du timeframe le plus fin qui est d'accord. Requiert un modèle vision (ex. Gemini) configuré dans Réglages → IA.</p>
     <div class="grid2">
@@ -2573,6 +2582,7 @@ init();
   <script src="agnes-engine.js"></script>
   <script src="agnes-ui.js"></script>
   <script src="agnes-vision.js"></script>
+  <script src="smc-photo.js"></script>
   <script src="agnes-performance.js"></script>
   <script src="agnes-workbench.js"></script>
   <script src="smc-agnes-scorecard.js"></script>
