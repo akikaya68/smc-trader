@@ -2,9 +2,9 @@
    SMC Trader Pro · CASCADE MULTI-STYLES (Tendance de fond → Intraday → Scalping)
    ---------------------------------------------------------------------------
    Logique demandée :
-   1. Le même instrument est analysé automatiquement dans les 3 styles, du
-      plus large au plus fin : Tendance de fond (D1+H4+H1) → Intraday (H1+M15)
-      → Scalping (H1+M15+M5). Les bougies sont chargées UNE fois par TF et
+   1. Le même instrument est analysé automatiquement dans les 4 styles, du
+      plus large au plus fin : Tendance de fond (D1+H4+H1) → Swing (H4+H1+M15)
+      → Intraday (H1+M15) → Scalping (H1+M15+M5). Les bougies sont chargées UNE fois par TF et
       partagées entre les styles (pas de triple téléchargement).
    2. Avant affichage : les DOUBLONS sont vérifiés et comparés — un même
       setup vu par plusieurs styles est fusionné (styles listés, meilleurs
@@ -28,10 +28,11 @@
 
   const STYLES = {
     fond: { label: 'Tendance de fond', mode: 'd1h4h1', tfs: ['D1', 'H4', 'H1'] },
+    swing: { label: 'Swing', mode: 'h4h1m15', tfs: ['H4', 'H1', 'M15'] },
     intraday: { label: 'Intraday', mode: 'h1m15', tfs: ['H1', 'M15'] },
     scalping: { label: 'Scalping', mode: 'h1m15m5', tfs: ['H1', 'M15', 'M5'] },
   };
-  const ORDER = ['fond', 'intraday', 'scalping'];
+  const ORDER = ['fond', 'swing', 'intraday', 'scalping'];
   const MERGE_TOLERANCE = 0.005;   // 0,5 % du prix : deux entrées plus proches = même setup
   const AUDIT_TIMEOUT_MS = 45000;
 
@@ -184,7 +185,7 @@
     return out;
   }
 
-  /* ── Backtest cascade : les 3 styles sur le même instrument, bougies partagées ── */
+  /* ── Backtest cascade : les 4 styles sur le même instrument, bougies partagées ── */
   const BT_SEC = { M5: 300, M15: 900, H1: 3600, H4: 14400, D1: 86400 };
   const BT_TOLERANCE_SEC = 7200;   // même instant de marché à ±2 h entre styles
 
@@ -242,9 +243,9 @@
     el.className = 'card';
     el.style.marginTop = '10px';
     el.innerHTML = `
-      <h2>🌐 Cascade 3 styles (backtest)</h2>
-      <p class="hint">Rejoue le même instrument dans les 3 styles — Tendance de fond (D1+H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5) — avec les paramètres ci-dessus. Les bougies sont chargées une seule fois par TF. Les doublons entre styles sont comparés : seuls les setups confirmés par au moins 2 styles sont listés comme « confirmés ».</p>
-      <button class="btn" id="bt-cascade-run">🌐 Lancer la cascade (3 styles)</button>
+      <h2>🌐 Cascade 4 styles (backtest)</h2>
+      <p class="hint">Rejoue le même instrument dans les 4 styles — Tendance de fond (D1+H4+H1) → Swing (H4+H1+M15) → Intraday (H1+M15) → Scalping (H1+M15+M5) — avec les paramètres ci-dessus. Les bougies sont chargées une seule fois par TF. Les doublons entre styles sont comparés : seuls les setups confirmés par au moins 2 styles sont listés comme « confirmés ».</p>
+      <button class="btn" id="bt-cascade-run">🌐 Lancer la cascade (4 styles)</button>
       <div id="bt-cascade-out" class="hint" style="margin-top:8px">Utilise les réglages du backtest (instrument, bougies, confiance, R/R, balance, risque).</div>`;
     panel.appendChild(el);
     const btn = document.getElementById('bt-cascade-run');
@@ -295,7 +296,7 @@
       el.style.cssText = 'margin-top:10px';
       el.innerHTML = `
       <div style="border:1px solid var(--blue,#3b82f6);border-radius:12px;padding:10px 12px">
-        <div class="small"><b>🌐 Cascade 3 styles</b> — Tendance de fond → Intraday → Scalping</div>
+        <div class="small"><b>🌐 Cascade 4 styles</b> — Tendance de fond → Swing → Intraday → Scalping</div>
         <div id="cascade-out" class="hint" style="margin-top:6px">Lance une analyse : la cascade s'exécute automatiquement, dédoublonne les setups et n'envoie sur Telegram que les setups corrélés + validés par l'IA, avec leur type de trade.</div>
         <div style="margin-top:6px"><button class="btn" id="cascade-run">🌐 Relancer la cascade</button></div>
       </div>`;
@@ -323,7 +324,7 @@
     const styleBadge = (k) => '<span style="background:' + styleColor(k) + ';color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">' + esc(styleLabel(k)) + '</span>';
     const diagHtml = (res.diag || []).map((d) => '<div style="margin:2px 0">· <b>' + esc(d.label) + '</b> : ' + esc(d.note) + '</div>').join('');
     if (!res.raw.length) {
-      outEl.innerHTML = '<div style="margin-bottom:4px"><b>Aucun setup retenu — détail par style :</b></div>' + (diagHtml || 'Aucun setup détecté dans les 3 styles (ou confiance minimale non atteinte).');
+      outEl.innerHTML = '<div style="margin-bottom:4px"><b>Aucun setup retenu — détail par style :</b></div>' + (diagHtml || 'Aucun setup détecté dans les 4 styles (ou confiance minimale non atteinte).');
       return;
     }
     const num = (v) => (Number.isFinite(+v) ? (+v).toFixed(2) : '—');
@@ -386,5 +387,5 @@
   boot();
 
   W.SMC_CASCADE = { STYLES, ORDER, MERGE_TOLERANCE, AUDIT_TIMEOUT_MS, BT_TOLERANCE_SEC, dedupeSignals, dedupeBacktest, analyze, run, sendIfValidated, runBacktest, summarizeRun, styleLabel, typeText };
-  console.info('[SMC] cascade 3 styles prête (fond → intraday → scalping, dédoublonnage, backtest, Telegram conditionné)');
+  console.info('[SMC] cascade 4 styles prête (fond → swing → intraday → scalping, dédoublonnage, backtest, Telegram conditionné)');
 })();

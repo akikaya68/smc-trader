@@ -140,7 +140,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card">
   <div class="grid2">
     <div class="field"><label for="an-scope">Portée de l'analyse</label>
-      <select id="an-scope"><option value="one" selected>Un instrument</option><option value="fam">Une famille complète</option><option value="wl">Ma sélection (plusieurs instruments)</option><option value="all">Tout le marché</option></select></div>
+      <select id="an-scope"><option value="one">Un instrument</option><option value="fam">Une famille complète</option><option value="wl">Ma sélection (plusieurs instruments)</option><option value="all" selected>Tout le marché</option></select></div>
     <div class="field"><label for="an-source">Source des prix (analyse)</label>
       <select id="an-source"><option value="auto" selected>Réglages (source active)</option><option value="deriv">Deriv</option><option value="welltrade">Welltrade (pont MT5)</option><option value="both">Deriv + Welltrade (double confirmation, un instrument)</option></select></div>
     <div class="field" id="an-fam-wrap" hidden><label for="an-family">Famille</label><select id="an-family"></select></div>
@@ -156,14 +156,14 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="grid3">
       <div class="field"><label for="an-scan-mode">Mode de scan</label>
         <select id="an-scan-mode">
-          <option value="cascade" selected>🌐 Cascade 3 styles</option>
+          <option value="cascade" selected>🌐 Cascade 4 styles</option>
           <option value="classic">Classique (timeframes du formulaire)</option>
         </select></div>
       <div class="field"><label for="an-scan-every">Intervalle</label>
         <select id="an-scan-every">
-          <option value="1">Toutes les 1 h</option>
+          <option value="1" selected>Toutes les 1 h</option>
           <option value="2">Toutes les 2 h</option>
-          <option value="3" selected>Toutes les 3 h</option>
+          <option value="3">Toutes les 3 h</option>
           <option value="4">Toutes les 4 h</option>
           <option value="6">Toutes les 6 h</option>
           <option value="8">Toutes les 8 h</option>
@@ -224,7 +224,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   </div>
 
   <div class="card" id="cascade-box" style="margin-top:10px;border:1px solid var(--blue,#3b82f6);border-radius:12px">
-    <div class="small"><b>🌐 Cascade 3 styles</b> — Tendance de fond (D1+H4+H1) → Intraday (H1+M15) → Scalping (H1+M15+M5)</div>
+    <div class="small"><b>🌐 Cascade 4 styles</b> — Tendance de fond (D1+H4+H1) → Swing (H4+H1+M15) → Intraday (H1+M15) → Scalping (H1+M15+M5)</div>
     <div id="cascade-out" class="hint" style="margin-top:6px">Lance une analyse : la cascade s'exécute automatiquement, dédoublonne les setups et n'envoie sur Telegram que les setups corrélés + validés par l'IA, avec leur type de trade. Tu peux aussi la relancer seule.</div>
     <div style="margin-top:6px"><button class="btn" id="cascade-run">🌐 Relancer la cascade</button></div>
   </div>
@@ -938,7 +938,7 @@ function analyzeTF(c){
 }
 function synthesize(res,mode){
  const tfs=Object.keys(res);if(!tfs.length)return null;
- const w=mode==='d1h4h1'?{D1:.5,H4:.3,H1:.2}:mode==='h4h1m5'?{H4:.45,H1:.35,M5:.2}:mode==='h4h1'?{H4:.65,H1:.35}:mode==='h1m15'?{H1:.55,M15:.45}:{H1:.5,M15:.3,M5:.2};
+ const w=mode==='d1h4h1'?{D1:.5,H4:.3,H1:.2}:mode==='h4h1m15'?{H4:.45,H1:.35,M15:.2}:mode==='h4h1m5'?{H4:.45,H1:.35,M5:.2}:mode==='h4h1'?{H4:.65,H1:.35}:mode==='h1m15'?{H1:.55,M15:.45}:{H1:.5,M15:.3,M5:.2};
  let b=0,s=0,tw=0;
  for(const tf of tfs){const ww=w[tf]||.33,r=res[tf];if(r.dir==='bullish')b+=ww*r.strength/100;else if(r.dir==='bearish')s+=ww*r.strength/100;tw+=ww;}
  const bn=b/tw,sn=s/tw;
@@ -1629,7 +1629,7 @@ async function runBatchAnalysis(list){
    batchProgress(i,list.length,sym,t0);
    try{
     if(cascadeOn){
-     /* Cascade 3 styles : chaque instrument est analysé en Tendance de fond,
+     /* Cascade 4 styles : chaque instrument est analysé en Tendance de fond,
         Intraday et Scalping ; doublons fusionnés, conflits éliminés ; les
         seuils (confiance, R/R) et le garde-fou Telegram restent ceux du site. */
      const cr=await window.SMC_CASCADE.analyze(sym,{minRR,delayMs:250});
@@ -2041,8 +2041,8 @@ async function anAutoCycle(){
 
 function anAutoInterval(){
  const el=document.getElementById('an-scan-every');
- const v=el?+el.value:3;
- return Math.min(12,Math.max(1,v||3));
+ const v=el?+el.value:1;
+ return Math.min(12,Math.max(1,v||1));
 }
 
 function anAutoStart(){
@@ -2078,7 +2078,7 @@ function initAnAuto(){
   lim.value=localStorage.getItem('smc_an_scan_limit')||'20';
   lim.onchange=()=>localStorage.setItem('smc_an_scan_limit',lim.value);
  }
- // mode de scan : cascade 3 styles (défaut) ou classique
+ // mode de scan : cascade 4 styles (défaut) ou classique
  const modeSel=document.getElementById('an-scan-mode');
  if(modeSel){
   modeSel.value=localStorage.getItem('smc_an_scan_mode')||'cascade';
@@ -2093,15 +2093,15 @@ function initAnAuto(){
  // annulation du cycle courant
  const cancel=document.getElementById('an-scan-cancel');
  if(cancel)cancel.onclick=()=>{BATCH.cancel=true;toast('Annulation demandée…','warn',2000);};
- sel.value=localStorage.getItem('smc_an_scan_every')||'3';
+ sel.value=localStorage.getItem('smc_an_scan_every')||'1';
  sel.onchange=()=>{
   localStorage.setItem('smc_an_scan_every',sel.value);
   if(AN_AUTO.timer)AN_AUTO.nextAt=Date.now()+anAutoInterval()*3600e3;
   anAutoPaint();
  };
  btn.onclick=()=>{ anAutoRunning()?anAutoStop(false):anAutoStart(); };
- // reprise après rechargement
- if(localStorage.getItem(AN_AUTO_KEY)==='1'){
+ // démarrage automatique à CHAQUE démarrage (intervalle choisi, 1 h par défaut)
+ {
   AN_AUTO.timer=setInterval(()=>{
    if(Date.now()>=(AN_AUTO.nextAt||0)){
     AN_AUTO.nextAt=Date.now()+anAutoInterval()*3600e3;
@@ -2110,6 +2110,7 @@ function initAnAuto(){
    anAutoPaint();
   },30000);
   AN_AUTO.nextAt=Date.now()+20000;
+  try{localStorage.setItem(AN_AUTO_KEY,'1')}catch(e){}
  }
  anAutoPaint();
 }
