@@ -143,7 +143,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="field"><label for="an-scope">Portée de l'analyse</label>
       <select id="an-scope"><option value="one">Un instrument</option><option value="fam">Une famille complète</option><option value="wl">Ma sélection (plusieurs instruments)</option><option value="all" selected>Tout le marché</option></select></div>
     <div class="field"><label for="an-source">Source des prix (analyse)</label>
-      <select id="an-source"><option value="auto" selected>Réglages (source active)</option><option value="deriv">Deriv</option><option value="welltrade">Welltrade (pont MT5)</option><option value="both">Deriv + Welltrade (double confirmation, un instrument)</option></select></div>
+      <select id="an-source"><option value="auto" selected>Réglages (source active)</option><option value="deriv">Deriv</option><option value="welltrade">Welltrade (pont MT5)</option><option value="mix">Deriv + Welltrade (marchés combinés)</option><option value="both">Deriv + Welltrade (double confirmation, un instrument)</option></select></div>
     <div class="field" id="an-fam-wrap" hidden><label for="an-family">Famille</label><select id="an-family"></select></div>
   </div>
   <div class="field" id="an-picks-wrap" hidden>
@@ -242,25 +242,6 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     </div>
     <div id="phl-out"></div>
   </div>
-  <div class="card">
-    <h2>📸 Analyse photo — lecture des graphiques par l'IA</h2>
-    <p class="hint">Charge une ou plusieurs captures de graphique (idéalement une par timeframe : D1, H4, H1, M15, M5). L'IA vision lit chaque image et propose entrée / SL / TP comme l'onglet Analyse : le biais vient des timeframes élevés, les niveaux du timeframe le plus fin qui est d'accord. Requiert un modèle vision (ex. Gemini) configuré dans Réglages → IA.</p>
-    <div class="grid2">
-      <div class="field"><label for="ph-symbol">Instrument</label><input id="ph-symbol" placeholder="ex. Volatility 25 Index"></div>
-      <div class="field"><label for="ph-files">Images (plusieurs acceptées)</label><input type="file" id="ph-files" accept="image/*" multiple></div>
-    </div>
-    <div id="ph-list"></div>
-    <div class="row" style="gap:8px;margin-top:8px">
-      <button class="btn primary" id="ph-run">🔍 Analyser les graphiques</button>
-      <button class="btn" id="ph-send-tg">📤 Envoyer sur Telegram</button>
-      <button class="btn" id="ph-to-journal">📓 Enregistrer dans le journal</button>
-    </div>
-    <div id="ph-state" class="hint" style="margin-top:6px"></div>
-  </div>
-  <div class="card">
-    <h2>Résultat</h2>
-    <div id="ph-result"><div class="empty">Charge des images et lance l'analyse.</div></div>
-  </div>
 </section>
 
 <!-- ════════ BACKTEST ════════ -->
@@ -355,7 +336,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   </div>
   <div class="card"><h2>Source de données</h2>
     <div class="field"><label for="src">Fournisseur (analyse en direct)</label>
-      <select id="src"><option value="deriv">Deriv WebSocket (public, sans clé)</option><option value="twelvedata">Twelve Data (clé requise)</option><option value="welltrade">Welltrade — pont MT5 (backend requis)</option></select></div>
+      <select id="src"><option value="mix" selected>Deriv + Welltrade (marchés combinés)</option><option value="deriv">Deriv WebSocket (public, sans clé)</option><option value="twelvedata">Twelve Data (clé requise)</option><option value="welltrade">Welltrade — pont MT5 (backend requis)</option></select></div>
     <p class="hint">Le backtest utilise toujours Deriv.</p>
   </div>
   <div class="card"><h2>Pont Welltrade (MT5)</h2>
@@ -510,14 +491,14 @@ const SYMBOLS={
  'Métaux':['XAU/USD','XAG/USD','XPT/USD','XPD/USD'],
  'Indices US':['SPX','NDX','DJI'],
  'Indices Europe':['DAX','CAC','FTSE','STOXX50E','AEX','GDAXI','HSI','N225','AS51','SSMI'],
- 'Crypto':['BTC/USD','ETH/USD','LTC/USD','XRP/USD','SOL/USD'],
- 'Synthétiques':['Volatility 10 Index','Volatility 25 Index','Volatility 50 Index','Volatility 75 Index','Volatility 100 Index','Volatility 10 (1s) Index','Volatility 25 (1s) Index','Volatility 50 (1s) Index','Volatility 75 (1s) Index','Volatility 100 (1s) Index','Volatility 150 (1s) Index','Volatility 250 (1s) Index','Boom 300 Index','Boom 500 Index','Boom 600 Index','Boom 900 Index','Boom 1000 Index','Crash 300 Index','Crash 500 Index','Crash 600 Index','Crash 900 Index','Crash 1000 Index','Step Index','Step 200 Index','Step 300 Index','Step 400 Index','Step 500 Index','Jump 10 Index','Jump 25 Index','Jump 50 Index','Jump 75 Index','Jump 100 Index','DEX 600 DOWN Index','DEX 600 UP Index','DEX 900 DOWN Index','DEX 900 UP Index','DEX 1500 DOWN Index','DEX 1500 UP Index','Drift Switch Index 10','Drift Switch Index 20','Drift Switch Index 30','Range Break 100 Index','Range Break 200 Index','Crash Boom Flip 150 Index','Crash Boom Flip 300 Index','Crash Boom Flip 500 Index','Crash Boom Flip 1000 Index']
+ 'Crypto':['BTC/USD','ETH/USD','LTC/USD','XRP/USD'],
+ 'Synthétiques':['Volatility 10 Index','Volatility 25 Index','Volatility 50 Index','Volatility 75 Index','Volatility 100 Index','Volatility 10 (1s) Index','Volatility 25 (1s) Index','Volatility 50 (1s) Index','Volatility 75 (1s) Index','Volatility 100 (1s) Index','Boom 300 Index','Boom 500 Index','Boom 600 Index','Boom 900 Index','Boom 1000 Index','Crash 300 Index','Crash 500 Index','Crash 600 Index','Crash 900 Index','Crash 1000 Index','Step Index','Step 200 Index','Step 300 Index','Step 400 Index','Step 500 Index','Jump 10 Index','Jump 25 Index','Jump 50 Index','Jump 75 Index','Jump 100 Index','Range Break 100 Index','Range Break 200 Index']
 };
 const WT_SYMBOLS=['FX Vol 20','FX Vol 40','FX Vol 60','FX Vol 80','FX Vol 99','SFX Vol 20','SFX Vol 40','SFX Vol 60','SFX Vol 80','SFX Vol 99','PainX 400','PainX 600','PainX 800','PainX 999','PainX 1200','GainX 400','GainX 600','GainX 800','GainX 999','GainX 1200','FlipX 1','FlipX 2','FlipX 3','FlipX 4','FlipX 5','SwitchX 600','SwitchX 1200','SwitchX 1800','BreakX 600','BreakX 1200','BreakX 1800','TrendX 600','TrendX 1200','TrendX 1800','PlusX 1','FiboX','QuadX','MAX PainX 1000','MAX PainX 2000','MAX GainX 1000','MAX GainX 2000'];
 const DERIV_MAP={
- 'EUR/USD':'frxEURUSD','GBP/USD':'frxGBPUSD','USD/JPY':'frxUSDJPY','USD/CHF':'frxUSDCHF','AUD/USD':'frxAUDUSD','USD/CAD':'frxUSDCAD','NZD/USD':'frxNZDUSD','EUR/GBP':'frxEURGBP','EUR/JPY':'frxEURJPY','GBP/JPY':'frxGBPJPY','EUR/CHF':'frxEURCHF','EUR/AUD':'frxEURAUD','GBP/CHF':'frxGBPCHF','XAU/USD':'frxXAUUSD','XAG/USD':'frxXAGUSD','XPT/USD':'frxXPTUSD','XPD/USD':'frxXPDUSD','BTC/USD':'cryBTCUSD','ETH/USD':'cryETHUSD','LTC/USD':'cryLTCUSD','XRP/USD':'cryXRPUSD','SOL/USD':'crySOLUSD','SPX':'OTC_SPC','NDX':'OTC_NDX','DJI':'OTC_DJI','FTSE':'OTC_FTSE','STOXX50E':'OTC_SX5E','DAX':'OTC_GDAXI','CAC':'OTC_FCHI','AEX':'OTC_AEX','GDAXI':'OTC_GDAXI','HSI':'OTC_HSI','N225':'OTC_N225','AS51':'OTC_AS51','SSMI':'OTC_SSMI',
- 'Volatility 10 Index':'R_10','Volatility 25 Index':'R_25','Volatility 50 Index':'R_50','Volatility 75 Index':'R_75','Volatility 100 Index':'R_100','Volatility 10 (1s) Index':'1HZ10V','Volatility 25 (1s) Index':'1HZ25V','Volatility 50 (1s) Index':'1HZ50V','Volatility 75 (1s) Index':'1HZ75V','Volatility 100 (1s) Index':'1HZ100V','Volatility 150 (1s) Index':'1HZ150V','Volatility 250 (1s) Index':'1HZ250V',
- 'Boom 300 Index':'BOOM300','Boom 500 Index':'BOOM500','Boom 600 Index':'BOOM600','Boom 900 Index':'BOOM900','Boom 1000 Index':'BOOM1000','Crash 300 Index':'CRASH300','Crash 500 Index':'CRASH500','Crash 600 Index':'CRASH600','Crash 900 Index':'CRASH900','Crash 1000 Index':'CRASH1000','Step Index':'stpRNG','Step 200 Index':'stpRNG2','Step 300 Index':'stpRNG3','Step 400 Index':'stpRNG4','Step 500 Index':'stpRNG5','Jump 10 Index':'JD10','Jump 25 Index':'JD25','Jump 50 Index':'JD50','Jump 75 Index':'JD75','Jump 100 Index':'JD100','DEX 600 DOWN Index':'DEX600DN','DEX 600 UP Index':'DEX600UP','DEX 900 DOWN Index':'DEX900DN','DEX 900 UP Index':'DEX900UP','DEX 1500 DOWN Index':'DEX1500DN','DEX 1500 UP Index':'DEX1500UP','Drift Switch Index 10':'DSI10','Drift Switch Index 20':'DSI20','Drift Switch Index 30':'DSI30','Range Break 100 Index':'RB100','Range Break 200 Index':'RB200','Crash Boom Flip 150 Index':'CBF150','Crash Boom Flip 300 Index':'CBF300','Crash Boom Flip 500 Index':'CBF500','Crash Boom Flip 1000 Index':'CBF1000'
+ 'EUR/USD':'frxEURUSD','GBP/USD':'frxGBPUSD','USD/JPY':'frxUSDJPY','USD/CHF':'frxUSDCHF','AUD/USD':'frxAUDUSD','USD/CAD':'frxUSDCAD','NZD/USD':'frxNZDUSD','EUR/GBP':'frxEURGBP','EUR/JPY':'frxEURJPY','GBP/JPY':'frxGBPJPY','EUR/CHF':'frxEURCHF','EUR/AUD':'frxEURAUD','GBP/CHF':'frxGBPCHF','XAU/USD':'frxXAUUSD','XAG/USD':'frxXAGUSD','XPT/USD':'frxXPTUSD','XPD/USD':'frxXPDUSD','BTC/USD':'cryBTCUSD','ETH/USD':'cryETHUSD','LTC/USD':'cryLTCUSD','XRP/USD':'cryXRPUSD','SPX':'OTC_SPC','NDX':'OTC_NDX','DJI':'OTC_DJI','FTSE':'OTC_FTSE','STOXX50E':'OTC_SX5E','DAX':'OTC_GDAXI','CAC':'OTC_FCHI','AEX':'OTC_AEX','GDAXI':'OTC_GDAXI','HSI':'OTC_HSI','N225':'OTC_N225','AS51':'OTC_AS51','SSMI':'OTC_SSMI',
+ 'Volatility 10 Index':'R_10','Volatility 25 Index':'R_25','Volatility 50 Index':'R_50','Volatility 75 Index':'R_75','Volatility 100 Index':'R_100','Volatility 10 (1s) Index':'1HZ10V','Volatility 25 (1s) Index':'1HZ25V','Volatility 50 (1s) Index':'1HZ50V','Volatility 75 (1s) Index':'1HZ75V','Volatility 100 (1s) Index':'1HZ100V',
+ 'Boom 300 Index':'BOOM300N','Boom 500 Index':'BOOM500','Boom 600 Index':'BOOM600','Boom 900 Index':'BOOM900','Boom 1000 Index':'BOOM1000','Crash 300 Index':'CRASH300N','Crash 500 Index':'CRASH500','Crash 600 Index':'CRASH600','Crash 900 Index':'CRASH900','Crash 1000 Index':'CRASH1000','Step Index':'stpRNG','Step 200 Index':'stpRNG2','Step 300 Index':'stpRNG3','Step 400 Index':'stpRNG4','Step 500 Index':'stpRNG5','Jump 10 Index':'JD10','Jump 25 Index':'JD25','Jump 50 Index':'JD50','Jump 75 Index':'JD75','Jump 100 Index':'JD100','Range Break 100 Index':'RB100','Range Break 200 Index':'RB200'
 };
 const TF_TD={H4:'4h',H1:'1h',M15:'15min',M5:'5min',D1:'1day'};
 const TF_SEC={M5:300,M15:900,H1:3600,H4:14400,D1:86400};
@@ -829,7 +810,7 @@ async function tdCandles(symbol,tf,count){
 async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD_API+'/price?symbol='+encodeURIComponent(symbol)+'&apikey='+encodeURIComponent(k))).json();return d.price?+d.price:null;}catch(e){return null;}}
 /* ═══════════════ PONT WELLTRADE (MT5) : source lecture seule via backend cli.py serve ═══════════════ */
 const wtBase=()=>(load(LS.wt,'')||'').trim().replace(/\/+$/,'');
-const useMt5=()=>load(LS.src,'deriv')==='welltrade';
+const useMt5=()=>load(LS.src,'mix')==='welltrade';
 async function wtCandles(symbol,tf,count){
  const base=wtBase();if(!base)throw new Error('URL du pont Welltrade manquante (Réglages)');
  let d;try{d=await (await fetch(base+'/api/candles?symbol='+encodeURIComponent(symbol)+'&tf='+encodeURIComponent(tf)+'&count='+count)).json();}
@@ -840,21 +821,27 @@ async function wtCandles(symbol,tf,count){
 }
 async function wtPrice(symbol){try{const c=await wtCandles(symbol,'M1',1);return c.length?c[c.length-1].close:null;}catch(e){return null;}}
 
-const useDeriv=()=>load(LS.src,'deriv')==='deriv';
-const settingsSource=()=>useDeriv()?'deriv':(useMt5()?'welltrade':'twelvedata');
+const useDeriv=()=>load(LS.src,'mix')==='deriv';
+const settingsSource=()=>{const s=load(LS.src,'mix');return s==='mix'?'mix':(useDeriv()?'deriv':(useMt5()?'welltrade':'twelvedata'));};
 const anSource=()=>{const el=$('an-source');const v=el?el.value:'auto';return (v&&v!=='auto')?v:settingsSource();};
-const anSrcShared=()=>{const s=anSource();return s==='both'?'deriv':s;};
-const usesWelltradeSrc=()=>anSource()==='welltrade'||anSource()==='both';
+const anSrcShared=()=>{const s=anSource();return (s==='both'||s==='mix')?'deriv':s;};
+/* Source « marchés combinés » (mix) : chaque instrument est servi par SA source —
+   les 41 synthétiques Welltrade par le pont MT5, tout le reste par Deriv.
+   Cascade et analyses de lot passent toutes par getCandles : routage automatique. */
+const routeSource=(s)=>anSource()==='mix'?(WT_SYMBOLS.indexOf(s)>=0?'welltrade':'deriv'):anSrcShared();
+window.routeSource=routeSource; /* exposé pour les tests */
+const usesWelltradeSrc=()=>anSource()==='welltrade'||anSource()==='both'||anSource()==='mix';
 const analysisSymbol=()=>{const v=(($('an-wt-symbol')||{}).value||'').trim();return usesWelltradeSrc()&&v?v:$('symbol').value;};
-window.LOCAL_SRC_GROUPS=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
+window.LOCAL_SRC_GROUPS=()=>anGroups();
 const candlesFrom=(src,s,tf,n)=>src==='deriv'?derivCandles(s,tf,n):(src==='welltrade'?wtCandles(s,tf,n):tdCandles(s,tf,n));
-const getCandles=(s,tf,n)=>candlesFrom(anSrcShared(),s,tf,n);
+const getCandles=(s,tf,n)=>candlesFrom(routeSource(s),s,tf,n);
 window.getCandles=getCandles; /* const ≠ propriété window : exposition requise pour smc-cascade, smc-mtf-bg, smc-dataset */
-const getPrice=s=>useDeriv()?derivPrice(s):(useMt5()?wtPrice(s):tdPrice(s));
+const getPrice=s=>{const src=routeSource(s);return src==='deriv'?derivPrice(s):(src==='welltrade'?wtPrice(s):tdPrice(s));};
 async function ensureSource(src){
  src=src||anSrcShared();
  if(src==='deriv'){if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
  if(src==='welltrade'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');return;}
+ if(src==='mix'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
  if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
 }
 
@@ -1030,7 +1017,7 @@ async function runAnalysis(){
   if(src==='both')return await runAnalysisBoth();
   await ensureSource(src);
   const sym=analysisSymbol(),mode=$('mtf').value;
-  const a=await analyzeSingle(sym,mode,src);
+  const a=await analyzeSingle(sym,mode,src==='mix'?routeSource(sym):src);
   const{res,syn,lv,price,fin,ok,why}=a;
   if(!ok)toast(why+' : signal annulé','warn',4500);
   renderReport(res,fin,lv,price,sym);
@@ -1581,15 +1568,21 @@ function balancedMarket(limit){
  return out;
 }
 
+/* Groupes d'instruments selon la source : « mix » fusionne Deriv + Welltrade */
+const anGroups=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:(anSource()==='mix'?Object.assign({},SYMBOLS,{'Welltrade — Synthétiques':WT_SYMBOLS}):SYMBOLS);
 function batchList(){
  const scope=$('an-scope').value;
- const groups=anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
+ const groups=anGroups();
  if(scope==='fam')return groups[$('an-family').value]||[];
  if(scope==='wl'){
   const multi=[...document.querySelectorAll('#an-picks .an-pick:checked')].map(c=>c.value);
   return multi;
  }
- if(scope==='all')return anSource()==='welltrade'?WT_SYMBOLS.slice():balancedMarket(($('an-scan-limit')||{}).value||20);
+ if(scope==='all'){
+  if(anSource()==='welltrade')return WT_SYMBOLS.slice();
+  if(anSource()==='mix')return WT_SYMBOLS.concat(balancedMarket(($('an-scan-limit')||{}).value||20));
+  return balancedMarket(($('an-scan-limit')||{}).value||20);
+ }
  return Object.values(groups).reduce((a,b)=>a.concat(b),[]);
 }
 /* État partagé pour l'annulation et la progression */
@@ -1614,7 +1607,8 @@ async function runBatchAnalysis(list){
  const btn=$('analyze');btn.disabled=true;
  const rows=[];
  try{
-  if(anSrcShared()==='deriv'){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
+  if(anSource()==='mix'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
+  else if(anSrcShared()==='deriv'){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   else if(anSrcShared()==='welltrade'&&!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');
   const minRR=+$('an-rr').value||3;
   const scanMode=(document.getElementById('an-scan-mode')||{}).value||'cascade';
@@ -1886,12 +1880,13 @@ function initBacktestUI(){
  });
 }
 function initSettings(){
- $('src').value=load(LS.src,'deriv');
+ $('src').value=load(LS.src,'mix');
  $('src').addEventListener('change',async e=>{store(LS.src,e.target.value);
   if(e.target.value==='deriv')await derivConnect();
   else if(e.target.value==='welltrade'){if(!wtBase())toast('Renseigne l’URL du pont Welltrade ci-dessous','warn');}
+  else if(e.target.value==='mix'){if(!wtBase())toast('Renseigne l’URL du pont Welltrade ci-dessous (utile pour les synthétiques Welltrade)','warn');await derivConnect();}
   else await tdConnect();
-  startTicker();toast('Source : '+(useDeriv()?'Deriv':useMt5()?'Welltrade (pont MT5)':'Twelve Data'));});
+  startTicker();toast('Source : '+({deriv:'Deriv',welltrade:'Welltrade (pont MT5)',mix:'Deriv + Welltrade (marchés combinés)'}[settingsSource()]||'Twelve Data'));});
  $('learner-run').onclick=()=>{try{const rep=LOCAL_LEARNER.render($('learner-out'));toast(rep&&rep.insufficient?'Pas encore assez de trades pour conclure':rep.proposals.length+' proposition(s) détectée(s) ✓','ok');}catch(e){toast('Erreur IA locale : '+e.message,'err');}};
  $('learner-reset').onclick=()=>{LOCAL_LEARNER.resetFindings();$('learner-out').innerHTML='<div class="empty">Décisions effacées — relance « Analyser mes erreurs ».</div>';toast('Décisions de l\'IA locale effacées','warn');};
  $('wt-url').value=wtBase();
@@ -1919,7 +1914,8 @@ function startTicker(){
  const show=p=>{if(!p)return;const prev=+$('price').dataset.v||null;$('price').textContent=fmt(p);$('price').dataset.v=p;
   if(prev!=null){const d=p-prev;$('pchg').textContent=(d>=0?'▲ +':'▼ ')+fmt(Math.abs(d));$('pchg').className='mono '+(d>=0?'up':'down');}};
  getPrice(sym).then(show);
- if(useDeriv()){
+ const tickSrc=anSource()==='mix'?routeSource(sym):settingsSource();
+ if(tickSrc==='deriv'){
   const code=DERIV_MAP[sym]||sym;
   // L'ancienne souscription restait active : deux symboles écrivaient tour à
   // tour dans #price. On retire l'ancien callback et on libère le flux Deriv.
@@ -2529,7 +2525,7 @@ async function init(){
   $('an-fam-wrap').hidden=v!=='fam';
   const w=$('an-picks-wrap');if(w)w.hidden=v!=='wl';
  });
- const analysisGroups=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
+ const analysisGroups=()=>anGroups();
 const syncWtSym=()=>{
  const w=$('an-wt-sym-wrap');if(w)w.hidden=!usesWelltradeSrc();
  const g=analysisGroups();
@@ -2538,7 +2534,7 @@ const syncWtSym=()=>{
  renderAnalysisPicks();
  startTicker();
 };
- $('an-source').addEventListener('change',syncWtSym);syncWtSym();
+ $('an-source').addEventListener('change',()=>{syncWtSym();if($('an-source').value==='mix'&&!wtBase())toast('Marchés combinés : renseigne l’URL du pont Welltrade dans Réglages','warn');});syncWtSym();
  $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
  $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrée ✓');};
@@ -2554,7 +2550,8 @@ const syncWtSym=()=>{
  $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
  $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const ok=await tgSendSignal({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr,rrNum:a.lv.rrNum},'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
  renderJournal();renderStats();
- if(useDeriv())await derivConnect();else if(!useMt5())await tdConnect();
+ if(useDeriv()||settingsSource()==='mix'){await derivConnect();if(settingsSource()==='mix'&&!wtBase())toast('URL du pont Welltrade manquante (Réglages) — les synthétiques Welltrade seront en erreur','warn');}
+ else if(!useMt5())await tdConnect();
  startTicker();
  setInterval(syncPrices,60*1000);
  setTimeout(syncPrices,5000);

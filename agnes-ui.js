@@ -38,8 +38,18 @@
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+  /* ── MISE EN SOMMEIL (comme Multi-TF et Calculateur) ──────────────────────
+     Agnes AI est retiré de la navigation, de l'onglet Analyse et de Réglages :
+     injectPanel() et injectAnalyzeCard() ne créent plus aucun élément. Le
+     moteur (agnes-config/engine/client) reste chargé mais inactif : sans clé
+     configurée, le garde-fou Telegram ne bloque rien et les cartes satellites
+     (coach, workbench, scorecard) restent muettes faute de panneau p-agnes.
+     Pour réactiver : passer DORMANT à false. */
+  const DORMANT = true;
+
   /* ── Onglet dédié ────────────────────────────────────────────────────────── */
   function injectPanel() {
+    if (DORMANT) return;
     if (typeof document === 'undefined' || document.getElementById('p-agnes')) return;
     const nav = document.querySelector('nav');
     const anchorPanel = document.getElementById('p-settings');
@@ -187,6 +197,7 @@
 
   /* ── Carte « second opinion » dans l'onglet Analyse ─────────────────────── */
   function injectAnalyzeCard() {
+    if (DORMANT) return;
     if (typeof document === 'undefined') return;
     const report = document.getElementById('report');
     if (!report || document.getElementById('agn-signal-card')) return;
@@ -235,6 +246,7 @@
 
   function boot() {
     if (typeof document === 'undefined') return;
+    if (DORMANT) { console.info('[SMC] Agnes AI en sommeil : onglet, carte second avis et connexion Réglages désactivés'); return; }
     const run = () => { injectPanel(); injectAnalyzeCard(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
     else run();
