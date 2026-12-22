@@ -134,4 +134,14 @@ test('Démarrage complet : les modules s\'installent sans casser l\'UI (onglet A
   assert.equal(doc.getElementById('ph-run'), null, 'carte vision « Analyse photo » NON présente dans l\'onglet Photos (mise en sommeil)');
   assert.equal(doc.getElementById('ph-result'), null, 'carte Résultat vision NON présente dans l\'onglet Photos (mise en sommeil)');
   assert.ok(doc.getElementById('phl-run'), 'la lecture locale OCR de l\'onglet Photos reste visible (pas Agnes)');
+
+  // Routage « marchés combinés » (mix) : les 41 synthétiques Welltrade par le pont,
+  // tout le reste par Deriv — la cascade et les lots passent par getCandles (routé).
+  doc.getElementById('an-source').value = 'mix';
+  assert.equal(sandbox.routeSource('FX Vol 20'), 'welltrade', 'mix : FX Vol 20 routé vers Welltrade (pont MT5)');
+  assert.equal(sandbox.routeSource('EUR/USD'), 'deriv', 'mix : EUR/USD routé vers Deriv');
+  doc.getElementById('an-source').value = '';
+  assert.equal(sandbox.routeSource('FX Vol 20'), 'welltrade', 'hors mix explicite : Réglages par défaut = mix, FX Vol 20 par le pont');
+  doc.getElementById('an-source').value = 'deriv';
+  assert.equal(sandbox.routeSource('FX Vol 20'), 'deriv', 'hors mix : routage par la source des Réglages');
 });

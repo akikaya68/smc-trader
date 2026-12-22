@@ -14,6 +14,7 @@ async function app() {
   const a = buildApp();
   await a.flush();
   assert.deepEqual(a.bootErrors, [], 'démarrage sans erreur : ' + a.bootErrors.join(' | '));
+  a.sandbox.localStorage.setItem('smc_src', 'deriv');
   a.doc.getElementById('symbol').value = 'EUR/USD';
   a.doc.getElementById('mtf').value = 'h1m15';
   a.doc.getElementById('an-scope').value = 'one';
