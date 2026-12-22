@@ -129,4 +129,12 @@ test('Démarrage complet : les modules s\'installent sans casser l\'UI (onglet A
   assert.ok(dynamicIds.has('p-agnes'), 'panneau Agnes AI injecté (onglet 🤖)');
   assert.ok(doc._nav && doc._nav.children.some((c) => c.dataset && c.dataset.p === 'agnes'), 'bouton nav 🤖 Agnes AI injecté');
   assert.ok(dynamicIds.has('agn-signal-card'), 'carte second avis injectée dans l\'onglet Analyse');
+
+  // Routage « marchés combinés » (mix) : les 41 synthétiques Welltrade par le pont,
+  // tout le reste par Deriv — la cascade et les lots passent par getCandles (routé).
+  doc.getElementById('an-source').value = 'mix';
+  assert.equal(sandbox.routeSource('FX Vol 20'), 'welltrade', 'mix : FX Vol 20 routé vers Welltrade (pont MT5)');
+  assert.equal(sandbox.routeSource('EUR/USD'), 'deriv', 'mix : EUR/USD routé vers Deriv');
+  doc.getElementById('an-source').value = '';
+  assert.equal(sandbox.routeSource('FX Vol 20'), 'deriv', 'hors mix : routage par la source des Réglages');
 });

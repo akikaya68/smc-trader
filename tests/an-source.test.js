@@ -28,14 +28,50 @@ function fakeCandles(n) {
   return out;
 }
 
-test('le sélecteur « Source des prix (analyse) » existe avec ses 4 options', async () => {
+test('le sélecteur « Source des prix (analyse) » existe avec ses 5 options', async () => {
   const a = await app();
   assert.ok(a.doc.getElementById('an-source'), 'select #an-source présent à côté de la portée');
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
   const sel = html.match(/<select id="an-source">([\s\S]*?)<\/select>/);
   assert.ok(sel, 'markup du select an-source trouvé');
   const opts = [...sel[1].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(opts, ['auto', 'deriv', 'welltrade', 'both']);
+  assert.deepEqual(opts, ['auto', 'deriv', 'welltrade', 'mix', 'both']);
+});
+
+test('mode « mix » : routage par instrument (Welltrade pour les 41, Deriv pour le reste)', async () => {
+  const a = await app();
+  a.doc.getElementById('an-source').value = 'mix';
+  for (const s of ['FX Vol 20', 'SFX Vol 99', 'PainX 400', 'GainX 1200', 'FlipX 1',
+                   'SwitchX 600', 'TrendX 1800', 'FiboX', 'MAX PainX 1000', 'MAX GainX 2000']) {
+    assert.equal(a.sandbox.routeSource(s), 'welltrade', 'mix : ' + s + ' routé vers Welltrade');
+  }
+  for (const s of ['EUR/USD', 'XAU/USD', 'Volatility 75 Index', 'Boom 500 Index', 'BTC/USD']) {
+    assert.equal(a.sandbox.routeSource(s), 'deriv', 'mix : ' + s + ' routé vers Deriv');
+  }
+});
+
+test('mode « mix » sans URL de pont : erreur claire, pas d\'analyse', async () => {
+  const a = await app();
+  a.doc.getElementById('an-source').value = 'mix';
+  a.click('analyze');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur de démarrage');
+  assert.equal(a.sandbox.lastAnalysis, null, 'aucune analyse produite sans pont');
+});
+
+test('mode « mix » : un synthétique Welltrade est servi par le pont', async () => {
+  const a = await app();
+  const calls = [];
+  a.sandbox.localStorage.setItem('smc_wt_url', 'http://127.0.0.1:8787');
+  a.sandbox.fetch = async (url) => { calls.push(String(url)); return { json: async () => ({ candles: fakeCandles(200) }) }; };
+  a.doc.getElementById('an-source').value = 'mix';
+  a.doc.getElementById('symbol').value = 'FX Vol 20';
+  a.click('analyze');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur : ' + a.bootErrors.join(' | '));
+  assert.ok(calls.some((u) => u.includes('/api/candles') && u.includes('symbol=FX%20Vol%2020')),
+            'le pont Welltrade a été interrogé pour FX Vol 20');
+  assert.ok(a.sandbox.lastAnalysis, 'analyse produite via le pont');
 });
 
 test('source « deriv » explicite : l\'analyse aboutit comme en auto', async () => {

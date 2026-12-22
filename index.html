@@ -142,7 +142,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="field"><label for="an-scope">Portée de l'analyse</label>
       <select id="an-scope"><option value="one">Un instrument</option><option value="fam">Une famille complète</option><option value="wl">Ma sélection (plusieurs instruments)</option><option value="all" selected>Tout le marché</option></select></div>
     <div class="field"><label for="an-source">Source des prix (analyse)</label>
-      <select id="an-source"><option value="auto" selected>Réglages (source active)</option><option value="deriv">Deriv</option><option value="welltrade">Welltrade (pont MT5)</option><option value="both">Deriv + Welltrade (double confirmation, un instrument)</option></select></div>
+      <select id="an-source"><option value="auto" selected>Réglages (source active)</option><option value="deriv">Deriv</option><option value="welltrade">Welltrade (pont MT5)</option><option value="mix">Deriv + Welltrade (marchés combinés)</option><option value="both">Deriv + Welltrade (double confirmation, un instrument)</option></select></div>
     <div class="field" id="an-fam-wrap" hidden><label for="an-family">Famille</label><select id="an-family"></select></div>
   </div>
   <div class="field" id="an-picks-wrap" hidden>
@@ -842,18 +842,24 @@ async function wtPrice(symbol){try{const c=await wtCandles(symbol,'M1',1);return
 const useDeriv=()=>load(LS.src,'deriv')==='deriv';
 const settingsSource=()=>useDeriv()?'deriv':(useMt5()?'welltrade':'twelvedata');
 const anSource=()=>{const el=$('an-source');const v=el?el.value:'auto';return (v&&v!=='auto')?v:settingsSource();};
-const anSrcShared=()=>{const s=anSource();return s==='both'?'deriv':s;};
-const usesWelltradeSrc=()=>anSource()==='welltrade'||anSource()==='both';
+const anSrcShared=()=>{const s=anSource();return (s==='both'||s==='mix')?'deriv':s;};
+/* Source « marchés combinés » (mix) : chaque instrument est servi par SA source —
+   les 41 synthétiques Welltrade par le pont MT5, tout le reste par Deriv.
+   Cascade et analyses de lot passent toutes par getCandles : routage automatique. */
+const routeSource=(s)=>anSource()==='mix'?(WT_SYMBOLS.indexOf(s)>=0?'welltrade':'deriv'):anSrcShared();
+window.routeSource=routeSource; /* exposé pour les tests */
+const usesWelltradeSrc=()=>anSource()==='welltrade'||anSource()==='both'||anSource()==='mix';
 const analysisSymbol=()=>{const v=(($('an-wt-symbol')||{}).value||'').trim();return usesWelltradeSrc()&&v?v:$('symbol').value;};
-window.LOCAL_SRC_GROUPS=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
+window.LOCAL_SRC_GROUPS=()=>anGroups();
 const candlesFrom=(src,s,tf,n)=>src==='deriv'?derivCandles(s,tf,n):(src==='welltrade'?wtCandles(s,tf,n):tdCandles(s,tf,n));
-const getCandles=(s,tf,n)=>candlesFrom(anSrcShared(),s,tf,n);
+const getCandles=(s,tf,n)=>candlesFrom(routeSource(s),s,tf,n);
 window.getCandles=getCandles; /* const ≠ propriété window : exposition requise pour smc-cascade, smc-mtf-bg, smc-dataset */
 const getPrice=s=>useDeriv()?derivPrice(s):(useMt5()?wtPrice(s):tdPrice(s));
 async function ensureSource(src){
  src=src||anSrcShared();
  if(src==='deriv'){if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
  if(src==='welltrade'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');return;}
+ if(src==='mix'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
  if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
 }
 
@@ -1029,7 +1035,7 @@ async function runAnalysis(){
   if(src==='both')return await runAnalysisBoth();
   await ensureSource(src);
   const sym=analysisSymbol(),mode=$('mtf').value;
-  const a=await analyzeSingle(sym,mode,src);
+  const a=await analyzeSingle(sym,mode,src==='mix'?routeSource(sym):src);
   const{res,syn,lv,price,fin,ok,why}=a;
   if(!ok)toast(why+' : signal annulé','warn',4500);
   renderReport(res,fin,lv,price,sym);
@@ -1580,15 +1586,21 @@ function balancedMarket(limit){
  return out;
 }
 
+/* Groupes d'instruments selon la source : « mix » fusionne Deriv + Welltrade */
+const anGroups=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:(anSource()==='mix'?Object.assign({},SYMBOLS,{'Welltrade — Synthétiques':WT_SYMBOLS}):SYMBOLS);
 function batchList(){
  const scope=$('an-scope').value;
- const groups=anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
+ const groups=anGroups();
  if(scope==='fam')return groups[$('an-family').value]||[];
  if(scope==='wl'){
   const multi=[...document.querySelectorAll('#an-picks .an-pick:checked')].map(c=>c.value);
   return multi;
  }
- if(scope==='all')return anSource()==='welltrade'?WT_SYMBOLS.slice():balancedMarket(($('an-scan-limit')||{}).value||20);
+ if(scope==='all'){
+  if(anSource()==='welltrade')return WT_SYMBOLS.slice();
+  if(anSource()==='mix')return WT_SYMBOLS.concat(balancedMarket(($('an-scan-limit')||{}).value||20));
+  return balancedMarket(($('an-scan-limit')||{}).value||20);
+ }
  return Object.values(groups).reduce((a,b)=>a.concat(b),[]);
 }
 /* État partagé pour l'annulation et la progression */
@@ -1615,6 +1627,7 @@ async function runBatchAnalysis(list){
  try{
   if(anSrcShared()==='deriv'){if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   else if(anSrcShared()==='welltrade'&&!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');
+  else if(anSource()==='mix'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');if(!await derivConnect())throw new Error('Connexion Deriv impossible');}
   const minRR=+$('an-rr').value||3;
   const scanMode=(document.getElementById('an-scan-mode')||{}).value||'cascade';
   const cascadeOn=scanMode!=='classic'&&window.SMC_CASCADE&&typeof window.SMC_CASCADE.analyze==='function';
@@ -2528,7 +2541,7 @@ async function init(){
   $('an-fam-wrap').hidden=v!=='fam';
   const w=$('an-picks-wrap');if(w)w.hidden=v!=='wl';
  });
- const analysisGroups=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS}:SYMBOLS;
+ const analysisGroups=()=>anGroups();
 const syncWtSym=()=>{
  const w=$('an-wt-sym-wrap');if(w)w.hidden=!usesWelltradeSrc();
  const g=analysisGroups();
@@ -2537,7 +2550,7 @@ const syncWtSym=()=>{
  renderAnalysisPicks();
  startTicker();
 };
- $('an-source').addEventListener('change',syncWtSym);syncWtSym();
+ $('an-source').addEventListener('change',()=>{syncWtSym();if($('an-source').value==='mix'&&!wtBase())toast('Marchés combinés : renseigne l’URL du pont Welltrade dans Réglages','warn');});syncWtSym();
  $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
  $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrée ✓');};
