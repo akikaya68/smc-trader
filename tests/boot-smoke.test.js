@@ -126,7 +126,12 @@ test('Démarrage complet : les modules s\'installent sans casser l\'UI (onglet A
   assert.ok(sandbox.SMC_CASCADE, 'SMC_CASCADE exposé (le module cascade ne doit jamais avorter au chargement)');
   assert.ok(typeof sandbox.getCandles === 'function', 'window.getCandles exposé');
   assert.ok(typeof sandbox.tgCfg === 'function', 'window.tgCfg exposé');
-  assert.ok(dynamicIds.has('p-agnes'), 'panneau Agnes AI injecté (onglet 🤖)');
-  assert.ok(doc._nav && doc._nav.children.some((c) => c.dataset && c.dataset.p === 'agnes'), 'bouton nav 🤖 Agnes AI injecté');
-  assert.ok(dynamicIds.has('agn-signal-card'), 'carte second avis injectée dans l\'onglet Analyse');
+  // Agnes AI est EN SOMMEIL : aucun élément UI injecté (onglet, carte, Réglages)
+  assert.ok(!dynamicIds.has('p-agnes'), 'panneau Agnes AI NON injecté (mise en sommeil)');
+  assert.ok(!(doc._nav && doc._nav.children.some((c) => c.dataset && c.dataset.p === 'agnes')), 'bouton nav 🤖 Agnes AI NON injecté (mise en sommeil)');
+  assert.ok(!dynamicIds.has('agn-signal-card'), 'carte second avis NON injectée dans l\'onglet Analyse (mise en sommeil)');
+  assert.ok(!dynamicIds.has('agn-key'), 'carte Connexion IA NON injectée dans Réglages (mise en sommeil)');
+  assert.equal(doc.getElementById('ph-run'), null, 'carte vision « Analyse photo » NON présente dans l\'onglet Photos (mise en sommeil)');
+  assert.equal(doc.getElementById('ph-result'), null, 'carte Résultat vision NON présente dans l\'onglet Photos (mise en sommeil)');
+  assert.ok(doc.getElementById('phl-run'), 'la lecture locale OCR de l\'onglet Photos reste visible (pas Agnes)');
 });
