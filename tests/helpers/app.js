@@ -48,13 +48,13 @@ function makeEl(tag, doc) {
   return el;
 }
 
-function buildApp() {
+function buildApp(opts = {}) {
   const staticIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
   const dynamicIds = new Set();
   const dcl = [];
   const bootErrors = [];
   const registry = new Map();
-  const store = {};
+  const store = Object.assign({}, opts.storage || {});
 
   const doc = {
     readyState: 'loading',
