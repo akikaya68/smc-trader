@@ -9,13 +9,14 @@
 <meta name="apple-mobile-web-app-title" content="SMC Trader">
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <style>
-:root{--bg:#f4f3ef;--card:#ffffff;--card2:#f0efea;--line:#e2e0d8;--ink:#0e1116;--dim:#6b6f76;--bull:#1f9d63;--bear:#d64545;--acc:#d9a21b;--blue:#2f6fd6;--r:10px}
-body.dark{--bg:#0e1116;--card:#171c24;--card2:#1d232d;--line:#2a313c;--ink:#ecedef;--dim:#9aa1ab}
+:root{--bg:#f1f4f7;--card:#ffffff;--card2:#f5f8fb;--line:#dfe6ec;--ink:#10161f;--dim:#66717f;--bull:#178a52;--bear:#d6384a;--acc:#b07a08;--blue:#3a6df0;--r:10px}
+body.dark{--bg:#0a0c10;--card:#11141a;--card2:#161a22;--line:#262d3a;--ink:#eceef2;--dim:#8a94a6;--bull:#2fd57f;--bear:#ff5d6c;--acc:#ffb224;--blue:#6ea8fe;background:linear-gradient(180deg,#0c0f15 0%,#0a0c10 100%) fixed}
+body.dark .card{box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.045)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font:14px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);max-width:900px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 12px 96px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
 header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-h1{font-size:18px;letter-spacing:-.01em}
+h1{font-size:18px;letter-spacing:.04em}
 .sub{font-size:12px;color:var(--dim)}
 .conn{font-size:12px;color:var(--dim);display:flex;align-items:center;gap:6px;white-space:nowrap}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
@@ -23,7 +24,7 @@ h1{font-size:18px;letter-spacing:-.01em}
 .iconbtn{background:var(--card);border:1px solid var(--line);width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:15px}
 nav{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:4px;overflow-x:auto;margin-bottom:12px}
 nav button{flex:1;border:0;background:none;padding:8px 10px;border-radius:7px;color:var(--dim);font-family:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
-nav button.on{background:var(--ink);color:var(--bg)}
+nav button.on{background:var(--acc);color:#171006}
 .panel{display:none}.panel.on{display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:10px}
 .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin-bottom:8px;font-weight:700}
@@ -34,7 +35,7 @@ label{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;let
 select,input{width:100%;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font:inherit;font-size:14px}
 select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 .btn{padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font:600 13px inherit;font-family:inherit;cursor:pointer;margin:0 4px 6px 0}
-.btn.primary{width:100%;padding:13px;font-size:15px;background:var(--ink);color:var(--bg);border-color:var(--ink);margin-bottom:10px}
+.btn.primary{width:100%;padding:13px;font-size:15px;background:var(--acc);color:#171006;border-color:var(--acc);margin-bottom:10px}
 .btn.ok{background:var(--bull);color:#fff;border-color:var(--bull)}
 .btn.bad{background:var(--bear);color:#fff;border-color:var(--bear)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
@@ -1227,12 +1228,12 @@ function drawLine(canvas,vals,base){
  const m={t:16,r:12,b:22,l:52},pw=W-m.l-m.r,ph=H-m.t-m.b;
  const mn=Math.min(...vals,base),mx=Math.max(...vals,base),rg=Math.max(1e-9,mx-mn);
  const X=i=>m.l+i/(vals.length-1)*pw,Y=v=>m.t+ph-(v-mn)/rg*ph;
- g.strokeStyle=dark?'#2a313c':'#e2e0d8';g.lineWidth=1;
- for(let i=0;i<=3;i++){const y=m.t+i*ph/3;g.beginPath();g.moveTo(m.l,y);g.lineTo(m.l+pw,y);g.stroke();g.fillStyle=dark?'#9aa1ab':'#6b6f76';g.font='10px sans-serif';g.textAlign='right';g.fillText((mx-i*rg/3).toFixed(0),m.l-6,y+3);}
+ g.strokeStyle=dark?'#262d3a':'#e2e0d8';g.lineWidth=1;
+ for(let i=0;i<=3;i++){const y=m.t+i*ph/3;g.beginPath();g.moveTo(m.l,y);g.lineTo(m.l+pw,y);g.stroke();g.fillStyle=dark?'#8a94a6':'#6b6f76';g.font='10px sans-serif';g.textAlign='right';g.fillText((mx-i*rg/3).toFixed(0),m.l-6,y+3);}
  const yb=Y(base);g.setLineDash([4,4]);g.strokeStyle=dark?'#6b7280':'#9ca3af';g.beginPath();g.moveTo(m.l,yb);g.lineTo(m.l+pw,yb);g.stroke();g.setLineDash([]);
- const last=vals[vals.length-1],col=last>=base?'#1f9d63':'#d64545';
+ const last=vals[vals.length-1],col=last>=base?(dark?'#2fd57f':'#1f9d63'):(dark?'#ff5d6c':'#d64545');
  g.beginPath();g.moveTo(X(0),yb);vals.forEach((v,i)=>g.lineTo(X(i),Y(v)));g.lineTo(X(vals.length-1),yb);g.closePath();
- g.fillStyle=last>=base?'rgba(31,157,99,.15)':'rgba(214,69,69,.15)';g.fill();
+ g.fillStyle=last>=base?(dark?'rgba(47,213,127,.15)':'rgba(31,157,99,.15)'):(dark?'rgba(255,93,108,.15)':'rgba(214,69,69,.15)');g.fill();
  g.beginPath();vals.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.strokeStyle=col;g.lineWidth=2;g.lineJoin='round';g.stroke();
 }
 function download(content,name,type){const u=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
