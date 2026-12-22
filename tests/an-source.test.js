@@ -165,3 +165,41 @@ test('les 41 synthétiques Welltrade sont intégrés et sélectionnables en sour
   assert.ok(!sel.includes('EUR/USD'), 'les familles Deriv sont retirées en source Welltrade');
   assert.ok(sel.includes('Welltrade'), 'groupe Welltrade affiché');
 });
+
+test('Réglages « Source de données » : le mode mix est proposé et routé par instrument', async () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  const sel = html.match(/<select id="src">([\s\S]*?)<\/select>/);
+  assert.ok(sel, 'select #src (Réglages) trouvé');
+  const opts = [...sel[1].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(opts, ['deriv', 'twelvedata', 'welltrade', 'mix'], '4 options dont mix');
+});
+
+test('Réglages en mode mix + Analyse en auto : le routage mix s\'applique', async () => {
+  const a = await app();
+  a.sandbox.localStorage.setItem('smc_src', 'mix');
+  a.doc.getElementById('an-source').value = 'auto';
+  assert.equal(a.sandbox.routeSource('FX Vol 20'), 'welltrade', 'auto + Réglages mix : FX Vol 20 par le pont');
+  assert.equal(a.sandbox.routeSource('SFX Vol 99'), 'welltrade', 'auto + Réglages mix : SFX Vol 99 par le pont');
+  assert.equal(a.sandbox.routeSource('EUR/USD'), 'deriv', 'auto + Réglages mix : EUR/USD par Deriv');
+  assert.equal(a.sandbox.routeSource('Volatility 75 Index'), 'deriv', 'auto + Réglages mix : Volatility 75 par Deriv');
+});
+
+test('Réglages en mode mix + Analyse en auto : FX Vol 20 est servi par le pont, EUR/USD par Deriv', async () => {
+  const a = await app();
+  const calls = [];
+  a.sandbox.localStorage.setItem('smc_src', 'mix');
+  a.sandbox.localStorage.setItem('smc_wt_url', 'http://127.0.0.1:8787');
+  a.sandbox.fetch = async (url) => { calls.push(String(url)); return { json: async () => ({ candles: fakeCandles(200) }) }; };
+  a.doc.getElementById('an-source').value = 'auto';
+  a.doc.getElementById('symbol').value = 'FX Vol 20';
+  a.click('analyze');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur : ' + a.bootErrors.join(' | '));
+  assert.ok(calls.some((u) => u.includes('/api/candles') && u.includes('symbol=FX%20Vol%2020')),
+            'le pont Welltrade a été interrogé pour FX Vol 20');
+  assert.ok(a.sandbox.lastAnalysis, 'analyse produite');
+  a.doc.getElementById('symbol').value = 'EUR/USD';
+  a.click('analyze');
+  await a.flush();
+  assert.ok(a.sandbox.lastAnalysis, 'analyse EUR/USD produite');
+});
