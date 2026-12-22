@@ -16,8 +16,8 @@
 #property strict
 
 input string InpSymbols = "FX Vol 20,FX Vol 40,FX Vol 60,FX Vol 80,FX Vol 99,SFX Vol 20,SFX Vol 40,SFX Vol 60,SFX Vol 80,SFX Vol 99,PainX 400,PainX 600,PainX 800,PainX 999,PainX 1200,GainX 400,GainX 600,GainX 800,GainX 999,GainX 1200,FlipX 1,FlipX 2,FlipX 3,FlipX 4,FlipX 5,SwitchX 600,SwitchX 1200,SwitchX 1800,BreakX 600,BreakX 1200,BreakX 1800,TrendX 600,TrendX 1200,TrendX 1800,PlusX 1,FiboX,QuadX,MAX PainX 1000,MAX PainX 2000,MAX GainX 1000,MAX GainX 2000";
-input ENUM_TIMEFRAMES InpTF      = PERIOD_M5;  // Période des bougies
-input int    InpCount            = 300;        // Nombre de bougies par symbole
+input string InpTFs     = "M5,M15,H1,H4";  // Périodes exportées (séparées par virgule)
+input int    InpCount            = 300;        // Nombre de bougies par symbole et période
 input int    InpSeconds          = 10;         // Fréquence d'export (secondes)
 
 string Sanitize(const string sym)
@@ -51,7 +51,43 @@ string TfToStr(ENUM_TIMEFRAMES tf)
    return EnumToString(tf);
   }
 
-void ExportSymbol(const string sym)
+ENUM_TIMEFRAMES TfFromStr(const string s)
+  {
+   string v = s;
+   StringTrimLeft(v);
+   StringTrimRight(v);
+   if(v == "M1")   return PERIOD_M1;
+   if(v == "M5")   return PERIOD_M5;
+   if(v == "M15")  return PERIOD_M15;
+   if(v == "M30")  return PERIOD_M30;
+   if(v == "H1")   return PERIOD_H1;
+   if(v == "H4")   return PERIOD_H4;
+   if(v == "D1")   return PERIOD_D1;
+   if(v == "W1")   return PERIOD_W1;
+   if(v == "MN1")  return PERIOD_MN1;
+   return PERIOD_CURRENT;
+  }
+
+int ParseTfs(ENUM_TIMEFRAMES &out[])
+  {
+   string parts[];
+   int k = StringSplit(InpTFs, ',', parts);
+   int n = 0;
+   ArrayResize(out, k);
+   for(int i = 0; i < k; i++)
+     {
+      ENUM_TIMEFRAMES tf = TfFromStr(parts[i]);
+      if(tf != PERIOD_CURRENT)
+        {
+         out[n] = tf;
+         n++;
+        }
+     }
+   ArrayResize(out, n);
+   return n;
+  }
+
+void ExportSymbol(const string sym, const ENUM_TIMEFRAMES tf)
   {
    if(!SymbolSelect(sym, true))
      {
@@ -59,13 +95,13 @@ void ExportSymbol(const string sym)
       return;
      }
    MqlRates rates[];
-   int n = CopyRates(sym, InpTF, 0, InpCount, rates);
+   int n = CopyRates(sym, tf, 0, InpCount, rates);
    if(n <= 0)
      {
-      Print("SMCBridge : pas de données pour ", sym, " (erreur ", GetLastError(), ")");
+      Print("SMCBridge : pas de données pour ", sym, " ", TfToStr(tf), " (erreur ", GetLastError(), ")");
       return;
      }
-   string json = "{\"symbol\":\"" + sym + "\",\"timeframe\":\"" + TfToStr(InpTF) +
+   string json = "{\"symbol\":\"" + sym + "\",\"timeframe\":\"" + TfToStr(tf) +
                  "\",\"updated\":" + IntegerToString((long)TimeCurrent()) + ",\"data\":[";
    int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
    for(int i = 0; i < n; i++)
@@ -79,7 +115,7 @@ void ExportSymbol(const string sym)
               ",\"tick_volume\":" + IntegerToString((long)rates[i].tick_volume) + "}";
      }
    json += "]}";
-   string fname = "smc_" + Sanitize(sym) + ".json";
+   string fname = "smc_" + Sanitize(sym) + "_" + TfToStr(tf) + ".json";
    int h = FileOpen(fname, FILE_COMMON | FILE_WRITE | FILE_TXT | FILE_ANSI);
    if(h == INVALID_HANDLE)
      {
@@ -92,8 +128,12 @@ void ExportSymbol(const string sym)
 
 int OnInit()
   {
+   ENUM_TIMEFRAMES tfs[];
+   int ntf = ParseTfs(tfs);
+   string labels = "";
+   for(int i = 0; i < ntf; i++) labels += (i > 0 ? "," : "") + TfToStr(tfs[i]);
    EventSetTimer(MathMax(2, InpSeconds));
-   Print("SMCBridge démarré : ", InpSymbols, " | TF=", TfToStr(InpTF),
+   Print("SMCBridge démarré : ", InpSymbols, " | TF=", labels,
          " | ", InpCount, " bougies | export toutes les ", InpSeconds, " s");
    OnTimer();
    return(INIT_SUCCEEDED);
@@ -101,6 +141,13 @@ int OnInit()
 
 void OnTimer()
   {
+   ENUM_TIMEFRAMES tfs[];
+   int ntf = ParseTfs(tfs);
+   if(ntf == 0)
+     {
+      Print("SMCBridge : InpTFs ne contient aucune période valide (", InpTFs, ")");
+      return;
+     }
    string syms[];
    int k = StringSplit(InpSymbols, ',', syms);
    for(int i = 0; i < k; i++)
@@ -109,7 +156,8 @@ void OnTimer()
       StringTrimLeft(sym);
       StringTrimRight(sym);
       if(StringLen(sym) > 0)
-         ExportSymbol(sym);
+         for(int t = 0; t < ntf; t++)
+            ExportSymbol(sym, tfs[t]);
      }
   }
 

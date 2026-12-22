@@ -16,6 +16,10 @@
  *     parameters: { timeframe: 'M5', start_pos: 0, count: 300 } }
  *   { operation: 'symbols_get' }
  *   { operation: 'symbol_info', symbol: 'FX Vol 20' }
+ *
+ * Fichiers lus : smc_<Symbole>_<TF>.json (export multi-périodes de l'EA
+ * SMCBridge, ex. smc_FX_Vol_20_M5.json) et, par compatibilité, l'ancien
+ * fichier mono-période smc_<Symbole>.json.
  */
 'use strict';
 
@@ -41,11 +45,10 @@ function listFiles() {
   }
 }
 
-function readFile_(sym) {
-  const file = path.join(FILES_DIR, 'smc_' + sanitizeSymbol(sym) + '.json');
+function readStem(stem) {
   let raw;
   try {
-    raw = fs.readFileSync(file, 'utf8');
+    raw = fs.readFileSync(path.join(FILES_DIR, 'smc_' + stem + '.json'), 'utf8');
   } catch (e) {
     return null;
   }
@@ -56,6 +59,35 @@ function readFile_(sym) {
   }
 }
 
+function readFile_(sym) {
+  return readStem(sanitizeSymbol(sym));
+}
+
+/* Fichier de la paire symbole/période : smc_<Sym>_<TF>.json, sinon le fichier
+   legacy mono-période smc_<Sym>.json si sa période correspond. */
+function readFileTf(sym, tf) {
+  const wantTf = tfNormalize(tf);
+  const stem = sanitizeSymbol(sym);
+  const d = readStem(stem + '_' + wantTf);
+  if (d && Array.isArray(d.data)) return d;
+  const legacy = readStem(stem);
+  if (legacy && tfNormalize(legacy.timeframe) === wantTf && Array.isArray(legacy.data)) return legacy;
+  return null;
+}
+
+/* Périodes réellement exportées pour un symbole (fichiers multi-TF + fichier legacy) */
+function availableTfs(sym) {
+  const stem = sanitizeSymbol(sym);
+  const tfs = new Set();
+  for (const f of listFiles()) {
+    const m = f.match(/^smc_(.+)_([A-Z0-9]+)\.json$/);
+    if (m && m[1] === stem) tfs.add(m[2]);
+  }
+  const legacy = readStem(stem);
+  if (legacy && legacy.timeframe) tfs.add(tfNormalize(legacy.timeframe));
+  return [...tfs];
+}
+
 function tfNormalize(tf) {
   return String(tf || '').trim().toUpperCase();
 }
@@ -63,29 +95,39 @@ function tfNormalize(tf) {
 function handleMt5Query(args) {
   const op = args.operation;
   if (op === 'symbols_get') {
-    const symbols = listFiles().map(f => {
+    const seen = new Map();
+    for (const f of listFiles()) {
       const d = readFile_(f.replace(/^smc_/, '').replace(/\.json$/, '').replace(/_/g, ' '));
-      return (d && d.symbol) || f.replace(/^smc_/, '').replace(/\.json$/, '');
-    });
-    return { data: symbols.map(s => ({ symbol: s })) };
+      if (d && d.symbol) seen.set(d.symbol, true);
+    }
+    return { data: [...seen.keys()].map(s => ({ symbol: s })) };
   }
   const symbol = args.symbol;
   if (!symbol) return { error: 'symbole requis pour ' + op };
-  const d = readFile_(symbol);
-  if (!d) {
+  if (op === 'symbol_info') {
+    const tfs = availableTfs(symbol);
+    const legacy = readFile_(symbol);
+    const updated = Math.max(0, ...listFiles()
+      .filter(f => f.startsWith('smc_' + sanitizeSymbol(symbol)))
+      .map(f => { const d = readFile_(f.replace(/^smc_/, '').replace(/\.json$/, '').replace(/_/g, ' ')); return (d && d.updated) || 0; }));
+    return { data: { symbol: legacy && legacy.symbol || symbol,
+                     timeframe: legacy && legacy.timeframe || (tfs[0] || ''),
+                     timeframes: tfs, updated,
+                     bars: legacy ? (legacy.data || []).length : 0 } };
+  }
+  if (!availableTfs(symbol).length) {
     return { error: "aucune donnée pour '" + symbol + "' dans " + FILES_DIR +
       " — vérifier que l'EA SMCBridge tourne dans le terminal MT5 et que le symbole est dans la liste" };
-  }
-  if (op === 'symbol_info') {
-    return { data: { symbol: d.symbol, timeframe: d.timeframe, updated: d.updated,
-                     bars: (d.data || []).length } };
   }
   if (op === 'copy_rates_from_pos') {
     const p = args.parameters || {};
     const wantTf = tfNormalize(p.timeframe || 'M5');
-    if (tfNormalize(d.timeframe) !== wantTf) {
+    const d = readFileTf(symbol, wantTf);
+    if (!d) {
+      const tfs = availableTfs(symbol);
       return { error: "période '" + wantTf + "' non exportée pour '" + symbol +
-        "' (disponible : " + d.timeframe + ") — ajuster InpTF de l'EA SMCBridge" };
+        (tfs.length ? "' (disponibles : " + tfs.join(', ') + ") — ajuster InpTFs de l'EA SMCBridge"
+                    : "' — aucune donnée exportée") };
     }
     const rates = Array.isArray(d.data) ? d.data : [];
     const count = Math.max(1, Math.min(Number(p.count) || 300, rates.length));
@@ -169,4 +211,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { sanitizeSymbol, handleMt5Query, dispatch, FILES_DIR };
+module.exports = { sanitizeSymbol, handleMt5Query, dispatch, FILES_DIR, readFileTf, availableTfs };
