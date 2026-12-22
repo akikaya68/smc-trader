@@ -171,7 +171,7 @@ test('Réglages « Source de données » : le mode mix est proposé et routé pa
   const sel = html.match(/<select id="src">([\s\S]*?)<\/select>/);
   assert.ok(sel, 'select #src (Réglages) trouvé');
   const opts = [...sel[1].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(opts, ['deriv', 'twelvedata', 'welltrade', 'mix'], '4 options dont mix');
+  assert.deepEqual(opts, ['mix', 'deriv', 'twelvedata', 'welltrade'], '4 options dont mix, mix en premier');
 });
 
 test('Réglages en mode mix + Analyse en auto : le routage mix s\'applique', async () => {

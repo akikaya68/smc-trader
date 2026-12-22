@@ -354,7 +354,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   </div>
   <div class="card"><h2>Source de données</h2>
     <div class="field"><label for="src">Fournisseur (analyse en direct)</label>
-      <select id="src"><option value="deriv">Deriv WebSocket (public, sans clé)</option><option value="twelvedata">Twelve Data (clé requise)</option><option value="welltrade">Welltrade — pont MT5 (backend requis)</option><option value="mix">Deriv + Welltrade (marchés combinés)</option></select></div>
+      <select id="src"><option value="mix" selected>Deriv + Welltrade (marchés combinés)</option><option value="deriv">Deriv WebSocket (public, sans clé)</option><option value="twelvedata">Twelve Data (clé requise)</option><option value="welltrade">Welltrade — pont MT5 (backend requis)</option></select></div>
     <p class="hint">Le backtest utilise toujours Deriv.</p>
   </div>
   <div class="card"><h2>Pont Welltrade (MT5)</h2>
@@ -828,7 +828,7 @@ async function tdCandles(symbol,tf,count){
 async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD_API+'/price?symbol='+encodeURIComponent(symbol)+'&apikey='+encodeURIComponent(k))).json();return d.price?+d.price:null;}catch(e){return null;}}
 /* ═══════════════ PONT WELLTRADE (MT5) : source lecture seule via backend cli.py serve ═══════════════ */
 const wtBase=()=>(load(LS.wt,'')||'').trim().replace(/\/+$/,'');
-const useMt5=()=>load(LS.src,'deriv')==='welltrade';
+const useMt5=()=>load(LS.src,'mix')==='welltrade';
 async function wtCandles(symbol,tf,count){
  const base=wtBase();if(!base)throw new Error('URL du pont Welltrade manquante (Réglages)');
  let d;try{d=await (await fetch(base+'/api/candles?symbol='+encodeURIComponent(symbol)+'&tf='+encodeURIComponent(tf)+'&count='+count)).json();}
@@ -839,8 +839,8 @@ async function wtCandles(symbol,tf,count){
 }
 async function wtPrice(symbol){try{const c=await wtCandles(symbol,'M1',1);return c.length?c[c.length-1].close:null;}catch(e){return null;}}
 
-const useDeriv=()=>load(LS.src,'deriv')==='deriv';
-const settingsSource=()=>{const s=load(LS.src,'deriv');return s==='mix'?'mix':(useDeriv()?'deriv':(useMt5()?'welltrade':'twelvedata'));};
+const useDeriv=()=>load(LS.src,'mix')==='deriv';
+const settingsSource=()=>{const s=load(LS.src,'mix');return s==='mix'?'mix':(useDeriv()?'deriv':(useMt5()?'welltrade':'twelvedata'));};
 const anSource=()=>{const el=$('an-source');const v=el?el.value:'auto';return (v&&v!=='auto')?v:settingsSource();};
 const anSrcShared=()=>{const s=anSource();return (s==='both'||s==='mix')?'deriv':s;};
 /* Source « marchés combinés » (mix) : chaque instrument est servi par SA source —
@@ -1898,7 +1898,7 @@ function initBacktestUI(){
  });
 }
 function initSettings(){
- $('src').value=load(LS.src,'deriv');
+ $('src').value=load(LS.src,'mix');
  $('src').addEventListener('change',async e=>{store(LS.src,e.target.value);
   if(e.target.value==='deriv')await derivConnect();
   else if(e.target.value==='welltrade'){if(!wtBase())toast('Renseigne l’URL du pont Welltrade ci-dessous','warn');}
