@@ -1,7 +1,13 @@
-# SMC PRO TRADER — 10 propositions de design
+# SMC PRO TRADER — 11 propositions de design
 
 Maquettes haute-fidélité de l'écran principal (Analyse) — mêmes données, mêmes fonctions,
-10 directions visuelles. Clique sur un fichier pour l'afficher.
+11 directions visuelles. Clique sur un fichier pour l'afficher.
+
+## Le portrait-robot
+
+| # | Design | Ambiance | Format |
+|---|--------|----------|--------|
+| 11 | [Obsidian Command](11-obsidian-command.svg) | **Proposition phare** : obsidienne 3 niveaux d'élévation, ambre + émeraude, bandeau de mission vivant, échelle de prix visuelle SL/entrée/TP, sparklines par ligne | Bureau (sidebar) |
 
 ## Sombre / salle de marché
 

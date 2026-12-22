@@ -1,0 +1,282 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<defs><linearGradient id="bgg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c0f15"/><stop offset="1" stop-color="#0a0c10"/></linearGradient><filter id="elev2" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000" flood-opacity="0.38"/></filter><filter id="elev3" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity="0.5"/></filter><filter id="glowA" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#2fd57f" flood-opacity="0.45"/></filter></defs>
+<rect width="1440" height="900" fill="url(#bgg)"/>
+<rect x="0" y="0" width="224" height="900" rx="0" fill="#11141a" opacity="1" />
+<line x1="224" y1="0" x2="224" y2="900" stroke="#262d3a" stroke-width="1" opacity="1"/>
+<text x="26" y="50" font-family="Helvetica,Arial,sans-serif" font-size="18" fill="#eceef2" font-weight="bold" text-anchor="start" letter-spacing="1" opacity="1">SMC PRO</text>
+<text x="26" y="70" font-family="Helvetica,Arial,sans-serif" font-size="18" fill="#ffb224" font-weight="bold" text-anchor="start" letter-spacing="4" opacity="1">TRADER</text>
+<text x="26" y="86" font-family="Helvetica,Arial,sans-serif" font-size="9.5" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1" opacity="1">Obsidian Command</text>
+<rect x="12" y="104" width="200" height="32" rx="8" fill="#ffb224" opacity="1" />
+<rect x="12" y="104" width="4" height="32" rx="0" fill="#ffb224" opacity="1" filter="url(#glowA)"/>
+<text x="34" y="126" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#0a0c10" font-weight="bold" text-anchor="start" opacity="1">Analyse</text>
+<text x="34" y="170" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">Photos</text>
+<text x="34" y="214" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">Backtest</text>
+<text x="34" y="258" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">Journal</text>
+<text x="34" y="302" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">Stats</text>
+<text x="34" y="346" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">IA locale</text>
+<text x="34" y="390" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">Réglages</text>
+<rect x="14" y="712" width="196" height="120" rx="10" fill="#11141a" stroke="#262d3a" stroke-width="1" opacity="1" />
+<line x1="24" y1="713.5" x2="200" y2="713.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<text x="28" y="736" font-family="Helvetica,Arial,sans-serif" font-size="9.5" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="2" opacity="1">MISSION AUTO</text>
+<text x="28" y="758" font-family="Helvetica,Arial,sans-serif" font-size="12.5" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">Cascade 4 styles</text>
+<text x="28" y="778" font-family="'Courier New',monospace" font-size="11" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">cycle 41 · 59:12</text>
+<rect x="28" y="790" width="168" height="8" rx="4" fill="#1d2330" opacity="1" />
+<rect x="28" y="790" width="114.24000000000001" height="8" rx="4" fill="#2fd57f" opacity="1" />
+<text x="28" y="818" font-family="'Courier New',monospace" font-size="10" fill="#6ea8fe" font-weight="normal" text-anchor="start" opacity="1">MIX · Deriv + Welltrade</text>
+<text x="28" y="812" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#fff" font-weight="normal" text-anchor="start" opacity="1"></text>
+<rect x="250" y="18" width="1164" height="58" rx="12" fill="#161a22" stroke="#262d3a" stroke-width="1" opacity="1" filter="url(#elev2)"/>
+<line x1="262" y1="19.5" x2="1402" y2="19.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<circle cx="276" cy="47" r="5" fill="#2fd57f" filter="url(#glowA)"/>
+<text x="292" y="52" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#2fd57f" font-weight="bold" text-anchor="start" letter-spacing="1" opacity="1">SCAN AUTO ACTIF</text>
+<text x="430" y="42" font-family="Helvetica,Arial,sans-serif" font-size="11.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">TOUT LE MARCHÉ · 66 instruments · cascade 4 styles</text>
+<text x="430" y="60" font-family="'Courier New',monospace" font-size="11" fill="#5a6478" font-weight="normal" text-anchor="start" opacity="1">prochain cycle dans 59:12 · 27 setups validés ce jour</text>
+<rect x="1208" y="30" width="92" height="30" rx="15" fill="#1d2330" stroke="#313a4a" stroke-width="1" opacity="1" />
+<text x="1254" y="49" font-family="'Courier New',monospace" font-size="11" fill="#6ea8fe" font-weight="bold" text-anchor="middle" opacity="1">MIX</text>
+<rect x="1308" y="30" width="92" height="30" rx="15" fill="#1d2330" stroke="#313a4a" stroke-width="1" opacity="1" />
+<text x="1354" y="49" font-family="'Courier New',monospace" font-size="11" fill="#2fd57f" font-weight="bold" text-anchor="middle" opacity="1">● LIVE</text>
+<text x="250" y="128" font-family="Helvetica,Arial,sans-serif" font-size="24" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">SFX Vol 20</text>
+<text x="250" y="148" font-family="Helvetica,Arial,sans-serif" font-size="11" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">Welltrade · pont MT5 · H1+M15+M5</text>
+<text x="1410" y="124" font-family="'Courier New',monospace" font-size="28" fill="#eceef2" font-weight="bold" text-anchor="end" opacity="1">1.0686</text>
+<text x="1410" y="146" font-family="'Courier New',monospace" font-size="12" fill="#2fd57f" font-weight="normal" text-anchor="end" opacity="1">▲ +0.0123 (+0.31%)  ·  M15  ▲ +0.04%</text>
+<path d="M 1054.0,151.1 L 1065.0,149.0 L 1076.0,152.0 L 1087.0,146.8 L 1098.0,142.5 L 1109.0,146.0 L 1120.0,138.2 L 1131.0,140.4 L 1142.0,133.9 L 1153.0,136.0 L 1164.0,129.6 L 1175.0,131.7 L 1186.0,125.3 L 1197.0,127.4 L 1208.0,120.9 L 1219.0,124.4 L 1230.0,116.6 L 1241.0,118.8 L 1252.0,112.3 L 1263.0,114.5 L 1274.0,108.0" fill="none" stroke="#2fd57f" stroke-width="2"/>
+<rect x="250.0" y="170" width="224.8" height="56" rx="10" fill="#11141a" stroke="#262d3a" stroke-width="1" opacity="1" />
+<line x1="260.0" y1="171.5" x2="464.8" y2="171.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<text x="264.0" y="190" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">SETUPS VALIDÉS</text>
+<text x="264.0" y="213" font-family="'Courier New',monospace" font-size="16" fill="#2fd57f" font-weight="bold" text-anchor="start" opacity="1">27</text>
+<rect x="484.8" y="170" width="224.8" height="56" rx="10" fill="#11141a" stroke="#262d3a" stroke-width="1" opacity="1" />
+<line x1="494.8" y1="171.5" x2="699.6" y2="171.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<text x="498.8" y="190" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">EN VEILLE</text>
+<text x="498.8" y="213" font-family="'Courier New',monospace" font-size="16" fill="#8a94a6" font-weight="bold" text-anchor="start" opacity="1">39</text>
+<rect x="719.6" y="170" width="224.8" height="56" rx="10" fill="#11141a" stroke="#262d3a" stroke-width="1" opacity="1" />
+<line x1="729.6" y1="171.5" x2="934.4000000000001" y2="171.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<text x="733.6" y="190" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">WIN-RATE 30J</text>
+<text x="733.6" y="213" font-family="'Courier New',monospace" font-size="16" fill="#ffb224" font-weight="bold" text-anchor="start" opacity="1">61%</text>
+<rect x="954.4000000000001" y="170" width="224.8" height="56" rx="10" fill="#11141a" stroke="#262d3a" stroke-width="1" opacity="1" />
+<line x1="964.4000000000001" y1="171.5" x2="1169.2" y2="171.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<text x="968.4000000000001" y="190" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">R/R MOYEN</text>
+<text x="968.4000000000001" y="213" font-family="'Courier New',monospace" font-size="16" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">1:2.9</text>
+<rect x="1189.2" y="170" width="224.8" height="56" rx="10" fill="#11141a" stroke="#262d3a" stroke-width="1" opacity="1" />
+<line x1="1199.2" y1="171.5" x2="1404.0" y2="171.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<text x="1203.2" y="190" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">PONTS</text>
+<text x="1203.2" y="213" font-family="'Courier New',monospace" font-size="16" fill="#2fd57f" font-weight="bold" text-anchor="start" opacity="1">WT ✓ · DRV ✓</text>
+<rect x="250" y="242" width="675" height="296" rx="12" fill="#161a22" stroke="#262d3a" stroke-width="1" opacity="1" filter="url(#elev2)"/>
+<line x1="262" y1="243.5" x2="913" y2="243.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<text x="266" y="266" font-family="'Courier New',monospace" font-size="11.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">SFX Vol 20 · H1</text>
+<text x="340" y="266" font-family="'Courier New',monospace" font-size="10.5" fill="#5a6478" font-weight="normal" text-anchor="start" opacity="1">O 1.0654  H 1.0701  L 1.0641  C 1.0686</text>
+<line x1="266" y1="298" x2="909" y2="298" stroke="#262d3a" stroke-width="0.8" opacity="0.55" stroke-dasharray="3 6"/>
+<line x1="266" y1="358" x2="909" y2="358" stroke="#262d3a" stroke-width="0.8" opacity="0.55" stroke-dasharray="3 6"/>
+<line x1="266" y1="418" x2="909" y2="418" stroke="#262d3a" stroke-width="0.8" opacity="0.55" stroke-dasharray="3 6"/>
+<line x1="266" y1="478" x2="909" y2="478" stroke="#262d3a" stroke-width="0.8" opacity="0.55" stroke-dasharray="3 6"/>
+<line x1="274.0" y1="430.80955802119513" x2="274.0" y2="422.18431559778276" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="271.4" y="423.9999999999999" width="5.2" height="3.118553747295527" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="287.2291666666667" y1="438.2006160940327" x2="287.2291666666667" y2="423.8589962311456" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="284.62916666666666" y="427.11855374729544" width="5.2" height="8.460728908314952" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="300.4583333333333" y1="445.737414223305" x2="300.4583333333333" y2="432.42639865614996" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="297.8583333333333" y="435.57928265561037" width="5.2" height="8.767522848537324" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="313.6875" y1="446.7220085263618" x2="313.6875" y2="442.83484766574287" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="311.0875" y="444.3468055041477" width="5.2" height="1.5" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="326.9166666666667" y1="447.8250593113547" x2="326.9166666666667" y2="440.78113925880234" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="324.31666666666666" y="445.1318347263222" width="5.2" height="1.5" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="340.1458333333333" y1="456.1708824933586" x2="340.1458333333333" y2="442.50792737302254" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="337.5458333333333" y="446.11080195704363" width="5.2" height="5.256172002101045" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="353.375" y1="456.2779306051179" x2="353.375" y2="446.3659845210821" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="350.775" y="449.1035363010226" width="5.2" height="2.2634376581220916" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="366.60416666666663" y1="460.4496891616394" x2="366.60416666666663" y2="444.6342795795899" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="364.0041666666666" y="449.1035363010226" width="5.2" height="9.010118036872905" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="379.8333333333333" y1="467.45504065693217" x2="379.8333333333333" y2="456.4219334451014" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="377.2333333333333" y="458.1136543378955" width="5.2" height="6.934579478654612" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="393.0625" y1="468.4792344302846" x2="393.0625" y2="455.7778247605348" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="390.4625" y="457.70554868524937" width="5.2" height="7.3426851313007635" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="406.29166666666663" y1="461.00959043166023" x2="406.29166666666663" y2="451.4821466853463" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="403.6916666666666" y="454.1286374705677" width="5.2" height="3.5769112146816218" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="419.5208333333333" y1="464.8167169254569" x2="419.5208333333333" y2="452.6551330831946" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="416.9208333333333" y="454.1286374705677" width="5.2" height="8.665734281816938" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="432.75" y1="465.2224236412977" x2="432.75" y2="455.48240117601165" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="430.15" y="458.3358723222719" width="5.2" height="4.458499430112783" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="445.97916666666663" y1="460.7099985605106" x2="445.97916666666663" y2="452.94324131134374" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="443.3791666666666" y="455.89268272273443" width="5.2" height="2.4431895995374875" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="459.2083333333333" y1="458.0580446379423" x2="459.2083333333333" y2="445.14088961389587" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="456.6083333333333" y="449.0121187403817" width="5.2" height="6.880563982352705" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="472.4375" y1="453.5438843487821" x2="472.4375" y2="443.5861280080916" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="469.8375" y="446.80561489738477" width="5.2" height="2.206503842996921" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="485.66666666666663" y1="451.7312705754822" x2="485.66666666666663" y2="438.9751358784632" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="483.0666666666666" y="441.30490249680133" width="5.2" height="5.500712400583474" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="498.8958333333333" y1="452.88528319475324" x2="498.8958333333333" y2="438.4869419151066" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="496.2958333333333" y="441.30490249680133" width="5.2" height="7.491102212082157" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="512.125" y1="456.9633605612755" x2="512.125" y2="445.7123930820994" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="509.525" y="448.79600470888346" width="5.2" height="6.7703286384640515" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="525.3541666666666" y1="458.96518062338794" x2="525.3541666666666" y2="447.2496056476932" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="522.7541666666666" y="451.36674639599136" width="5.2" height="4.199586951356138" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="538.5833333333333" y1="455.2241040195176" x2="538.5833333333333" y2="440.3362897214047" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="535.9833333333332" y="442.7628428945851" width="5.2" height="8.603903501406274" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="551.8125" y1="445.72361288696516" x2="551.8125" y2="436.70787599004444" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="549.2125" y="440.1324830061037" width="5.2" height="2.6303598884813706" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="565.0416666666666" y1="443.1603517714272" x2="565.0416666666666" y2="427.49061356355753" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="562.4416666666666" y="432.2831676702121" width="5.2" height="7.849315335891616" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="578.2708333333333" y1="436.1637627501036" x2="578.2708333333333" y2="426.69242295038543" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="575.6708333333332" y="428.16993330387515" width="5.2" height="4.113234366336926" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="591.5" y1="432.5021512536614" x2="591.5" y2="419.4443353721622" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="588.9" y="424.4184451451621" width="5.2" height="3.7514881587130677" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="604.7291666666666" y1="432.1282377727276" x2="604.7291666666666" y2="421.72172723598686" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="602.1291666666666" y="424.4184451451621" width="5.2" height="3.952344942999564" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="617.9583333333333" y1="439.7715092878801" x2="617.9583333333333" y2="425.38943276453745" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="615.3583333333332" y="428.3707900881617" width="5.2" height="9.520537778818783" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="631.1875" y1="449.5339159410155" x2="631.1875" y2="436.4202487944879" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="628.5875" y="437.8913278669805" width="5.2" height="7.511714367263167" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="644.4166666666666" y1="455.37062390309575" x2="644.4166666666666" y2="443.22448660788046" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="641.8166666666666" y="445.4030422342436" width="5.2" height="7.251520282102741" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="657.6458333333333" y1="455.58901526990655" x2="657.6458333333333" y2="442.5846656866622" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="655.0458333333332" y="444.1368455661626" width="5.2" height="8.517716950183774" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="670.875" y1="448.4591449580466" x2="670.875" y2="437.8985581476963" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="668.275" y="442.46124749685197" width="5.2" height="1.6755980693106132" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="684.1041666666666" y1="445.2686094363961" x2="684.1041666666666" y2="431.8074985238312" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="681.5041666666666" y="434.1015775157586" width="5.2" height="8.359669981093386" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="697.3333333333333" y1="441.31918226732625" x2="697.3333333333333" y2="429.53585441376504" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="694.7333333333332" y="434.1015775157586" width="5.2" height="2.3761127367027957" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="710.5625" y1="445.3904592549734" x2="710.5625" y2="434.56687377062264" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="707.9625" y="436.4776902524614" width="5.2" height="6.792930751938764" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="723.7916666666666" y1="451.7714423651781" x2="723.7916666666666" y2="440.2020107656201" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="721.1916666666666" y="443.27062100440014" width="5.2" height="5.041608221781901" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="737.0208333333333" y1="455.5499129453083" x2="737.0208333333333" y2="447.04687821348784" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="734.4208333333332" y="448.31222922618207" width="5.2" height="4.416634339906023" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="750.25" y1="459.7063423627945" x2="750.25" y2="449.3550839771892" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="747.65" y="452.7288635660881" width="5.2" height="2.1533615759872227" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="763.4791666666666" y1="458.4481979523597" x2="763.4791666666666" y2="447.02614205392007" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="760.8791666666666" y="450.2092349279357" width="5.2" height="4.672990214139583" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="776.7083333333333" y1="454.8324837156531" x2="776.7083333333333" y2="444.3875098262945" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="774.1083333333332" y="445.83998317588356" width="5.2" height="4.369251752052161" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="789.9375" y1="450.0820073803707" x2="789.9375" y2="434.7362070578753" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="787.3375" y="439.2656314983795" width="5.2" height="6.574351677504087" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="803.1666666666666" y1="442.56584382835416" x2="803.1666666666666" y2="436.5194608771783" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="800.5666666666666" y="439.2656314983795" width="5.2" height="1.6619482285606946" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="816.3958333333333" y1="442.4301332863517" x2="816.3958333333333" y2="435.9654971250487" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="813.7958333333332" y="437.4489264561188" width="5.2" height="3.478653270821419" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="829.625" y1="445.5379099612594" x2="829.625" y2="435.59028950197364" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="827.025" y="437.4489264561188" width="5.2" height="5.563782309269127" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="842.8541666666666" y1="453.71272067876777" x2="842.8541666666666" y2="441.76183395825797" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="840.2541666666666" y="443.01270876538786" width="5.2" height="8.882768417332043" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="856.0833333333333" y1="461.08498768723746" x2="856.0833333333333" y2="449.2819399750902" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="853.4833333333332" y="451.8954771827199" width="5.2" height="7.84388217951959" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="869.3125" y1="461.5464236822303" x2="869.3125" y2="447.60703763883913" stroke="#2fd57f" stroke-width="1" opacity="1"/>
+<rect x="866.7125" y="451.1597963430458" width="5.2" height="8.579563019193714" rx="1" fill="#2fd57f" opacity="1" />
+<line x1="882.5416666666666" y1="458.41493191443925" x2="882.5416666666666" y2="448.60708554534443" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="879.9416666666666" y="451.1597963430458" width="5.2" height="4.639522673162144" rx="1" fill="#ff5d6c" opacity="1" />
+<line x1="895.7708333333333" y1="468.1630568189038" x2="895.7708333333333" y2="451.3658055418906" stroke="#ff5d6c" stroke-width="1" opacity="1"/>
+<rect x="893.1708333333332" y="455.79931901620796" width="5.2" height="7.38960259630328" rx="1" fill="#ff5d6c" opacity="1" />
+<rect x="937" y="242" width="477" height="296" rx="12" fill="#1d2330" stroke="#313a4a" stroke-width="1" opacity="1" filter="url(#elev3)"/>
+<line x1="949" y1="243.5" x2="1402" y2="243.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<rect x="953" y="258" width="104" height="36" rx="8" fill="#2fd57f" opacity="1" filter="url(#glowA)"/>
+<text x="1005" y="282" font-family="Helvetica,Arial,sans-serif" font-size="17" fill="#04120a" font-weight="bold" text-anchor="middle" opacity="1">ACHAT</text>
+<text x="1073" y="272" font-family="Helvetica,Arial,sans-serif" font-size="11" fill="#2fd57f" font-weight="bold" text-anchor="start" opacity="1">SCALPING · validé</text>
+<text x="1073" y="288" font-family="Helvetica,Arial,sans-serif" font-size="10.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">H1 + M15 + M5 corrélés</text>
+<path d="M 1339.6,300.4 A 26,26 0 1 1 1376.4,300.4" fill="none" stroke="#1d2330" stroke-width="7" stroke-linecap="round"/>
+<path d="M 1339.6,300.4 A 26,26 0 1 1 1383.2,275.5" fill="none" stroke="#ffb224" stroke-width="7" stroke-linecap="round"/>
+<text x="1358" y="286.4" font-family="'Courier New',monospace" font-size="15" fill="#eceef2" font-weight="bold" text-anchor="middle" opacity="1">78%</text>
+<text x="1318" y="320" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">conf.</text>
+<rect x="993" y="334" width="385" height="96" rx="8" fill="#11141a" opacity="1" />
+<line x1="1035.7777777777778" y1="338" x2="1035.7777777777778" y2="426" stroke="#262d3a" stroke-width="0.7" opacity="0.5"/>
+<text x="1035.7777777777778" y="442" font-family="'Courier New',monospace" font-size="8" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">1.064</text>
+<line x1="1078.5555555555557" y1="338" x2="1078.5555555555557" y2="426" stroke="#262d3a" stroke-width="0.7" opacity="0.5"/>
+<text x="1078.5555555555557" y="442" font-family="'Courier New',monospace" font-size="8" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">1.066</text>
+<line x1="1121.3333333333333" y1="338" x2="1121.3333333333333" y2="426" stroke="#262d3a" stroke-width="0.7" opacity="0.5"/>
+<text x="1121.3333333333333" y="442" font-family="'Courier New',monospace" font-size="8" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">1.068</text>
+<line x1="1164.111111111111" y1="338" x2="1164.111111111111" y2="426" stroke="#262d3a" stroke-width="0.7" opacity="0.5"/>
+<text x="1164.111111111111" y="442" font-family="'Courier New',monospace" font-size="8" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">1.070</text>
+<line x1="1206.888888888889" y1="338" x2="1206.888888888889" y2="426" stroke="#262d3a" stroke-width="0.7" opacity="0.5"/>
+<text x="1206.888888888889" y="442" font-family="'Courier New',monospace" font-size="8" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">1.072</text>
+<line x1="1249.6666666666665" y1="338" x2="1249.6666666666665" y2="426" stroke="#262d3a" stroke-width="0.7" opacity="0.5"/>
+<text x="1249.6666666666665" y="442" font-family="'Courier New',monospace" font-size="8" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">1.074</text>
+<line x1="1292.4444444444443" y1="338" x2="1292.4444444444443" y2="426" stroke="#262d3a" stroke-width="0.7" opacity="0.5"/>
+<text x="1292.4444444444443" y="442" font-family="'Courier New',monospace" font-size="8" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">1.076</text>
+<line x1="1335.2222222222222" y1="338" x2="1335.2222222222222" y2="426" stroke="#262d3a" stroke-width="0.7" opacity="0.5"/>
+<text x="1335.2222222222222" y="442" font-family="'Courier New',monospace" font-size="8" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">1.078</text>
+<rect x="1037.9166666666665" y="340" width="96.24999999999864" height="84" rx="4" fill="rgba(255,93,108,0.12)" opacity="1" />
+<rect x="1134.1666666666652" y="340" width="205.3333333333344" height="84" rx="4" fill="rgba(47,213,127,0.10)" opacity="1" />
+<line x1="1037.9166666666665" y1="340" x2="1037.9166666666665" y2="424" stroke="#ff5d6c" stroke-width="2" opacity="1"/>
+<line x1="1339.4999999999995" y1="340" x2="1339.4999999999995" y2="424" stroke="#2fd57f" stroke-width="2" opacity="1"/>
+<circle cx="1134.1666666666652" cy="382.0" r="6" fill="#eceef2" stroke="#0a0c10" stroke-width="2"/>
+<text x="1037.9166666666665" y="328" font-family="'Courier New',monospace" font-size="10" fill="#ff5d6c" font-weight="bold" text-anchor="middle" opacity="1">SL 1.0641</text>
+<text x="1339.4999999999995" y="328" font-family="'Courier New',monospace" font-size="10" fill="#2fd57f" font-weight="bold" text-anchor="middle" opacity="1">TP 1.0782</text>
+<text x="1134.1666666666652" y="370.0" font-family="'Courier New',monospace" font-size="9.5" fill="#eceef2" font-weight="bold" text-anchor="middle" opacity="1">ENTRÉE 1.0686</text>
+<text x="953" y="464" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#ff5d6c" font-weight="normal" text-anchor="start" letter-spacing="1" opacity="1">RISQUE</text>
+<text x="953" y="480" font-family="'Courier New',monospace" font-size="13" fill="#ff5d6c" font-weight="bold" text-anchor="start" opacity="1">−45 pts</text>
+<text x="1155.5" y="464" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#2fd57f" font-weight="normal" text-anchor="start" letter-spacing="1" opacity="1">OBJECTIF</text>
+<text x="1155.5" y="480" font-family="'Courier New',monospace" font-size="13" fill="#2fd57f" font-weight="bold" text-anchor="start" opacity="1">+96 pts</text>
+<text x="1324" y="464" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#ffb224" font-weight="normal" text-anchor="start" letter-spacing="1" opacity="1">R/R</text>
+<text x="1324" y="480" font-family="'Courier New',monospace" font-size="15" fill="#ffb224" font-weight="bold" text-anchor="start" opacity="1">1:3.2</text>
+<rect x="250.0" y="552" width="283.5" height="54" rx="10" fill="#161a22" stroke="#262d3a" stroke-width="1" opacity="1" filter="url(#elev2)"/>
+<line x1="260.0" y1="553.5" x2="523.5" y2="553.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<rect x="250.0" y="552" width="4" height="54" rx="2" fill="#2fd57f" opacity="1" />
+<text x="268.0" y="572" font-family="Helvetica,Arial,sans-serif" font-size="12.5" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">Tendance de fond</text>
+<text x="268.0" y="590" font-family="'Courier New',monospace" font-size="10.5" fill="#5a6478" font-weight="normal" text-anchor="start" opacity="1">D1+H4+H1</text>
+<text x="519.5" y="590" font-family="'Courier New',monospace" font-size="10.5" fill="#2fd57f" font-weight="normal" text-anchor="end" opacity="1">✓ validé</text>
+<rect x="543.5" y="552" width="283.5" height="54" rx="10" fill="#161a22" stroke="#262d3a" stroke-width="1" opacity="1" filter="url(#elev2)"/>
+<line x1="553.5" y1="553.5" x2="817.0" y2="553.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<rect x="543.5" y="552" width="4" height="54" rx="2" fill="#2fd57f" opacity="1" />
+<text x="561.5" y="572" font-family="Helvetica,Arial,sans-serif" font-size="12.5" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">Swing</text>
+<text x="561.5" y="590" font-family="'Courier New',monospace" font-size="10.5" fill="#5a6478" font-weight="normal" text-anchor="start" opacity="1">H4+H1+M15</text>
+<text x="813.0" y="590" font-family="'Courier New',monospace" font-size="10.5" fill="#2fd57f" font-weight="normal" text-anchor="end" opacity="1">✓ validé</text>
+<rect x="837.0" y="552" width="283.5" height="54" rx="10" fill="#11141a" stroke="#262d3a" stroke-width="1" opacity="1" />
+<line x1="847.0" y1="553.5" x2="1110.5" y2="553.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<rect x="837.0" y="552" width="4" height="54" rx="2" fill="#5a6478" opacity="0.35" />
+<text x="855.0" y="572" font-family="Helvetica,Arial,sans-serif" font-size="12.5" fill="#8a94a6" font-weight="bold" text-anchor="start" opacity="1">Intraday</text>
+<text x="855.0" y="590" font-family="'Courier New',monospace" font-size="10.5" fill="#5a6478" font-weight="normal" text-anchor="start" opacity="1">H1+M15</text>
+<text x="1106.5" y="590" font-family="'Courier New',monospace" font-size="10.5" fill="#5a6478" font-weight="normal" text-anchor="end" opacity="1">— écarté</text>
+<rect x="1130.5" y="552" width="283.5" height="54" rx="10" fill="#161a22" stroke="#262d3a" stroke-width="1" opacity="1" filter="url(#elev2)"/>
+<line x1="1140.5" y1="553.5" x2="1404.0" y2="553.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<rect x="1130.5" y="552" width="4" height="54" rx="2" fill="#2fd57f" opacity="1" />
+<text x="1148.5" y="572" font-family="Helvetica,Arial,sans-serif" font-size="12.5" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">Scalping</text>
+<text x="1148.5" y="590" font-family="'Courier New',monospace" font-size="10.5" fill="#5a6478" font-weight="normal" text-anchor="start" opacity="1">H1+M15+M5</text>
+<text x="1400.0" y="590" font-family="'Courier New',monospace" font-size="10.5" fill="#2fd57f" font-weight="normal" text-anchor="end" opacity="1">✓ validé</text>
+<rect x="250" y="622" width="1164" height="268" rx="12" fill="#161a22" stroke="#262d3a" stroke-width="1" opacity="1" filter="url(#elev2)"/>
+<line x1="262" y1="623.5" x2="1402" y2="623.5" stroke="rgba(255,255,255,0.045)" stroke-width="1.5" opacity="1"/>
+<text x="266" y="646" font-family="Helvetica,Arial,sans-serif" font-size="10.5" fill="#ffb224" font-weight="bold" text-anchor="start" letter-spacing="1" opacity="1">RECHERCHE DE POSITIONS · TOUT LE MARCHÉ</text>
+<text x="1398" y="646" font-family="'Courier New',monospace" font-size="10" fill="#5a6478" font-weight="normal" text-anchor="end" opacity="1">tri : confiance ↓</text>
+<text x="266" y="666" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">INSTRUMENT</text>
+<text x="498.8" y="666" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">SIGNAL</text>
+<text x="650.12" y="666" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">CONF.</text>
+<text x="778.16" y="666" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">R/R</text>
+<text x="906.1999999999999" y="666" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">TENDANCE 24H</text>
+<text x="1267.04" y="666" font-family="Helvetica,Arial,sans-serif" font-size="9" fill="#5a6478" font-weight="normal" text-anchor="start" letter-spacing="1.5" opacity="1">STATUT</text>
+<line x1="258" y1="674" x2="1406" y2="674" stroke="#262d3a" stroke-width="1" opacity="1"/>
+<rect x="258" y="678" width="1148" height="32" rx="6" fill="#11141a" opacity="1" />
+<text x="266" y="695" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">FX Vol 20</text>
+<text x="498.8" y="695" font-family="'Courier New',monospace" font-size="11.5" fill="#2fd57f" font-weight="bold" text-anchor="start" opacity="1">ACHAT</text>
+<text x="650.12" y="695" font-family="'Courier New',monospace" font-size="11.5" fill="#eceef2" font-weight="normal" text-anchor="start" opacity="1">78%</text>
+<text x="778.16" y="695" font-family="'Courier New',monospace" font-size="11.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">1:3.2</text>
+<path d="M 906.2,696.0 L 914.7,693.9 L 923.1,691.9 L 931.6,690.1 L 940.0,688.5 L 948.5,687.2 L 957.0,686.2 L 965.4,685.4 L 973.9,684.8 L 982.4,684.3 L 990.8,683.9 L 999.3,683.4 L 1007.7,682.8 L 1016.2,682.0" fill="none" stroke="#2fd57f" stroke-width="1.4"/>
+<text x="1267.04" y="695" font-family="'Courier New',monospace" font-size="11" fill="#2fd57f" font-weight="normal" text-anchor="start" opacity="1">✓ setup validé · journal ✓</text>
+<text x="266" y="729" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">SFX Vol 99</text>
+<text x="498.8" y="729" font-family="'Courier New',monospace" font-size="11.5" fill="#2fd57f" font-weight="bold" text-anchor="start" opacity="1">ACHAT</text>
+<text x="650.12" y="729" font-family="'Courier New',monospace" font-size="11.5" fill="#eceef2" font-weight="normal" text-anchor="start" opacity="1">74%</text>
+<text x="778.16" y="729" font-family="'Courier New',monospace" font-size="11.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">1:3.0</text>
+<path d="M 906.2,730.0 L 914.7,727.1 L 923.1,724.9 L 931.6,723.6 L 940.0,722.9 L 948.5,722.8 L 957.0,723.1 L 965.4,723.5 L 973.9,723.7 L 982.4,723.5 L 990.8,722.8 L 999.3,721.3 L 1007.7,719.0 L 1016.2,716.0" fill="none" stroke="#2fd57f" stroke-width="1.4"/>
+<text x="1267.04" y="729" font-family="'Courier New',monospace" font-size="11" fill="#2fd57f" font-weight="normal" text-anchor="start" opacity="1">✓ setup validé · journal ✓</text>
+<rect x="258" y="746" width="1148" height="32" rx="6" fill="#11141a" opacity="1" />
+<text x="266" y="763" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">BTC/USD</text>
+<text x="498.8" y="763" font-family="'Courier New',monospace" font-size="11.5" fill="#2fd57f" font-weight="bold" text-anchor="start" opacity="1">ACHAT</text>
+<text x="650.12" y="763" font-family="'Courier New',monospace" font-size="11.5" fill="#eceef2" font-weight="normal" text-anchor="start" opacity="1">71%</text>
+<text x="778.16" y="763" font-family="'Courier New',monospace" font-size="11.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">1:2.4</text>
+<path d="M 906.2,764.0 L 914.7,763.3 L 923.1,762.9 L 931.6,762.7 L 940.0,762.5 L 948.5,762.2 L 957.0,761.8 L 965.4,761.1 L 973.9,760.0 L 982.4,758.6 L 990.8,756.8 L 999.3,754.7 L 1007.7,752.4 L 1016.2,750.0" fill="none" stroke="#2fd57f" stroke-width="1.4"/>
+<text x="1267.04" y="763" font-family="'Courier New',monospace" font-size="11" fill="#2fd57f" font-weight="normal" text-anchor="start" opacity="1">✓ setup validé · journal ✓</text>
+<text x="266" y="797" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">Boom 500</text>
+<text x="498.8" y="797" font-family="'Courier New',monospace" font-size="11.5" fill="#ff5d6c" font-weight="bold" text-anchor="start" opacity="1">VENT</text>
+<text x="650.12" y="797" font-family="'Courier New',monospace" font-size="11.5" fill="#eceef2" font-weight="normal" text-anchor="start" opacity="1">66%</text>
+<text x="778.16" y="797" font-family="'Courier New',monospace" font-size="11.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">1:2.8</text>
+<path d="M 906.2,784.0 L 914.7,786.7 L 923.1,789.4 L 931.6,791.8 L 940.0,793.9 L 948.5,795.5 L 957.0,796.7 L 965.4,797.3 L 973.9,797.6 L 982.4,797.7 L 990.8,797.6 L 999.3,797.5 L 1007.7,797.6 L 1016.2,798.0" fill="none" stroke="#ff5d6c" stroke-width="1.4"/>
+<text x="1267.04" y="797" font-family="'Courier New',monospace" font-size="11" fill="#2fd57f" font-weight="normal" text-anchor="start" opacity="1">✓ setup validé · journal ✓</text>
+<rect x="258" y="814" width="1148" height="32" rx="6" fill="#11141a" opacity="1" />
+<text x="266" y="831" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">XAU/USD</text>
+<text x="498.8" y="831" font-family="'Courier New',monospace" font-size="11.5" fill="#5a6478" font-weight="bold" text-anchor="start" opacity="1">ATTENDRE</text>
+<text x="650.12" y="831" font-family="'Courier New',monospace" font-size="11.5" fill="#eceef2" font-weight="normal" text-anchor="start" opacity="1">52%</text>
+<text x="778.16" y="831" font-family="'Courier New',monospace" font-size="11.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">—</text>
+<path d="M 906.2,831.7 L 914.7,832.0 L 923.1,831.8 L 931.6,831.1 L 940.0,830.0 L 948.5,828.5 L 957.0,826.6 L 965.4,824.7 L 973.9,822.8 L 982.4,821.0 L 990.8,819.6 L 999.3,818.6 L 1007.7,818.0 L 1016.2,818.0" fill="none" stroke="#2fd57f" stroke-width="1.4"/>
+<text x="1267.04" y="831" font-family="'Courier New',monospace" font-size="11" fill="#5a6478" font-weight="normal" text-anchor="start" opacity="1">· en veille</text>
+<text x="266" y="865" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#eceef2" font-weight="bold" text-anchor="start" opacity="1">EUR/USD</text>
+<text x="498.8" y="865" font-family="'Courier New',monospace" font-size="11.5" fill="#5a6478" font-weight="bold" text-anchor="start" opacity="1">ATTENDRE</text>
+<text x="650.12" y="865" font-family="'Courier New',monospace" font-size="11.5" fill="#eceef2" font-weight="normal" text-anchor="start" opacity="1">41%</text>
+<text x="778.16" y="865" font-family="'Courier New',monospace" font-size="11.5" fill="#8a94a6" font-weight="normal" text-anchor="start" opacity="1">—</text>
+<path d="M 906.2,866.0 L 914.7,865.2 L 923.1,863.5 L 931.6,861.2 L 940.0,858.6 L 948.5,856.1 L 957.0,854.0 L 965.4,852.6 L 973.9,852.0 L 982.4,852.5 L 990.8,853.9 L 999.3,856.3 L 1007.7,859.4 L 1016.2,862.9" fill="none" stroke="#ff5d6c" stroke-width="1.4"/>
+<text x="1267.04" y="865" font-family="'Courier New',monospace" font-size="11" fill="#5a6478" font-weight="normal" text-anchor="start" opacity="1">· en veille</text>
+<text x="720" y="884" font-family="Helvetica,Arial,sans-serif" font-size="9.5" fill="#5a6478" font-weight="normal" text-anchor="middle" opacity="1">⚠ Outil d'analyse éducatif — pas un conseil financier · Obsidian Command · Deriv + Welltrade</text>
+</svg>
