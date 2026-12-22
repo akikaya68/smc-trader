@@ -131,4 +131,7 @@ test('Démarrage complet : les modules s\'installent sans casser l\'UI (onglet A
   assert.ok(!(doc._nav && doc._nav.children.some((c) => c.dataset && c.dataset.p === 'agnes')), 'bouton nav 🤖 Agnes AI NON injecté (mise en sommeil)');
   assert.ok(!dynamicIds.has('agn-signal-card'), 'carte second avis NON injectée dans l\'onglet Analyse (mise en sommeil)');
   assert.ok(!dynamicIds.has('agn-key'), 'carte Connexion IA NON injectée dans Réglages (mise en sommeil)');
+  assert.equal(doc.getElementById('ph-run'), null, 'carte vision « Analyse photo » NON présente dans l\'onglet Photos (mise en sommeil)');
+  assert.equal(doc.getElementById('ph-result'), null, 'carte Résultat vision NON présente dans l\'onglet Photos (mise en sommeil)');
+  assert.ok(doc.getElementById('phl-run'), 'la lecture locale OCR de l\'onglet Photos reste visible (pas Agnes)');
 });

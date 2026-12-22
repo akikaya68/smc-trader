@@ -241,25 +241,6 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     </div>
     <div id="phl-out"></div>
   </div>
-  <div class="card">
-    <h2>📸 Analyse photo — lecture des graphiques par l'IA</h2>
-    <p class="hint">Charge une ou plusieurs captures de graphique (idéalement une par timeframe : D1, H4, H1, M15, M5). L'IA vision lit chaque image et propose entrée / SL / TP comme l'onglet Analyse : le biais vient des timeframes élevés, les niveaux du timeframe le plus fin qui est d'accord. Requiert un modèle vision (ex. Gemini) configuré dans Réglages → IA.</p>
-    <div class="grid2">
-      <div class="field"><label for="ph-symbol">Instrument</label><input id="ph-symbol" placeholder="ex. Volatility 25 Index"></div>
-      <div class="field"><label for="ph-files">Images (plusieurs acceptées)</label><input type="file" id="ph-files" accept="image/*" multiple></div>
-    </div>
-    <div id="ph-list"></div>
-    <div class="row" style="gap:8px;margin-top:8px">
-      <button class="btn primary" id="ph-run">🔍 Analyser les graphiques</button>
-      <button class="btn" id="ph-send-tg">📤 Envoyer sur Telegram</button>
-      <button class="btn" id="ph-to-journal">📓 Enregistrer dans le journal</button>
-    </div>
-    <div id="ph-state" class="hint" style="margin-top:6px"></div>
-  </div>
-  <div class="card">
-    <h2>Résultat</h2>
-    <div id="ph-result"><div class="empty">Charge des images et lance l'analyse.</div></div>
-  </div>
 </section>
 
 <!-- ════════ BACKTEST ════════ -->
