@@ -91,9 +91,11 @@ Si l'installation Python échoue sur la machine (installeurs Windows en erreur 1
 le dépôt embarque une **alternative 100 % Node sans dépendance** :
 
 - `mt5-node/SMCBridge.mq5` — Expert Advisor à installer **dans le terminal MT5** :
-  il exporte les bougies (41 symboles Welltrade par défaut, période et fréquence
-  réglables) en fichiers `smc_<Symbole>.json` dans le dossier commun MT5
-  (`%APPDATA%\MetaQuotes\Terminal\Common\Files`). Lecture seule : aucun ordre.
+  il exporte les bougies (41 symboles Welltrade par défaut, périodes et fréquence
+  réglables — `InpTFs = "M5,M15,H1,H4"` par défaut) en fichiers
+  `smc_<Symbole>_<TF>.json` (ex. `smc_FX_Vol_20_M5.json`) dans le dossier commun
+  MT5 (`%APPDATA%\MetaQuotes\Terminal\Common\Files`). Lecture seule : aucun ordre.
+  L'ancien fichier mono-période `smc_<Symbole>.json` reste lu par compatibilité.
 - `mt5-node/mcp-server.js` — serveur MCP stdio en Node pur (JSON-RPC 2.0, zéro
   dépendance) qui lit ces fichiers et expose l'outil `mt5_query` (opérations
   `copy_rates_from_pos`, `symbols_get`, `symbol_info` — liste fermée, aucune
@@ -136,8 +138,10 @@ python cli.py serve
    → y copier `mt5-node/SMCBridge.mq5`.
 2. Ouvrir MetaEditor (F4), ouvrir le fichier, **Compiler (F7)** — « 0 errors » attendu.
 3. Retour au terminal : Navigateur → Experts → glisser **SMCBridge** sur n'importe quel
-   graphique ; onglet Entrées : vérifier la liste des symboles et la période (M5 par
-   défaut) ; cocher « Autoriser les modifications des paramètres » n'est pas requis —
+   graphique ; onglet Entrées : vérifier la liste des symboles et les périodes
+   (`InpTFs`, M5+M15+H1+H4 par défaut — la cascade 4 styles a besoin de M5, M15,
+   H1, H4 et D1 ; ajouter D1 à `InpTFs` pour le style « Tendance de fond ») ;
+   cocher « Autoriser les modifications des paramètres » n'est pas requis —
    l'EA n'a besoin d'aucune permission de trading.
 4. Vérifier dans `%APPDATA%\MetaQuotes\Terminal\Common\Files` que les `smc_*.json`
    apparaissent (10 s max après attachement).

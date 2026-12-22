@@ -42,6 +42,24 @@ function startServer(dir) {
 
 function fixtureDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smc-mt5-'));
+  const candle = (t, o, h, l, c, v) => ({ time: t, open: o, high: h, low: l, close: c, tick_volume: v });
+  const write = (name, obj) => fs.writeFileSync(path.join(dir, name), JSON.stringify(obj));
+  write('smc_FX_Vol_20_M5.json', {
+    symbol: 'FX Vol 20', timeframe: 'M5', updated: 1700000000,
+    data: [candle(1700000000, 1.1, 1.2, 1.05, 1.15, 10),
+           candle(1700000300, 1.15, 1.25, 1.1, 1.2, 12),
+           candle(1700000600, 1.2, 1.3, 1.15, 1.25, 14)]
+  });
+  write('smc_FX_Vol_20_H1.json', {
+    symbol: 'FX Vol 20', timeframe: 'H1', updated: 1700000600,
+    data: [candle(1699996800, 1.0, 1.2, 0.95, 1.1, 100),
+           candle(1700000400, 1.1, 1.35, 1.05, 1.3, 120)]
+  });
+  return dir;
+}
+
+function legacyDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smc-mt5-legacy-'));
   fs.writeFileSync(path.join(dir, 'smc_FX_Vol_20.json'), JSON.stringify({
     symbol: 'FX Vol 20', timeframe: 'M5', updated: 1700000000,
     data: [
@@ -86,19 +104,6 @@ test('copy_rates_from_pos renvoie les bougies du fichier JSON', async () => {
   } finally { srv.close(); }
 });
 
-test('période non exportée => erreur honnête', async () => {
-  const dir = fixtureDir();
-  const srv = startServer(dir);
-  try {
-    await rpc(srv, 'initialize', {});
-    const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
-      operation: 'copy_rates_from_pos', symbol: 'FX Vol 20',
-      parameters: { timeframe: 'H1', start_pos: 0, count: 10 } } });
-    const out = JSON.parse(res.result.content[0].text);
-    assert.ok(out.error.includes('H1'));
-  } finally { srv.close(); }
-});
-
 test('symbole absent => erreur explicite', async () => {
   const dir = fixtureDir();
   const srv = startServer(dir);
@@ -107,6 +112,7 @@ test('symbole absent => erreur explicite', async () => {
     const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
       operation: 'copy_rates_from_pos', symbol: 'Inconnu 1',
       parameters: { timeframe: 'M5', start_pos: 0, count: 10 } } });
+    assert.equal(res.result.isError, true);
     const out = JSON.parse(res.result.content[0].text);
     assert.ok(out.error.includes('Inconnu 1'));
   } finally { srv.close(); }
@@ -119,6 +125,7 @@ test('operation inconnue => erreur', async () => {
     await rpc(srv, 'initialize', {});
     const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
       operation: 'order_send', symbol: 'FX Vol 20' } });
+    assert.equal(res.result.isError, true);
     const out = JSON.parse(res.result.content[0].text);
     assert.ok(out.error.includes('opération inconnue'));
   } finally { srv.close(); }
@@ -131,7 +138,71 @@ test('symbols_get liste les symboles exportés', async () => {
     await rpc(srv, 'initialize', {});
     const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: { operation: 'symbols_get' } });
     const out = JSON.parse(res.result.content[0].text);
+    assert.equal(out.data.length, 1);
     assert.equal(out.data[0].symbol, 'FX Vol 20');
+  } finally { srv.close(); }
+});
+
+test('chaque période exportée est servie depuis son propre fichier', async () => {
+  const dir = fixtureDir();
+  const srv = startServer(dir);
+  try {
+    await rpc(srv, 'initialize', {});
+    const h1 = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
+      operation: 'copy_rates_from_pos', symbol: 'FX Vol 20',
+      parameters: { timeframe: 'H1', start_pos: 0, count: 10 } } });
+    assert.equal(h1.result.isError, undefined);
+    const out = JSON.parse(h1.result.content[0].text);
+    assert.equal(out.data.length, 2);
+    assert.equal(out.data[1].close, 1.3);
+  } finally { srv.close(); }
+});
+
+test('période non exportée => erreur listant les périodes disponibles', async () => {
+  const dir = fixtureDir();
+  const srv = startServer(dir);
+  try {
+    await rpc(srv, 'initialize', {});
+    const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
+      operation: 'copy_rates_from_pos', symbol: 'FX Vol 20',
+      parameters: { timeframe: 'D1', start_pos: 0, count: 10 } } });
+    assert.equal(res.result.isError, true);
+    const out = JSON.parse(res.result.content[0].text);
+    assert.ok(out.error.includes('D1'));
+    assert.ok(out.error.includes('M5'));
+    assert.ok(out.error.includes('H1'));
+  } finally { srv.close(); }
+});
+
+test('fichier legacy mono-période : M5 servie, H1 refusée proprement', async () => {
+  const dir = legacyDir();
+  const srv = startServer(dir);
+  try {
+    await rpc(srv, 'initialize', {});
+    const m5 = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
+      operation: 'copy_rates_from_pos', symbol: 'FX Vol 20',
+      parameters: { timeframe: 'M5', start_pos: 0, count: 2 } } });
+    assert.equal(m5.result.isError, undefined);
+    assert.equal(JSON.parse(m5.result.content[0].text).data.length, 2);
+    const h1 = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
+      operation: 'copy_rates_from_pos', symbol: 'FX Vol 20',
+      parameters: { timeframe: 'H1', start_pos: 0, count: 10 } } });
+    assert.equal(h1.result.isError, true);
+    assert.ok(JSON.parse(h1.result.content[0].text).error.includes('H1'));
+  } finally { srv.close(); }
+});
+
+test('symbol_info expose les périodes disponibles', async () => {
+  const dir = fixtureDir();
+  const srv = startServer(dir);
+  try {
+    await rpc(srv, 'initialize', {});
+    const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
+      operation: 'symbol_info', symbol: 'FX Vol 20' } });
+    const out = JSON.parse(res.result.content[0].text);
+    assert.equal(out.data.symbol, 'FX Vol 20');
+    assert.ok(out.data.timeframes.includes('M5'));
+    assert.ok(out.data.timeframes.includes('H1'));
   } finally { srv.close(); }
 });
 

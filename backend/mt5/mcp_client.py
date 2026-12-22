@@ -139,9 +139,12 @@ class McpClient:
                 texts.append(part.get('text') or '')
         raw = '\n'.join(texts).strip()
         try:
-            return json.loads(raw)
+            parsed = json.loads(raw)
         except ValueError:
             return raw
+        if isinstance(parsed, dict) and parsed.get('error'):
+            raise McpError('outil MCP en erreur : %s' % parsed['error'])
+        return parsed
 
 
 # ── Normalisation des bougies ────────────────────────────────────────────────
@@ -158,20 +161,89 @@ def _first(d, keys):
     return None
 
 
+_WRAPPER_KEYS = ('rates', 'candles', 'data', 'result', 'bars', 'rows')
+
+
+def _unwrap(data, depth=3):
+    """Descend dans les enveloppes {'rates': …}, {'result': {'data': …}}…"""
+    for _ in range(depth):
+        if not isinstance(data, dict):
+            return data
+        for k in _WRAPPER_KEYS:
+            if k in data:
+                data = data[k]
+                break
+        else:
+            return data
+    return data
+
+
+def _column_rows(d):
+    """Convertit un format en colonnes {'time': […], 'open': […]} en lignes."""
+    cols = {}
+    for field, aliases in _ALIASES.items():
+        for a in aliases:
+            if isinstance(d.get(a), list):
+                cols[field] = d[a]
+                break
+    if not {'time', 'open', 'high', 'low', 'close'} <= set(cols):
+        return None
+    n = min(len(v) for v in cols.values())
+    return [{f: cols[f][i] for f in cols} for i in range(n)]
+
+
+def _row_from_list(row):
+    """Ligne positionnelle façon MetaTrader5 : [time, o, h, l, c, tick_volume…]."""
+    if isinstance(row, (list, tuple)) and len(row) >= 5:
+        return {'time': row[0], 'open': row[1], 'high': row[2],
+                'low': row[3], 'close': row[4],
+                'volume': row[5] if len(row) > 5 else 0}
+    return None
+
+
+def _json_from_text(text):
+    """Extrait le premier objet/tableau JSON d'un texte (préfixe ou suffixe décoratif)."""
+    for opener in ('[', '{'):
+        i = text.find(opener)
+        if i >= 0:
+            try:
+                value, _ = json.JSONDecoder().raw_decode(text[i:])
+                return value
+            except ValueError:
+                continue
+    return None
+
+
 def normalize_candles(data):
     """Normalise diverses sortes d'outils MCP MT5 vers [{time,o,h,l,c,volume}].
 
     Accepte : liste de dicts (clés complètes MetaTrader5 ou abrégées o/h/l/c),
-    ou objet {'rates': [...]}. Trie par temps croissant.
+    liste de listes positionnelles [time,o,h,l,c,volume], format en colonnes
+    {'time': […], 'open': […], …}, ou objet enveloppe {'rates'/'candles'/
+    'data'/'result'/'bars'/'rows': …} (imbriqué). Trie par temps croissant.
     """
+    original = data
+    if isinstance(data, str):
+        data = _json_from_text(data)
     if isinstance(data, dict):
-        data = data.get('rates') or data.get('candles') or data.get('data')
-    if not isinstance(data, list):
-        raise McpError('format de bougies non reconnu')
+        unwrapped = _unwrap(data)
+        if isinstance(unwrapped, dict):
+            rows = _column_rows(unwrapped)
+        else:
+            rows = unwrapped
+    else:
+        rows = data
+    if isinstance(rows, dict):
+        rows = _column_rows(rows)
+    if not isinstance(rows, list):
+        raise McpError('format de bougies non reconnu : %s'
+                       % json.dumps(original, default=str)[:200])
     out = []
-    for d in data:
+    for d in rows:
         if not isinstance(d, dict):
-            continue
+            d = _row_from_list(d)
+            if d is None:
+                continue
         t = _first(d, _ALIASES['time'])
         o, h = _first(d, _ALIASES['open']), _first(d, _ALIASES['high'])
         l, c = _first(d, _ALIASES['low']), _first(d, _ALIASES['close'])
