@@ -59,7 +59,7 @@
       open: !!s.exchange_is_open,
       data: s.open || '', pip: parseFloat(s.pip || 0),
     }));
-    list.forEach((s) => { if (s.code && s.name) (window.SC_DERIV_MAP = window.SC_DERIV_MAP || {}); if (s.code) DERIV_MAP[s.name] = s.code; });
+    list.forEach((s) => { if (s.code && s.name) DERIV_MAP[s.name] = s.code; });
     markets.symbols = list; markets.cached = Date.now();
     return list;
   }

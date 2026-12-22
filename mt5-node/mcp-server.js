@@ -138,6 +138,10 @@ function dispatch(msg) {
     }
     try {
       const out = handleMt5Query(args);
+      if (out && out.error) {
+        return { jsonrpc: '2.0', id, result: { isError: true,
+          content: [{ type: 'text', text: JSON.stringify(out) }] } };
+      }
       return { jsonrpc: '2.0', id, result: {
         content: [{ type: 'text', text: JSON.stringify(out) }] } };
     } catch (e) {

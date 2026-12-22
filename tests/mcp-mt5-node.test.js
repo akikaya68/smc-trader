@@ -94,6 +94,7 @@ test('période non exportée => erreur honnête', async () => {
     const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
       operation: 'copy_rates_from_pos', symbol: 'FX Vol 20',
       parameters: { timeframe: 'H1', start_pos: 0, count: 10 } } });
+    assert.equal(res.result.isError, true);
     const out = JSON.parse(res.result.content[0].text);
     assert.ok(out.error.includes('H1'));
   } finally { srv.close(); }
@@ -107,6 +108,7 @@ test('symbole absent => erreur explicite', async () => {
     const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
       operation: 'copy_rates_from_pos', symbol: 'Inconnu 1',
       parameters: { timeframe: 'M5', start_pos: 0, count: 10 } } });
+    assert.equal(res.result.isError, true);
     const out = JSON.parse(res.result.content[0].text);
     assert.ok(out.error.includes('Inconnu 1'));
   } finally { srv.close(); }
@@ -119,6 +121,7 @@ test('operation inconnue => erreur', async () => {
     await rpc(srv, 'initialize', {});
     const res = await rpc(srv, 'tools/call', { name: 'mt5_query', arguments: {
       operation: 'order_send', symbol: 'FX Vol 20' } });
+    assert.equal(res.result.isError, true);
     const out = JSON.parse(res.result.content[0].text);
     assert.ok(out.error.includes('opération inconnue'));
   } finally { srv.close(); }

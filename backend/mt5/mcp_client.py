@@ -139,9 +139,12 @@ class McpClient:
                 texts.append(part.get('text') or '')
         raw = '\n'.join(texts).strip()
         try:
-            return json.loads(raw)
+            parsed = json.loads(raw)
         except ValueError:
             return raw
+        if isinstance(parsed, dict) and parsed.get('error'):
+            raise McpError('outil MCP en erreur : %s' % parsed['error'])
+        return parsed
 
 
 # ── Normalisation des bougies ────────────────────────────────────────────────

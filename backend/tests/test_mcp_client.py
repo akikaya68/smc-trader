@@ -64,6 +64,15 @@ class TestOutils(unittest.TestCase):
         with self.assertRaises(McpError):
             c.call_tool('get_candles', {})
 
+    def test_erreur_metier_sans_isError_est_propagee(self):
+        t = FakeTransport([init_ok(),
+            {'jsonrpc': '2.0', 'id': 2, 'result': {'content': [
+                {'type': 'text', 'text': '{"error": "aucune donnée pour \'FX Vol 20\'"}'}]}}])
+        c = McpClient(t); c.initialize()
+        with self.assertRaises(McpError) as ctx:
+            c.call_tool('mt5_query', {})
+        self.assertIn('aucune donnée', str(ctx.exception))
+
 class TestNormalisation(unittest.TestCase):
     def test_format_metatrader5_complet(self):
         rows = [{'time': 200, 'open': 1.1, 'high': 1.2, 'low': 1.0, 'close': 1.15, 'tick_volume': 10},
