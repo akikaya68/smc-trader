@@ -556,7 +556,9 @@ async function notify(title,body){
 }
 
 /* ═══════════════ TELEGRAM : SIGNAL → VALIDATION → SUIVI ═══════════════ */
-const tgCfg=()=>load(LS.tg,{});
+/* Chat ID gravé dans le projet : Telegram ne demande que le bot token, une seule fois par appareil */
+const TG_DEFAULT_CHAT_ID='5814233227';
+const tgCfg=()=>Object.assign({token:'',chatId:TG_DEFAULT_CHAT_ID},load(LS.tg,{}));
 window.tgCfg=tgCfg; /* const ≠ propriété window : exposition requise pour agnes-engine, smc-cascade */
 async function tgApi(method,payload={}){
  const c=tgCfg();if(!c.token||!c.chatId)throw new Error('Telegram non configuré');
@@ -827,7 +829,7 @@ async function tdCandles(symbol,tf,count){
 }
 async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD_API+'/price?symbol='+encodeURIComponent(symbol)+'&apikey='+encodeURIComponent(k))).json();return d.price?+d.price:null;}catch(e){return null;}}
 /* ═══════════════ PONT WELLTRADE (MT5) : source lecture seule via backend cli.py serve ═══════════════ */
-const wtBase=()=>(load(LS.wt,'')||'').trim().replace(/\/+$/,'');
+const wtBase=()=>(load(LS.wt,'http://127.0.0.1:8787')||'').trim().replace(/\/+$/,'');
 const useMt5=()=>load(LS.src,'mix')==='welltrade';
 async function wtCandles(symbol,tf,count){
  const base=wtBase();if(!base)throw new Error('URL du pont Welltrade manquante (Réglages)');
