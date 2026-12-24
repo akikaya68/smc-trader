@@ -422,6 +422,13 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <textarea id="diag-out" readonly style="width:100%;height:160px;margin-top:8px;font:12px ui-monospace,monospace;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
     <p class="hint">Copie ce texte et envoie-le-moi : je corrigerai les noms exacts.</p>
   </div>
+  <div class="card"><h2>⚙️ Configuration de l'appareil</h2>
+    <p class="hint">Exporte ta configuration complète (clés incluses) vers un fichier, puis importe-la sur un autre appareil : rien à re-compléter. Le fichier reste sur ta machine — il ne passe jamais par GitHub.</p>
+    <button class="btn" id="cfg-export">📤 Exporter la configuration</button>
+    <button class="btn" id="cfg-import">📥 Importer une configuration</button>
+    <input type="file" id="cfg-file" accept="application/json,.json" style="display:none">
+    <div class="hint" id="cfg-status"></div>
+  </div>
   <div class="card"><h2>Données</h2>
     <button class="btn bad" id="clear" style="width:100%">🗑️ Effacer les positions</button>
     <button class="btn" id="export" style="width:100%">📥 Exporter le journal (JSON)</button>
@@ -1977,7 +1984,26 @@ function initSettings(){
  $('push-test').onclick=async()=>{toast(await notify('SMC Trader','Les notifications fonctionnent ✅')?'Notification envoyée ✓':'Active d’abord les notifications','ok');};
  $('clear').onclick=()=>{if(!confirm('Effacer toutes les positions ?'))return;store(LS.trades,[]);renderJournal();renderStats();toast('Positions effacées','warn');};
  $('export').onclick=()=>download(JSON.stringify({trades:trades(),exportDate:new Date().toISOString()},null,2),'smc-backup-'+Date.now()+'.json','application/json');
- /* Verrou des réglages : demandé à chaque nouvelle session */
+ /* Configuration de l'appareil : export/import fichier local (clés incluses, jamais sur GitHub) */
+const CONFIG_KEYS=['smc_src','smc_wt_url','smc_td_key','smc_telegram','smc_deriv_api','smc_cloud','smc_risk','smc_quality','smc_corr','smc_riskguard','smc_rg_hwm','smc_auto_track','smc_lock_hash'];
+function collectConfig(){const o={};for(const k of CONFIG_KEYS){try{const v=localStorage.getItem(k);if(v!=null)o[k]=v;}catch(e){}}return o;}
+function applyConfig(cfg){let n=0;for(const k of CONFIG_KEYS){if(cfg[k]===undefined||cfg[k]===null)continue;try{localStorage.setItem(k,String(cfg[k]));n++;}catch(e){}}return n;}
+window.SMC_CONFIG={collect:collectConfig,apply:applyConfig};
+$('cfg-export').onclick=()=>{const n=Object.keys(collectConfig()).length;
+ download(JSON.stringify({app:'smc-trader-pro',type:'config',exportedAt:new Date().toISOString(),settings:collectConfig()},null,2),'smc-config-'+new Date().toISOString().slice(0,10)+'.json','application/json');
+ toast('Configuration exportée ('+n+' réglages) — garde le fichier en lieu sûr','ok');};
+$('cfg-import').onclick=()=>$('cfg-file').click();
+$('cfg-file').addEventListener('change',async e=>{
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ try{const j=JSON.parse(await f.text());const s=j&&j.type==='config'?j.settings:j;
+  if(!s||typeof s!=='object'||Array.isArray(s))throw new Error('fichier de configuration invalide');
+  const n=applyConfig(s);toast(n+' réglage(s) importé(s) — rechargement…','ok');
+  setTimeout(()=>location.reload(),900);
+ }catch(err){toast('Import impossible : '+(err.message||err),'err');}
+ e.target.value='';
+});
+
+/* Verrou des réglages : demandé à chaque nouvelle session */
  SMC_LOCK.apply();
  $('lock-unlock').onclick=()=>SMC_LOCK.unlock();
  $('lock-btn').onclick=()=>SMC_LOCK.lock();

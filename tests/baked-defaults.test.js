@@ -41,3 +41,30 @@ test('un Chat ID volontairement effacé reste effacé (pas de réapparition magi
   const a = await appWith({ smc_telegram: JSON.stringify({ token: 'tok', chatId: '' }) });
   assert.equal(a.doc.getElementById('tg-chat').value, '', 'effacement explicite respecté');
 });
+
+test('export/import : la configuration complète (clés incluses) voyage par fichier local', async () => {
+  const a1 = await appWith({
+    smc_wt_url: 'http://127.0.0.1:8787',
+    smc_telegram: JSON.stringify({ token: 'tok-secret', chatId: '5814233227' }),
+    smc_td_key: 'cle-td',
+    smc_risk: JSON.stringify({ risk: 1.5, dailyMaxPct: 2 }),
+  });
+  const dump = a1.sandbox.SMC_CONFIG.collect();
+  assert.equal(dump.smc_wt_url, 'http://127.0.0.1:8787', 'URL du pont collectée');
+  assert.match(dump.smc_telegram, /tok-secret/, 'token Telegram collecté (fichier local uniquement)');
+  assert.equal(dump.smc_td_key, 'cle-td', 'clé Twelve Data collectée');
+  assert.ok(dump.smc_lock_hash, 'haché du verrou collecté (même code sur l\'autre appareil)');
+
+  const a2 = await appWith({});
+  const n = a2.sandbox.SMC_CONFIG.apply(dump);
+  assert.ok(n >= 4, 'tous les réglages du fichier appliqués : ' + n);
+  assert.equal(a2.sandbox.localStorage.getItem('smc_td_key'), 'cle-td', 'clé importée');
+  assert.match(a2.sandbox.localStorage.getItem('smc_telegram'), /5814233227/, 'Telegram importé');
+});
+
+test('import : un fichier invalide est rejeté sans toucher au stockage', async () => {
+  const a = await appWith({ smc_wt_url: 'http://avant' });
+  const n = a.sandbox.SMC_CONFIG.apply('pas un objet');
+  assert.equal(n, 0, 'rien appliqué');
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url'), 'http://avant', 'stockage intact');
+});
