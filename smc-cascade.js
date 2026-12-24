@@ -10,10 +10,12 @@
       setup vu par plusieurs styles est fusionné (styles listés, meilleurs
       niveaux : R/R max), et les signaux OPPOSÉS sur le même instrument
       (conflit entre styles) sont éliminés : seuls les bons setups passent.
-   3. Envoi Telegram uniquement des setups : corrélation non contredite ET
-      validés par l'IA (verdictAllows : pas CRITICAL, pas INSUFFICIENT_DATA).
-      Le message indique le TYPE de trade : Tendance de fond / Intraday /
-      Scalping — et « confirmé » quand plusieurs styles l'ont détecté.
+   3. Alertes Telegram : un setup VALIDÉ est déterminé par ses conditions métier
+      (confirmation SMC multi-styles + corrélation non contredite + garde-fou IA).
+      Telegram n'est JAMAIS une condition : s'il n'est pas configuré, le setup
+      reste validé (alerte locale) ; s'il est configuré, il reçoit le message
+      avec le TYPE de trade : Tendance de fond / Intraday / Scalping — et
+      « confirmé » quand plusieurs styles l'ont détecté.
    Jamais bloquant : si la corrélation est indisponible ou Agnes absente,
    le signal est affiché dans le rapport mais l'envoi suit les règles du
    garde-fou existant.
@@ -147,14 +149,19 @@
     return { symbol, raw, deduped: dedupeSignals(raw), diag };
   }
 
-  /* ── Envoi Telegram : corrélation + IA + type de trade ───────────────────── */
+  /* ── Alerte Telegram : corrélation + IA ────────────────────────────────────
+     RÈGLE DE VALIDATION : un setup est VALIDÉ par ses conditions métier —
+     confirmation SMC (cascade, moteur de décision) + corrélation non contredite.
+     Telegram n'est JAMAIS une condition : s'il est absent, le setup reste
+     validé et l'alerte reste locale. S'il est présent et échoue, le setup
+     reste validé également (seule l'alerte est perdue). */
   async function sendIfValidated(sig, source) {
-    const out = { sig, sent: false, why: '' };
+    const out = { sig, sent: false, validated: true, why: '', note: '' };
     const src = source || 'cascade';
     try {
       if (W.SMC_CORR && typeof W.SMC_CORR.liveVerdict === 'function') {
         const v = await W.SMC_CORR.liveVerdict(sig.sym, sig.signal);
-        if (v && v.status === 'contredit') { out.why = 'corrélation contredite'; return out; }
+        if (v && v.status === 'contredit') { out.validated = false; out.why = 'corrélation contredite'; return out; }
         if (v) sig.correlation = v.label || v.status;
       }
     } catch (e) { /* corrélation indisponible : les autres filtres s'appliquent */ }
@@ -169,12 +176,13 @@
         ]);
       } catch (e) { }
       if (rec && rec.status === 'ok' && E.verdictAllows(rec.analysis) === false) {
+        out.validated = false;
         out.why = 'Agnes : ' + rec.analysis.assessment;
         return out;
       }
     }
     if (typeof W.tgCfg !== 'function' || !(W.tgCfg() || {}).token || !(W.tgCfg() || {}).chatId) {
-      out.why = 'Telegram non configuré';
+      out.note = 'Telegram non configuré — alerte locale seulement';
       return out;
     }
     const types = typeText(sig);
@@ -297,7 +305,7 @@
       el.innerHTML = `
       <div style="border:1px solid var(--blue,#3b82f6);border-radius:12px;padding:10px 12px">
         <div class="small"><b>🌐 Cascade 4 styles</b> — Tendance de fond → Swing → Intraday → Scalping</div>
-        <div id="cascade-out" class="hint" style="margin-top:6px">Lance une analyse : la cascade s'exécute automatiquement, dédoublonne les setups et n'envoie sur Telegram que les setups corrélés + validés par l'IA, avec leur type de trade.</div>
+        <div id="cascade-out" class="hint" style="margin-top:6px">Lance une analyse : la cascade s'exécute automatiquement, dédoublonne les setups ; un setup est validé par ses conditions (confirmation SMC + corrélation non contredite) — Telegram n'est qu'une alerte optionnelle, jamais une condition.</div>
         <div style="margin-top:6px"><button class="btn" id="cascade-run">🌐 Relancer la cascade</button></div>
       </div>`;
       report.appendChild(el);
@@ -332,9 +340,13 @@
       const badge = s.confirmed
         ? '<span class="tag bull" style="margin-left:6px">✅ confirmé (' + s.mergedCount + ' styles)</span>'
         : '<span class="tag" style="margin-left:6px;background:#6b768622;color:#6b7686">style unique</span>';
+      const validated = s.validated !== false;
       const status = s.sent
-        ? '<div class="hint" style="margin-top:4px;color:var(--green,#22c55e)">📤 envoyé sur Telegram</div>'
-        : s.why ? '<div class="hint down" style="margin-top:4px">non envoyé : ' + esc(s.why) + '</div>' : '';
+        ? '<div class="hint" style="margin-top:4px;color:var(--green,#22c55e)">✅ setup validé · 📤 envoyé sur Telegram</div>'
+        : !validated
+          ? '<div class="hint down" style="margin-top:4px">écarté : ' + esc(s.why) + '</div>'
+          : '<div class="hint" style="margin-top:4px;color:var(--green,#22c55e)">✅ setup validé · alerte locale' + (s.note ? ' (' + esc(s.note) + ')' : '') + '</div>'
+            + (s.why ? '<div class="hint down" style="margin-top:2px">Telegram : ' + esc(s.why) + '</div>' : '');
       return '<div style="border:1px solid var(--line,#2a2f3a);border-radius:10px;padding:8px 10px;margin:6px 0">'
         + '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px"><b style="font-size:14px">' + esc(s.signal) + '</b>'
         + '<span style="color:var(--dim,#8b93a3)">· ' + esc(s.sym || '') + '</span>'
@@ -361,7 +373,7 @@
     catch (e) { if (outEl2) outEl2.textContent = 'Cascade indisponible : ' + (e.message || e); return null; }
     for (const s of res.deduped) {
       const r = await sendIfValidated(s);
-      s.sent = r.sent; s.why = r.why;
+      s.sent = r.sent; s.why = r.why; s.validated = r.validated !== false; s.note = r.note || '';
     }
     render(res, el);
     return res;

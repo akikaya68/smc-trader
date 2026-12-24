@@ -267,8 +267,8 @@
               if (typeof window.SMC_CASCADE.sendIfValidated === 'function') {
                 try {
                   const r = await window.SMC_CASCADE.sendIfValidated(Object.assign({}, sig, { atr: o.atr }), 'scan');
-                  o.sent = r.sent; o.why = r.why;
-                } catch (e) { o.why = e.message || 'envoi échoué'; }
+                  o.sent = r.sent; o.why = r.why; o.validated = r.validated !== false; o.note = r.note || '';
+                } catch (e) { o.why = e.message || 'envoi échoué'; o.validated = true; }
               }
             }
           } else {
