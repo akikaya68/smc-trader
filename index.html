@@ -96,6 +96,26 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 #p-settings.locked> :not(#lock-card){display:none}
 #p-settings.locked #lock-unlocked-bar{display:none}
 #p-settings:not(.locked) #lock-locked{display:none}
+.sys-strip{display:flex;flex-wrap:wrap;gap:6px 16px;padding:6px 14px;background:var(--card);border-bottom:1px solid var(--line);font-size:12px;color:var(--dim)}
+.sys-strip b{color:var(--ink);font-weight:600}
+.sys-strip b.ok{color:var(--bull)}
+.sys-strip b.ko{color:var(--bear)}
+.ladder{position:relative;height:38px;border-radius:8px;background:var(--card2);border:1px solid var(--line);margin-top:12px}
+.ladder .zone{position:absolute;top:0;bottom:0}
+.ladder .zone.sl{background:rgba(255,93,108,.28)}
+.ladder .zone.tp{background:rgba(47,213,127,.22)}
+.ladder .mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.ladder .mark i{position:absolute;top:-15px;left:0;transform:translateX(-50%);font-size:10px;font-style:normal;white-space:nowrap;color:var(--dim);background:var(--card);padding:0 3px;border-radius:4px}
+.survival{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.survival .sv{flex:1;min-width:110px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;text-align:center}
+.survival .sv small{display:block;color:var(--dim);font-size:11px}
+.survival .sv b{font-size:17px;color:var(--ink)}
+.survival .sv.warn{border-color:var(--acc)}
+.survival .sv.warn b{color:var(--acc)}
+details.fold>summary{cursor:pointer;color:var(--blue);font-size:13px;font-weight:600;padding:4px 0;user-select:none}
+details.fold>summary::marker{color:var(--blue)}
+details.hint-fold{margin:6px 0}
+details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-select:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="smc-store.js"></script>
@@ -108,6 +128,13 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <button class="iconbtn" id="theme" aria-label="Changer le thème">🌙</button>
   </div>
 </header>
+
+<div class="sys-strip" id="sys-status" aria-label="État du système">
+  <span id="sys-wt">Pont Welltrade · <b>…</b></span>
+  <span id="sys-deriv">Deriv · <b>…</b></span>
+  <span id="sys-src">Source : <b>—</b></span>
+  <span id="sys-scan">Scan auto : <b>—</b></span>
+</div>
 
 <nav>
   <button class="on" data-p="analyze">🔍 Analyse</button>
@@ -187,13 +214,17 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <button class="btn bad" id="an-scan-cancel" style="display:none">⏹ Annuler la recherche en cours</button>
     <label class="chip" style="display:inline-flex;margin-top:8px"><input type="checkbox" id="an-auto-track" checked> Suivi auto : un setup validé entre directement au journal (ordre limite, déclenché quand le marché touche l'entrée)</label>
     <p class="hint" id="an-scan-state">Inactif · aucune recherche automatique en cours</p>
+    <p class="hint" id="an-day-count" style="margin-top:2px"></p>
     <div id="an-progress-wrap" style="display:none;margin:6px 0">
       <div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden">
         <div id="an-progress-bar" style="height:100%;width:0%;background:var(--blue);transition:width .2s"></div>
       </div>
       <p class="hint" id="an-progress-text" style="margin-top:4px"></p>
     </div>
-    <p class="hint">Chaque cycle analyse <strong>la portée choisie ci-dessus</strong> (un instrument, une famille, ma sélection ou tout le marché) avec les mêmes règles que l'analyse manuelle. Les setups valides sont enregistrés au Journal et envoyés sur Telegram pour validation. La recherche continue tant que l'onglet reste ouvert.</p>
+    <p class="hint">Chaque cycle analyse <strong>la portée choisie ci-dessus</strong> (un instrument, une famille, ma sélection ou tout le marché) avec les mêmes règles que l'analyse manuelle.</p>
+    <details class="hint-fold"><summary>ℹ️ En savoir plus</summary>
+    <p class="hint">Les setups valides sont enregistrés au Journal et envoyés sur Telegram pour validation. La recherche continue tant que l'onglet reste ouvert.</p>
+    </details>
   </div>
   <div id="an-batch"></div>
 </div>
@@ -217,6 +248,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
         <div class="lvl"><small>Take Profit</small><b id="l-tp">—</b></div>
       </div>
       <div class="hint" style="text-align:center">Ratio R/R : <b id="l-rr">—</b></div>
+      <div class="ladder" id="price-ladder" hidden></div>
     </div>
     <div class="card"><h2>Structure SMC</h2><div id="structure"></div></div>
     <div class="card"><h2>Order Blocks</h2><div id="obs"></div></div>
@@ -229,7 +261,10 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 
   <div class="card" id="cascade-box" style="margin-top:10px;border:1px solid var(--blue,#3b82f6);border-radius:12px">
     <div class="small"><b>🌐 Cascade 4 styles</b> — Tendance de fond (D1+H4+H1) → Swing (H4+H1+M15) → Intraday (H1+M15) → Scalping (H1+M15+M5)</div>
-    <div id="cascade-out" class="hint" style="margin-top:6px">Lance une analyse : la cascade s'exécute automatiquement, dédoublonne les setups ; un setup est validé par ses conditions (confirmation SMC + corrélation non contredite) — Telegram n'est qu'une alerte optionnelle, jamais une condition. Tu peux aussi la relancer seule. Tu peux aussi la relancer seule.</div>
+    <details class="hint-fold"><summary>ℹ️ Comment la cascade décide</summary>
+    <p class="hint">La cascade s'exécute automatiquement à chaque analyse, dédoublonne les setups ; un setup est validé par ses conditions (confirmation SMC + corrélation non contredite) — Telegram n'est qu'une alerte optionnelle, jamais une condition. Tu peux aussi la relancer seule.</p>
+    </details>
+    <div id="cascade-out" class="hint" style="margin-top:6px"></div>
     <div style="margin-top:6px"><button class="btn" id="cascade-run">🌐 Relancer la cascade</button></div>
   </div>
 </section>
@@ -286,6 +321,11 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 <section class="panel" id="p-journal">
   <div style="margin-bottom:10px"><button class="btn" id="new-trade">➕ Nouvelle position</button><button class="btn" id="cloud-sync">☁️ Cloud</button>
   <button class="btn" id="sync">🔄 Sync prix</button></div>
+  <div class="survival" id="survival-strip" aria-label="Chiffres de survie">
+    <div class="sv"><small>En attente de déclenchement</small><b id="sv-pending">0</b></div>
+    <div class="sv"><small>Positions ouvertes</small><b id="sv-open">0</b></div>
+    <div class="sv" id="sv-dd-wrap"><small>Drawdown vs limite</small><b id="sv-dd">—</b></div>
+  </div>
   <div class="card" id="form" hidden>
     <h2>Nouvelle position</h2>
     <div class="grid2">
@@ -359,38 +399,45 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   </div>
   <div class="card"><h2>Pont Welltrade (MT5)</h2>
     <div class="field"><label for="wt-url">URL du pont backend</label><input id="wt-url" type="url" placeholder="http://127.0.0.1:8787"></div>
-    <button class="btn" id="wt-save">Enregistrer</button><button class="btn" id="wt-test">Tester</button>
-    <p class="hint">Sur la machine du terminal MT5 Welltrade (Windows) : <code>python3 cli.py serve</code>. Lecture seule — aucun ordre n’est envoyé à Welltrade. Les 41 synthétiques Welltrade sont déjà intégrés (FX Volatility, PainX, GainX, FlipX…). Si un nom diffère dans ton Market Watch MT5, corrige-le via le champ optionnel de l’onglet Analyse.</p>
+    <button class="btn" id="wt-test">Tester</button>
+    <details class="hint-fold"><summary>ℹ️ En savoir plus</summary>
+    <p class="hint">Sur la machine du terminal MT5 Welltrade (Windows) : <code>python3 cli.py serve</code>. Lecture seule — aucun ordre n’est envoyé à Welltrade. Les 41 synthétiques Welltrade sont déjà intégrés (FX Volatility, PainX, GainX, FlipX…). Si un nom diffère dans ton Market Watch MT5, corrige-le via le champ optionnel de l’onglet Analyse. L’URL est enregistrée automatiquement dès que tu la modifies.</p>
+    </details>
   </div>
   <div class="card"><h2>Twelve Data</h2>
     <div class="field"><label for="td-key">Clé API</label><input id="td-key" type="password" placeholder="Colle ta clé"></div>
-    <button class="btn" id="td-save">Enregistrer</button>
+    <p class="hint">La clé est enregistrée automatiquement dès que tu la modifies.</p>
   </div>
   <div class="card"><h2>Telegram</h2>
     <div class="field"><label for="tg-token">Bot token</label><input id="tg-token" type="password" placeholder="123456:ABC..."></div>
     <div class="field"><label for="tg-chat">Chat ID</label><input id="tg-chat" placeholder="123456789"></div>
-    <button class="btn" id="tg-save">Enregistrer</button><button class="btn" id="tg-test">Tester</button>
+    <button class="btn" id="tg-test">Tester</button>
+    <p class="hint">Token et chat ID sont enregistrés automatiquement dès que tu les modifies.</p>
   </div>
   <div class="card"><h2>Notifications</h2>
     <button class="btn" id="push-on">🔔 Activer</button><button class="btn" id="push-test">🧪 Tester</button>
     <div class="hint" id="push-status" style="margin-top:6px">Statut : en attente</div>
   </div>
   <div class="card"><h2>Filtres de qualité des setups</h2>
+    <details class="fold" id="q-fold"><summary id="q-sum">Ajuster ▸</summary>
     <div class="grid3">
       <div class="field"><label for="q-maxrr">R/R maximum</label><input id="q-maxrr" type="number" value="5.1" step="0.1" min="1"></div>
       <div class="field"><label for="q-minstop">Stop minimum (% du prix)</label><input id="q-minstop" type="number" step="0.01" min="0"></div>
       <div class="field"><label for="q-maxstop">Stop maximum (% du prix)</label><input id="q-maxstop" type="number" step="0.1" min="0"></div>
     </div>
-    <button class="btn" id="q-save">Enregistrer</button>
-    <p class="hint">Le contrôle ne s'active que si le R/R dépasse le maximum (5,1 par défaut) : un stop trop serré y donne un faux R/R, le setup est donc écarté. Au-dessous de ce seuil, seul le stop maximum est contrôlé. Les % se calculent sur le prix d'entrée. Le R/R minimum se règle dans chaque onglet.</p>
+    <details class="hint-fold"><summary>ℹ️ Comment ce contrôle marche</summary>
+    <p class="hint">Le contrôle ne s'active que si le R/R dépasse le maximum (5,1 par défaut) : un stop trop serré y donne un faux R/R, le setup est donc écarté. Au-dessous de ce seuil, seul le stop maximum est contrôlé. Les % se calculent sur le prix d'entrée. Le R/R minimum se règle dans chaque onglet. Les valeurs sont enregistrées automatiquement.</p>
+    </details>
+    </details>
   </div>
   <div class="card"><h2>Gestion du risque</h2>
+    <details class="fold" id="gr-fold"><summary id="gr-sum">Ajuster ▸</summary>
     <div class="grid2">
       <div class="field"><label for="gr-risk">Risque par trade (% du solde)</label><input id="gr-risk" type="number" value="1" step="0.1" min="0.1" max="5"></div>
       <div class="field"><label for="gr-daily">Perte journalière maximale (% du solde)</label><input id="gr-daily" type="number" value="2" step="0.5" min="0.5" max="20"></div>
     </div>
-    <button class="btn" id="gr-save">Enregistrer</button>
-    <p class="hint">Ces seuils alimentent les garde-fous de risque : le drawdown total est suivi depuis le journal (capital de référence + P&amp;L des positions suivies) et tout envoi est bloqué au-delà de la limite.</p>
+    <p class="hint">Ces seuils alimentent les garde-fous de risque : le drawdown total est suivi depuis le journal (capital de référence + P&amp;L des positions suivies) et tout envoi est bloqué au-delà de la limite. Enregistré automatiquement.</p>
+    </details>
   </div>
   <div class="card"><h2>Rapports Telegram</h2>
     <p class="hint">Envoi automatique : quotidien à 19h01, hebdomadaire le dimanche à 6h01. Les rapports sont calculés à partir du journal.</p>
@@ -400,7 +447,6 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card"><h2>API Deriv (compte de trading)</h2>
     <div class="field"><label for="dk-app">App ID Deriv</label><input id="dk-app" placeholder="ex. 1089 (test public)"></div>
     <div class="field"><label for="dk-token">Token API Deriv</label><input id="dk-token" type="password" placeholder="token avec droit trade"></div>
-    <button class="btn" id="dk-save">Enregistrer sur cet appareil</button>
     <button class="btn" id="dk-test">Tester la connexion</button>
     <div class="hint" id="dk-status">Non testé</div>
     <p class="hint">Le test vérifie le token sans passer d'ordre : il affiche le compte, DÉMO ou RÉEL, et le solde. Le token est stocké uniquement dans ce navigateur : ne l'utilise pas sur un appareil partagé. Ne le partage jamais.</p>
@@ -408,7 +454,7 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
   <div class="card"><h2>Cloud (sauvegarde en ligne)</h2>
     <div class="field"><label for="cl-url">URL du projet Supabase</label><input id="cl-url" placeholder="https://xxxx.supabase.co"></div>
     <div class="field"><label for="cl-key">Clé publique (anon key)</label><input id="cl-key" placeholder="eyJ..."></div>
-    <button class="btn" id="cl-cfg">Enregistrer la configuration</button>
+    <p class="hint">La configuration cloud est enregistrée automatiquement dès que tu la modifies.</p>
     <div class="field" style="margin-top:8px"><label for="cl-email">Adresse e-mail</label><input id="cl-email" type="email" placeholder="ton@email.com"></div>
     <button class="btn" id="cl-login">Recevoir le lien de connexion</button>
     <button class="btn" id="cl-logout">Déconnexion</button>
@@ -418,9 +464,11 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
     <div class="hint" id="cl-status">Non configuré</div>
   </div>
   <div class="card"><h2>Diagnostic symboles Deriv</h2>
+    <details class="fold"><summary>▸ Afficher l'outil de diagnostic</summary>
     <button class="btn" id="diag-sym">🔎 Lister les symboles disponibles chez Deriv</button>
     <textarea id="diag-out" readonly style="width:100%;height:160px;margin-top:8px;font:12px ui-monospace,monospace;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
     <p class="hint">Copie ce texte et envoie-le-moi : je corrigerai les noms exacts.</p>
+    </details>
   </div>
   <div class="card"><h2>Données</h2>
     <button class="btn bad" id="clear" style="width:100%">🗑️ Effacer les positions</button>
@@ -1058,6 +1106,7 @@ function renderReport(res,syn,lv,price,sym){
   const lbl=r.dir==='bullish'?'📈 Bull':r.dir==='bearish'?'📉 Bear':'↔️ Range';
   const ev=r.st.events.at(-1);return `<div class="tf ${cls}"><b>${tf}</b>${lbl}<br><span>${r.strength}% · ${ev?esc(ev.type)+(ev.dir==='bull'?' ↑':' ↓'):'—'}</span></div>`;}).join('');
  $('l-en').textContent=fmt(lv.en);$('l-sl').textContent=fmt(lv.sl);$('l-tp').textContent=fmt(lv.tp);$('l-rr').textContent=lv.rr;
+ renderLadder(lv);
  const ev=e.st.events.at(-1);
  $('structure').innerHTML=`<div class="row"><span>Timeframe d'entrée</span><b>${entryTF}</b></div>
  <div class="row"><span>Dernier événement</span>${ev?`<span class="tag ${ev.dir}">${ev.type} ${ev.dir==='bull'?'haussier':'baissier'} @ ${fmt(ev.price)}</span>`:'<b>Aucun</b>'}</div>
@@ -1356,6 +1405,7 @@ function renderJournal(){
  const setN=(id,n)=>{const e=$(id);if(e)e.textContent=n?'('+n+')':'';};
  setN('n-open',open.length);setN('n-pending',pending.length);setN('n-signal',signals.length);
  setN('n-refused',refused.length);setN('n-closed',closed.length);
+ updateSurvival(open.length,pending.length);updateDayCount();
  /* --- positions en attente de déclenchement --- */
  if($('pending-list'))$('pending-list').innerHTML=pending.length?pending.map(t=>
   '<div class="trade be"><div class="t1"><span>'+esc(t.instrument)+'</span>'+jTypeTag(t)+jTag(t.direction==='buy'?'ACHAT (limit)':'VENTE (limit)','#d9a21b')+'</div>'+jLevels(t)+
@@ -1673,6 +1723,7 @@ async function runBatchAnalysis(list){
     if(chk.ok){await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr,rrNum:L.rrNum},'analyse-lot');autoTrackValidated({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr,rrNum:L.rrNum},'analyse-lot');}
    }catch(e){rows.push({sym,err:e.message});}
   }
+  BATCH_VIEW.all=false;
   renderBatch(rows);
   batchProgress(rows.length,list.length,'',t0);
   if(stopped)toast('Analyse annulée · '+rows.length+' instrument(s) traités','warn',4000);
@@ -1685,13 +1736,91 @@ async function runBatchAnalysis(list){
   setTimeout(batchProgressHide,2500);
  }
 }
+const BATCH_VIEW={rows:[],all:false};
 function renderBatch(rows){
+ BATCH_VIEW.rows=rows;
+ const shown=BATCH_VIEW.all?rows:rows.slice(0,10);
  const styleBadge=r=>(r.styles&&r.styles.length)?'<span style="background:#3d6fb4;color:#fff;font-size:10px;font-weight:600;padding:1px 7px;border-radius:8px;margin-left:6px">'+esc(r.styles.map(k=>(window.SMC_CASCADE&&window.SMC_CASCADE.styleLabel(k))||k).join(' + '))+(r.confirmed?' ✅':'')+'</span>':'';
  $('an-batch').innerHTML='<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>Instrument</th><th>Signal</th><th>Conf.</th><th>Entrée</th><th>SL</th><th>TP</th><th>R/R</th><th>Statut</th></tr>'+
- rows.map(r=>r.err
+ shown.map(r=>r.err
   ?`<tr><td>${esc(r.sym)}</td><td colspan="7" class="down">${esc(r.err)}</td></tr>`
   :`<tr><td>${esc(r.sym)}${styleBadge(r)}</td><td class="${r.ok?(r.signal==='ACHAT'?'up':'down'):''}">${r.ok?r.signal:'—'}</td><td>${r.conf}%</td><td>${fmt(r.lv.en)}</td><td>${fmt(r.lv.sl)}</td><td>${fmt(r.lv.tp)}</td><td>${r.lv.rr}</td><td>${r.ok?'✅ journal':esc(r.reason||'ATTENDRE')}</td></tr>`
- ).join('')+'</table></div>';
+ ).join('')+'</table></div>'
+ +(rows.length>10?'<button class="btn" id="an-batch-all" style="margin-top:6px">'+(BATCH_VIEW.all?'▲ Réduire (top 10)':'▸ Voir tout ('+rows.length+')')+'</button>':'');
+ const b=$('an-batch-all');if(b)b.onclick=()=>{BATCH_VIEW.all=!BATCH_VIEW.all;renderBatch(BATCH_VIEW.rows);};
+}
+/* ═══════════════ UI FOCUS : bandeau système, échelle de prix, chiffres de survie, compteur du jour ═══════════════ */
+function renderLadder(lv){
+ const box=$('price-ladder');if(!box)return;
+ if(!lv||![lv.sl,lv.en,lv.tp].every(Number.isFinite)){box.hidden=true;box.innerHTML='';return;}
+ const lo=Math.min(lv.sl,lv.en,lv.tp),hi=Math.max(lv.sl,lv.en,lv.tp),span=(hi-lo)||1;
+ const pos=v=>((v-lo)/span*100);
+ const slP=pos(lv.sl),enP=pos(lv.en),tpP=pos(lv.tp);
+ box.hidden=false;
+ box.innerHTML=
+  '<div class="zone sl" style="left:'+Math.min(slP,enP)+'%;width:'+Math.abs(slP-enP)+'%"></div>'+
+  '<div class="zone tp" style="left:'+Math.min(enP,tpP)+'%;width:'+Math.abs(enP-tpP)+'%"></div>'+
+  '<div class="mark" style="left:'+slP+'%"><i>SL '+fmt(lv.sl)+'</i></div>'+
+  '<div class="mark" style="left:'+enP+'%"><i>Entrée '+fmt(lv.en)+'</i></div>'+
+  '<div class="mark" style="left:'+tpP+'%"><i>TP '+fmt(lv.tp)+'</i></div>';
+}
+function updateDayCount(){
+ const e=$('an-day-count');if(!e)return;
+ const d0=new Date();d0.setHours(0,0,0,0);
+ const tod=trades().filter(t=>(+t.openedAt||+t.ts||0)>=d0.getTime());
+ const ok=tod.filter(t=>t.status!=='refused'&&t.status!=='unknown'&&t.status!=='signal').length;
+ const idle=tod.filter(t=>t.status==='signal').length;
+ e.textContent=(ok||idle)?('Aujourd\u2019hui : '+ok+' setup(s) validé(s) · '+idle+' en veille'):'';
+}
+function updateSurvival(nOpen,nPending){
+ const po=$('sv-pending'),oo=$('sv-open'),dd=$('sv-dd'),wrap=$('sv-dd-wrap');
+ if(po)po.textContent=nPending;
+ if(oo)oo.textContent=nOpen;
+ if(!dd)return;
+ try{
+  const RG=window.SMC_RISKGUARD;
+  const list=trades();
+  const cap=Number(list[0]&&list[0].capital)||0;
+  const bal=cap+list.reduce((s,t)=>s+(t.status==='closed'?(Number(t.pnl&&t.pnl.dollars)||0):0),0);
+  const hwm=RG&&RG.status?RG.status().hwm:null;
+  const lim=(RG&&RG.cfg?RG.cfg().maxDDPct:10)||10;
+  if(!(bal>0)||!Number.isFinite(hwm)||hwm<=0){dd.textContent='—';if(wrap)wrap.className='sv';return;}
+  const pct=Math.max(0,(hwm-bal)/hwm*100);
+  dd.textContent=pct.toFixed(1)+' % / '+lim+' %';
+  if(wrap)wrap.className='sv'+(pct>=lim*0.6?' warn':'');
+ }catch(e){dd.textContent='—';if(wrap)wrap.className='sv';}
+}
+const SYS={wt:false,deriv:false};
+function sysStatusPaint(){
+ const wt=$('sys-wt'),dv=$('sys-deriv'),src=$('sys-src'),sc=$('sys-scan');
+ const base=wtBase();
+ if(wt)wt.innerHTML='Pont Welltrade · <b class="'+(SYS.wt?'ok':'ko')+'">'+(base?(SYS.wt?'connecté':'injoignable'):'non configuré')+'</b>';
+ if(dv)dv.innerHTML='Deriv · <b class="'+(SYS.deriv?'ok':'ko')+'">'+(SYS.deriv?'live':'hors ligne')+'</b>';
+ if(src)src.innerHTML='Source : <b>'+esc((({deriv:'Deriv',welltrade:'Welltrade (pont MT5)',mix:'Mix (Deriv + Welltrade)'})[anSource()]||'Twelve Data'))+'</b>';
+ if(sc)sc.innerHTML='Scan auto : <b class="'+(anAutoRunning()?'ok':'')+'">'+(anAutoRunning()?'actif':'inactif')+'</b>';
+}
+async function sysStatusCheck(){
+ try{const base=wtBase();if(!base)SYS.wt=false;else{const r=await (await fetch(base+'/api/health')).json();SYS.wt=!!(r&&r.ok);}}catch(e){SYS.wt=false;}
+ try{if(!SYS.deriv&&anSrcShared()!=='welltrade')SYS.deriv=await derivConnect();}catch(e){SYS.deriv=false;}
+ sysStatusPaint();
+}
+function updateFoldSummaries(){
+ const q=$('q-sum');if(q)q.textContent='Ajuster ▸ (R/R max '+(+$('q-maxrr').value||5.1)+' · stop '+(+$('q-minstop').value||0)+'–'+(+$('q-maxstop').value||3)+' %)';
+ const g=$('gr-sum');if(g)g.textContent='Ajuster ▸ (risque '+(+$('gr-risk').value||1)+' % · perte jour max '+(+$('gr-daily').value||2)+' %)';
+}
+function initUiFocus(){
+ try{
+  let until=localStorage.getItem('smc_hints_until');
+  if(!until){until=String(Date.now()+7*864e5);localStorage.setItem('smc_hints_until',until);}
+  const open=Date.now()<+until;
+  document.querySelectorAll('details.hint-fold').forEach(d=>{d.open=open;});
+ }catch(e){}
+ updateFoldSummaries();
+ updateDayCount();
+ sysStatusPaint();
+ sysStatusCheck();
+ setInterval(sysStatusCheck,60000);
+ setInterval(sysStatusPaint,15000);
 }
 /* ═══════════════ CLOUD (Supabase, connexion par e-mail) ═══════════════ */
 const CL={sb:null,user:null,timer:null};
@@ -1960,16 +2089,12 @@ function initSettings(){
  $('learner-run').onclick=()=>{try{const rep=LOCAL_LEARNER.render($('learner-out'));toast(rep&&rep.insufficient?'Pas encore assez de trades pour conclure':rep.proposals.length+' proposition(s) détectée(s) ✓','ok');}catch(e){toast('Erreur IA locale : '+e.message,'err');}};
  $('learner-reset').onclick=()=>{LOCAL_LEARNER.resetFindings();$('learner-out').innerHTML='<div class="empty">Décisions effacées — relance « Analyser mes erreurs ».</div>';toast('Décisions de l\'IA locale effacées','warn');};
  $('wt-url').value=wtBase();
- $('wt-save').onclick=()=>{const v=$('wt-url').value.trim().replace(/\/+$/,'');store(LS.wt,v);
-  toast(v?'URL du pont enregistrée ✓':'URL du pont effacée',v?'ok':'warn');};
  $('wt-test').onclick=async()=>{const base=wtBase();if(!base)return toast('Renseigne l’URL du pont d’abord','warn');
   try{const r=await (await fetch(base+'/api/health')).json();
    toast(r&&r.ok?'Pont joignable ✓ — Welltrade MT5, lecture seule':(r&&r.error?('Pont : '+r.error):'Réponse inattendue du pont'),r&&r.ok?'ok':'err');}
   catch(e){toast('Pont injoignable : '+base,'err');}};
  $('td-key').value=tdKey();
- $('td-save').onclick=async()=>{const v=$('td-key').value.trim();store(LS.td,v);if(!v)return toast('Clé supprimée','warn');toast(await tdConnect()?'Clé valide ✓':'Clé invalide','ok');};
  const tg=tgCfg();$('tg-token').value=tg.token||'';$('tg-chat').value=tg.chatId||'';if(tg.token&&tg.chatId)tgStartPolling();
- $('tg-save').onclick=()=>{store(LS.tg,{token:$('tg-token').value.trim(),chatId:$('tg-chat').value.trim()});tgStartPolling();toast('Telegram enregistré ✓ · écoute des validations active tant que la page reste ouverte');};
  $('tg-test').onclick=async()=>{const ok=await tgSend('🧠 *SMC PRO TRADER* — test ✅');toast(ok?'Message envoyé ✓':'Échec : vérifie token et chat ID',ok?'ok':'err');};
  $('push-on').onclick=async()=>{if(!('Notification'in window))return toast('Non supporté','warn');const p=await Notification.requestPermission();$('push-status').textContent='Statut : '+p;toast(p==='granted'?'Notifications activées ✓':'Refusées',p==='granted'?'ok':'warn');};
  $('push-test').onclick=async()=>{toast(await notify('SMC Trader','Les notifications fonctionnent ✅')?'Notification envoyée ✓':'Active d’abord les notifications','ok');};
@@ -1986,16 +2111,16 @@ function initSettings(){
   ['td-key',()=>store(LS.td,($('td-key').value||'').trim())],
   ['dk-app',()=>store('smc_deriv_api',{app:($('dk-app').value||'').trim(),token:($('dk-token').value||'').trim()})],
   ['dk-token',()=>store('smc_deriv_api',{app:($('dk-app').value||'').trim(),token:($('dk-token').value||'').trim()})],
-  ['cl-url',()=>store('smc_cloud',{url:($('cl-url').value||'').trim(),key:($('cl-key').value||'').trim()})],
-  ['cl-key',()=>store('smc_cloud',{url:($('cl-url').value||'').trim(),key:($('cl-key').value||'').trim()})],
+  ['cl-url',()=>{store('smc_cloud',{url:($('cl-url').value||'').trim(),key:($('cl-key').value||'').trim()});CL.sb=null;clInit();}],
+  ['cl-key',()=>{store('smc_cloud',{url:($('cl-url').value||'').trim(),key:($('cl-key').value||'').trim()});CL.sb=null;clInit();}],
   ['gr-risk',()=>store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2})],
-  ['gr-daily',()=>store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2})],
+  ['gr-daily',()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});updateFoldSummaries();}],
   ['q-maxrr',()=>store('smc_quality',{maxRR:+$('q-maxrr').value||5.1,minStop:+$('q-minstop').value||0,maxStop:+$('q-maxstop').value||3})],
   ['q-minstop',()=>store('smc_quality',{maxRR:+$('q-maxrr').value||5.1,minStop:+$('q-minstop').value||0,maxStop:+$('q-maxstop').value||3})],
-  ['q-maxstop',()=>store('smc_quality',{maxRR:+$('q-maxrr').value||5.1,minStop:+$('q-minstop').value||0,maxStop:+$('q-maxstop').value||3})]
+  ['q-maxstop',()=>{store('smc_quality',{maxRR:+$('q-maxrr').value||5.1,minStop:+$('q-minstop').value||0,maxStop:+$('q-maxstop').value||3});updateFoldSummaries();}]
  ];
  for(const[id,save]of AUTO_SAVE){const el=$(id);if(el)el.addEventListener('change',save);}
- const tgAuto=()=>store(LS.tg,{token:($('tg-token').value||'').trim(),chatId:($('tg-chat').value||'').trim()});
+ const tgAuto=()=>{store(LS.tg,{token:($('tg-token').value||'').trim(),chatId:($('tg-chat').value||'').trim()});tgStartPolling();};
  $('tg-token').addEventListener('change',tgAuto);
  $('tg-chat').addEventListener('change',tgAuto);
 }
@@ -2097,6 +2222,7 @@ function anAutoPaint(){
   st.textContent='Inactif · aucune recherche automatique en cours';
  }
  btn.textContent=anAutoRunning()?'⏹ Arrêter la recherche auto':'▶️ Démarrer la recherche auto';
+ if(typeof sysStatusPaint==='function')sysStatusPaint();
 }
 
 /* Un cycle = analyse par lot sur la portée courante */
@@ -2602,15 +2728,14 @@ async function init(){
  fillSelect($('symbol'),'EUR/USD');
  $('symbol').addEventListener('change',startTicker);
  initBacktestUI();initSettings();
+ initUiFocus();
  initAnalysisExtras();
  try{initCalc();}catch(e){console.warn('calc',e);}
  try{initMtf();}catch(e){console.warn('mtf',e);}
  $('diag-sym').onclick=diagDerivSymbols;
  const dc=dkCfg();$('dk-app').value=dc.app||'';$('dk-token').value=dc.token||'';
- $('dk-save').onclick=()=>{store('smc_deriv_api',{app:$('dk-app').value.trim(),token:$('dk-token').value.trim()});toast('Token enregistré sur cet appareil ✓');};
  $('dk-test').onclick=dkTest;
  const cc=clCfg();$('cl-url').value=cc.url||'';$('cl-key').value=cc.key||'';
- $('cl-cfg').onclick=async()=>{store('smc_cloud',{url:$('cl-url').value.trim(),key:$('cl-key').value.trim()});CL.sb=null;await clInit();toast('Configuration cloud enregistrée ✓');};
  $('cl-login').onclick=clLogin;$('cl-logout').onclick=clLogout;
  $('cl-export').onclick=cloudExport;
  $('cl-import').onclick=cloudImportAll;
@@ -2634,10 +2759,9 @@ const syncWtSym=()=>{
  $('an-source').addEventListener('change',()=>{syncWtSym();if($('an-source').value==='mix'&&!wtBase())toast('Marchés combinés : renseigne l’URL du pont Welltrade dans Réglages','warn');});syncWtSym();
  $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
- $('gr-save').onclick=()=>{store('smc_risk',{risk:+$('gr-risk').value||1,dailyMaxPct:+$('gr-daily').value||2});toast('Gestion du risque enregistrée ✓');};
  const qv=load('smc_quality',{maxRR:5.1,minStop:0.1,maxStop:3});
  $('q-maxrr').value=qv.maxRR;$('q-minstop').value=qv.minStop;$('q-maxstop').value=qv.maxStop;
- $('q-save').onclick=()=>{store('smc_quality',{maxRR:+$('q-maxrr').value||5.1,minStop:+$('q-minstop').value||0,maxStop:+$('q-maxstop').value||3});toast('Filtres enregistrés ✓');};
+ if(typeof updateFoldSummaries==='function')updateFoldSummaries();
  $('analyze').addEventListener('click',runAnalysis);
  $('new-trade').onclick=()=>{$('form').hidden=!$('form').hidden;};
  $('f-cancel').onclick=()=>{$('form').hidden=true;};
