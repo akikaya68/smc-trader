@@ -50,8 +50,9 @@ test('mode « mix » : routage par instrument (Welltrade pour les 41, Deriv pour
   }
 });
 
-test('mode « mix » sans URL de pont : erreur claire, pas d\'analyse', async () => {
+test('mode « mix » sans URL de pont (effacée explicitement) : erreur claire, pas d\'analyse', async () => {
   const a = await app();
+  a.sandbox.localStorage.setItem('smc_wt_url', '');
   a.doc.getElementById('an-source').value = 'mix';
   a.click('analyze');
   await a.flush();
