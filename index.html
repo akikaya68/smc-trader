@@ -399,7 +399,10 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
     <p class="hint">Le backtest utilise toujours Deriv.</p>
   </div>
   <div class="card"><h2>Pont Welltrade (MT5)</h2>
-    <div class="field"><label for="wt-url">URL du pont backend</label><input id="wt-url" type="url" placeholder="http://127.0.0.1:8787"></div>
+    <p class="hint">Choisis ton appareil — la connexion se fait en arrière-plan, sans rien taper :</p>
+    <button class="btn" id="wt-pc">🖥️ Pont PC (VPS)</button>
+    <button class="btn" id="wt-phone">📱 Pont Téléphone (Tailscale)</button>
+    <div class="field"><label for="wt-url">URL du pont backend (avancé, optionnel)</label><input id="wt-url" type="url" placeholder="http://127.0.0.1:8787"></div>
     <button class="btn" id="wt-test">Tester</button>
     <details class="hint-fold"><summary>ℹ️ En savoir plus</summary>
     <p class="hint">Sur la machine du terminal MT5 Welltrade (Windows) : <code>python3 cli.py serve</code>. Lecture seule — aucun ordre n’est envoyé à Welltrade. Les 41 synthétiques Welltrade sont déjà intégrés (FX Volatility, PainX, GainX, FlipX…). Si un nom diffère dans ton Market Watch MT5, corrige-le via le champ optionnel de l’onglet Analyse. L’URL est enregistrée automatiquement dès que tu la modifies.</p>
@@ -2246,6 +2249,17 @@ function initSettings(){
  $('learner-run').onclick=()=>{try{const rep=LOCAL_LEARNER.render($('learner-out'));toast(rep&&rep.insufficient?'Pas encore assez de trades pour conclure':rep.proposals.length+' proposition(s) détectée(s) ✓','ok');}catch(e){toast('Erreur IA locale : '+e.message,'err');}};
  $('learner-reset').onclick=()=>{LOCAL_LEARNER.resetFindings();$('learner-out').innerHTML='<div class="empty">Décisions effacées — relance « Analyser mes erreurs ».</div>';toast('Décisions de l\'IA locale effacées','warn');};
  $('wt-url').value=wtBase();
+ const wtPick=async(i,label)=>{
+  const b=WT_DEFAULTS[i];
+  store(LS.wt,b);$('wt-url').value=b;
+  toast('Pont '+label+' : connexion en arrière-plan…');
+  let ok=false;
+  try{const r=await (await fetch(b+'/api/health')).json();ok=!!(r&&r.ok);}catch(e){}
+  SYS.wt=ok;sysStatusPaint();
+  toast(ok?('Pont '+label+' connecté ✓ (lecture seule MT5)'):('Pont '+label+' injoignable : '+b),ok?'ok':'err');
+ };
+ $('wt-pc').onclick=()=>wtPick(0,'PC (VPS)');
+ $('wt-phone').onclick=()=>wtPick(1,'Téléphone (Tailscale)');
  $('wt-test').onclick=async()=>{const base=wtBase();if(!base)return toast('Renseigne l’URL du pont d’abord','warn');
   try{const r=await (await fetch(base+'/api/health')).json();
    toast(r&&r.ok?'Pont joignable ✓ — Welltrade MT5, lecture seule':(r&&r.error?('Pont : '+r.error):'Réponse inattendue du pont'),r&&r.ok?'ok':'err');}

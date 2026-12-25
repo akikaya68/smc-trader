@@ -54,6 +54,27 @@ test('sans réglage utilisateur : l\'URL détectée automatiquement (Tailscale) 
     'l\'URL auto-détectée au premier lancement est réutilisée seule');
 });
 
+test('boutons Pont PC / Pont Téléphone : le choix est enregistré et persiste', async () => {
+  const a = await appWith();
+  a.sandbox.fetch = async () => ({ json: async () => ({ ok: true }) });
+  a.click('wt-phone');
+  await a.flush();
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url'), 'https://start-govpsfx.tail978be9.ts.net',
+    'choix « Téléphone » enregistré');
+  assert.equal(a.doc.getElementById('wt-url').value, 'https://start-govpsfx.tail978be9.ts.net',
+    'champ URL mis à jour par le choix');
+  a.click('wt-pc');
+  await a.flush();
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url'), 'http://127.0.0.1:8787',
+    'choix « PC » enregistré à son tour');
+});
+
+test('les deux boutons du pont existent dans Réglages', async () => {
+  const a = await appWith();
+  assert.ok(a.doc.getElementById('wt-pc'), 'bouton Pont PC (VPS) présent');
+  assert.ok(a.doc.getElementById('wt-phone'), 'bouton Pont Téléphone (Tailscale) présent');
+});
+
 test('export/import : la configuration complète (clés incluses) voyage par fichier local', async () => {
   const a1 = await appWith({
     smc_wt_url: 'http://127.0.0.1:8787',
