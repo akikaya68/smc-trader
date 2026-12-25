@@ -19,7 +19,7 @@ if not exist "%SCRIPT%" (
 )
 
 schtasks /delete /tn "%TASK%" /f >nul 2>&1
-schtasks /create /tn "%TASK%" /tr "powershell -NoProfile -ExecutionPolicy Bypass -Command \"New-Item -ItemType Directory -Force -Path '%LOGDIR%' | Out-Null; & ([scriptblock]::Create([IO.File]::ReadAllText('%SCRIPT%'))) -AppDir '%APPDIR%' -Auto *> '%LOG%'\"" /sc daily /st 07:03 /f
+schtasks /create /tn "%TASK%" /tr "powershell -NoProfile -ExecutionPolicy Bypass -Command New-Item -ItemType Directory -Force -Path '%LOGDIR%' | Out-Null; & ([scriptblock]::Create([IO.File]::ReadAllText('%SCRIPT%'))) -AppDir '%APPDIR%' -Auto *> '%LOG%'" /sc daily /st 07:03 /f
 
 if %errorlevel%==0 (
   echo.
