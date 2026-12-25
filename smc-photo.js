@@ -155,7 +155,9 @@
     const canvas = await fileToCanvas(file);
     const res = await T.recognize(canvas, 'eng');
     const text = (res && res.data && res.data.text) || '';
-    const list = typeof WT_SYMBOLS !== 'undefined' && WT_SYMBOLS && WT_SYMBOLS.length ? WT_SYMBOLS : [];
+    let list = [];
+    try { if (typeof SYMBOLS !== 'undefined' && SYMBOLS) list = list.concat(...Object.values(SYMBOLS)); } catch (e) { }
+    try { if (typeof WT_SYMBOLS !== 'undefined' && WT_SYMBOLS) list = list.concat(WT_SYMBOLS); } catch (e) { }
     const meta = readMeta(text, list);
     return { name: file.name || 'photo', tf: meta.tf, symbol: meta.symbol, raw: text.slice(0, 400) };
   }

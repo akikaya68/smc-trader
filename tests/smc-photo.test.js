@@ -97,3 +97,20 @@ test('module : exporte l\'API publique et charge sans DOM', () => {
     assert.equal(typeof P[k], 'function', k + ' exporté');
   }
 });
+
+test('readImage : la liste passe a l OCR inclut les symboles Deriv + Welltrade', () => {
+  const P = makePhoto();
+  const sandbox = { console };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.SYMBOLS = { 'Synthetiques': ['Volatility 50 (1s) Index', 'Volatility 75 Index'], 'Forex': ['EUR/USD'] };
+  sandbox.WT_SYMBOLS = ['FX Vol 20'];
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'smc-photo.js'), 'utf8'),
+                  sandbox, { filename: 'smc-photo.js' });
+  const meta = sandbox.SMC_PHOTO.readMeta(
+    'Volatility 50 (1s) Index, HT ~~ 266848.90 Constant Volatility of 50% with a tick every 1 second',
+    [...Object.values(sandbox.SYMBOLS).flat(), ...sandbox.WT_SYMBOLS]);
+  assert.equal(meta.symbol.symbol, 'Volatility 50 (1s) Index', 'instrument Deriv identifie depuis le texte OCR reel');
+  assert.ok(meta.symbol.score >= 0.9);
+});
