@@ -15,7 +15,7 @@ if not exist "%SCRIPT%" (
 )
 
 schtasks /delete /tn "%TASK%" /f >nul 2>&1
-schtasks /create /tn "%TASK%" /tr "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"%SCRIPT%\"" /sc minute /mo 5 /f
+schtasks /create /tn "%TASK%" /tr "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& ([scriptblock]::Create([IO.File]::ReadAllText('%SCRIPT%')))\"" /sc minute /mo 5 /f
 
 if %errorlevel%==0 (
   echo.
@@ -25,7 +25,7 @@ if %errorlevel%==0 (
   echo.
   choice /c ON /m "Verifier le pont maintenant ? [O=Oui / N=Non]"
   if errorlevel 2 goto :end
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%"
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create([IO.File]::ReadAllText('%SCRIPT%')))"
 ) else (
   echo.
   echo  Echec de creation de la tache planifiee.
