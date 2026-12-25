@@ -46,7 +46,9 @@ $versions = @(
   @{ Pr = '#87';     Nom = 'Pont : URL Tailscale + deux boutons + bascule automatique'; File = 'index.html'; Marker = 'wtCandidates' },
   @{ Pr = '#88';     Nom = 'Journal + reglages synchronises automatiquement (device_settings)'; File = 'index.html'; Marker = 'device_settings' },
   @{ Pr = '#89';     Nom = 'Mise a jour de l app detectee toute seule (toast + reload)'; File = 'index.html'; Marker = 'swVersionCheck' },
-  @{ Pr = '#90';     Nom = 'VPS : watchdog du pont (verification + relance toutes les 5 min)'; File = 'vps/watch-bridge.ps1'; Marker = 'watch-bridge.log' }
+  @{ Pr = '#90';     Nom = 'VPS : watchdog du pont (verification + relance toutes les 5 min)'; File = 'vps/watch-bridge.ps1'; Marker = 'watch-bridge.log' },
+  @{ Pr = '#91';     Nom = 'Sauvegarde anti-purge locale (IndexedDB, sans cloud)'; File = 'smc-backup.js'; Marker = 'SMC_BACKUP' },
+  @{ Pr = '#92';     Nom = 'Stats recalculees en tache de fond (cache + rendu instantane)'; File = 'index.html'; Marker = 'stScheduleBg' }
 )
 
 function Get-VersionState {

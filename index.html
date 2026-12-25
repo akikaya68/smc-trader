@@ -1371,7 +1371,7 @@ function download(content,name,type){const u=URL.createObjectURL(new Blob([conte
 
 /* ═══════════════ JOURNAL ═══════════════ */
 const trades=()=>load(LS.trades,[]);
-const saveTrades=t=>{store(LS.trades,t);cloudTradesSoon();};
+const saveTrades=t=>{store(LS.trades,t);cloudTradesSoon();if(typeof stScheduleBg==='function')stScheduleBg();};
 function pnlOf(t,price){
  const d=t.direction==='buy'?1:-1,pips=(price-t.entry)*d/pipSize(t.instrument);
  return{pips:+pips.toFixed(1),dollars:+((price-t.entry)*d*(+t.size||1)*contractSize(t.instrument)).toFixed(2)};
@@ -1560,13 +1560,45 @@ function tradeStats(list){
 function statCards(el,s){
  el.innerHTML=stat('Trades',s.n)+stat('Gagnants',s.w,'up')+stat('Perdants',s.l,'down')+stat('BE',s.b)+stat('Winrate',s.wr+'%',s.wr>=55?'up':s.wr>=45?'':'down')+stat('Total €',fmtMoney(s.usd),s.usd>=0?'up':'down')+stat('Pips',(s.pips>0?'+':'')+s.pips.toFixed(1),s.pips>=0?'up':'down')+stat('P&L moyen',(s.n?(s.usd/s.n).toFixed(2):'0')+'€');
 }
-function renderStats(){
- const all=trades();statCards($('st-all'),tradeStats(all));
- const wk=Date.now()-7*864e5;statCards($('st-week'),tradeStats(all.filter(t=>t.status==='closed'&&t.closedAt>wk)));
+/* ═══════════════ STATS — cache + recalcul en tâche de fond (point 6) ═══════════════
+   L'ouverture de l'onglet peint instantanément le cache ; le recalcul complet
+   part en arrière-plan (50 ms) et ne repeint que si une valeur a changé.
+   Les changements de journal marquent le cache « sale » et déclenchent un
+   recalcul silencieux 2 s plus tard — l'onglet Stats ne bloque plus jamais. */
+let stDirty=true,stTimer=null;
+const stCache={all:null,week:null,curve:[0,0],hasCurve:false};
+function stCompute(){
+ const all=trades();
+ stCache.all=tradeStats(all);
+ const wk=Date.now()-7*864e5;
+ stCache.week=tradeStats(all.filter(t=>t.status==='closed'&&t.closedAt>wk));
  const closed=all.filter(t=>t.status==='closed').sort((a,b)=>a.closedAt-b.closedAt);
  let c=0;const curve=[0];closed.forEach(t=>{c+=t.pnl?.dollars||0;curve.push(c);});
- drawLine($('perf'),closed.length>=1?curve:[0,0],0);
+ stCache.hasCurve=closed.length>=1;
+ stCache.curve=stCache.hasCurve?curve:[0,0];
+}
+function stPaint(){
+ statCards($('st-all'),stCache.all);
+ statCards($('st-week'),stCache.week);
+ drawLine($('perf'),stCache.curve,0);
  renderDetailed(trades());
+}
+function stScheduleBg(){
+ stDirty=true;
+ clearTimeout(stTimer);
+ stTimer=setTimeout(()=>{try{stCompute();stDirty=false;}catch(e){}},2000);
+}
+function renderStats(){
+ if(!stCache.all)stCompute();
+ stPaint();
+ setTimeout(()=>{
+  try{
+   const before=JSON.stringify([stCache.all,stCache.week,stCache.curve,stCache.hasCurve]);
+   if(stDirty){stDirty=false;stCompute();}
+   const after=JSON.stringify([stCache.all,stCache.week,stCache.curve,stCache.hasCurve]);
+   if(before!==after)stPaint();
+  }catch(e){}
+ },50);
 }
 
 /* ═══════════════ FORMULAIRE POSITION ═══════════════ */
