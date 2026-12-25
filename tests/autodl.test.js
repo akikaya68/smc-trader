@@ -80,3 +80,18 @@ test('AUTODL : watched — jeu figé existant + instrument actif', async () => {
   assert.ok(list.includes('XAU/USD'), 'série existante suivie');
   assert.ok(list.length >= 1, 'liste non vide : ' + JSON.stringify(list));
 });
+
+test('AUTODL : période libre — le nombre de bougies s\u2019adapte par TF', async () => {
+  const a = buildApp({});
+  await a.flush();
+  a.sandbox.SMC_AUTODL.setCfg({ symbols: ['EUR/USD'], period: '90 jours' });
+  const A = a.sandbox.SMC_AUTODL;
+  assert.equal(A.plan('EUR/USD', 'D1', NOW).count, 200, '90 D1 → plancher 200');
+  assert.equal(A.plan('EUR/USD', 'H1', NOW).count, 2160, '90 jours = 2 160 H1');
+  assert.equal(A.plan('EUR/USD', 'M15', NOW).count, 5000, '90 jours = 8 640 M15 → plafond 5 000');
+  a.sandbox.SMC_AUTODL.setCfg({ period: '2 ans' });
+  assert.equal(A.plan('EUR/USD', 'D1', NOW).count, 730, '2 ans = 730 D1');
+  assert.equal(A.plan('EUR/USD', 'M5', NOW).count, 5000, '2 ans = 210 240 M5 → plafond 5 000');
+  a.sandbox.SMC_AUTODL.setCfg({ period: '' });
+  assert.equal(A.plan('EUR/USD', 'D1', NOW).count, 2000, 'vide : valeur par défaut');
+});
