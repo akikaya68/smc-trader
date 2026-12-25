@@ -556,7 +556,7 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
 
 <script>
 /* ═══════════════ CONFIG ═══════════════ */
-const LS={td:'smc_td_key',tg:'smc_telegram',trades:'smc_trades',dark:'smc_dark',src:'smc_src',wt:'smc_wt_url',hist:'smc_history'};
+const LS={td:'smc_td_key',tg:'smc_telegram',trades:'smc_trades',dark:'smc_dark',src:'smc_src',wt:'smc_wt_url',wtAuto:'smc_wt_url_auto',hist:'smc_history'};
 const TD_API='https://api.twelvedata.com';
 const DERIV_WS='wss://api.derivws.com/trading/v1/options/ws/public';
 const SYMBOLS={
@@ -885,7 +885,13 @@ async function tdCandles(symbol,tf,count){
 }
 async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD_API+'/price?symbol='+encodeURIComponent(symbol)+'&apikey='+encodeURIComponent(k))).json();return d.price?+d.price:null;}catch(e){return null;}}
 /* ═══════════════ PONT WELLTRADE (MT5) : source lecture seule via backend cli.py serve ═══════════════ */
-const wtBase=()=>(load(LS.wt,'http://127.0.0.1:8787')||'').trim().replace(/\/+$/,'');
+const WT_DEFAULTS=['http://127.0.0.1:8787','https://start-govpsfx.tail978be9.ts.net'];
+const wtSavedUrl=()=>{try{const v=localStorage.getItem(LS.wt);return v==null?null:String(v);}catch(e){return null;}};
+const wtBase=()=>{
+ const s=wtSavedUrl();
+ if(s!=null)return s.trim().replace(/\/+$/,'').replace(/\/api\/health$/,'');
+ return ((load(LS.wtAuto,'')||'').trim()||WT_DEFAULTS[0]).replace(/\/+$/,'');
+};
 const useMt5=()=>load(LS.src,'mix')==='welltrade';
 async function wtCandles(symbol,tf,count){
  const base=wtBase();if(!base)throw new Error('URL du pont Welltrade manquante (Réglages)');
@@ -1889,8 +1895,25 @@ function sysStatusPaint(){
  if(src)src.innerHTML='Source : <b>'+esc((({deriv:'Deriv',welltrade:'Welltrade (pont MT5)',mix:'Mix (Deriv + Welltrade)'})[anSource()]||'Twelve Data'))+'</b>';
  if(sc)sc.innerHTML='Scan auto : <b class="'+(anAutoRunning()?'ok':'')+'">'+(anAutoRunning()?'actif':'inactif')+'</b>';
 }
+async function wtAutoDetect(){
+ if(wtSavedUrl()!=null)return;
+ for(const c of WT_DEFAULTS){
+  const b=c.replace(/\/+$/,'');
+  try{const r=await (await fetch(b+'/api/health')).json();
+   if(r&&r.ok){
+    if((load(LS.wtAuto,'')||'')!==b)store(LS.wtAuto,b);
+    SYS.wt=true;
+    const f=$('wt-url');if(f&&f.value!==b)f.value=b;
+    return;
+   }}
+  catch(e){}
+ }
+}
 async function sysStatusCheck(){
- try{const base=wtBase();if(!base)SYS.wt=false;else{const r=await (await fetch(base+'/api/health')).json();SYS.wt=!!(r&&r.ok);}}catch(e){SYS.wt=false;}
+ try{
+  if(wtSavedUrl()!=null){const r=await (await fetch(wtBase()+'/api/health')).json();SYS.wt=!!(r&&r.ok);}
+  else{await wtAutoDetect();if(!SYS.wt){const b=wtBase();if(b){const r=await (await fetch(b+'/api/health')).json();SYS.wt=!!(r&&r.ok);}}}
+ }catch(e){SYS.wt=false;}
  try{if(!SYS.deriv&&anSrcShared()!=='welltrade')SYS.deriv=await derivConnect();}catch(e){SYS.deriv=false;}
  sysStatusPaint();
 }

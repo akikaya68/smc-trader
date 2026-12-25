@@ -42,6 +42,18 @@ test('un Chat ID volontairement effacé reste effacé (pas de réapparition magi
   assert.equal(a.doc.getElementById('tg-chat').value, '', 'effacement explicite respecté');
 });
 
+test('URL du pont collée avec /api/health : le suffixe est corrigé automatiquement', async () => {
+  const a = await appWith({ smc_wt_url: 'https://start-govpsfx.tail978be9.ts.net/api/health' });
+  assert.equal(a.doc.getElementById('wt-url').value, 'https://start-govpsfx.tail978be9.ts.net',
+    'l\'app ajoute elle-même /api/health : le suffixe collé est retiré');
+});
+
+test('sans réglage utilisateur : l\'URL détectée automatiquement (Tailscale) est utilisée', async () => {
+  const a = await appWith({ smc_wt_url_auto: 'https://start-govpsfx.tail978be9.ts.net' });
+  assert.equal(a.doc.getElementById('wt-url').value, 'https://start-govpsfx.tail978be9.ts.net',
+    'l\'URL auto-détectée au premier lancement est réutilisée seule');
+});
+
 test('export/import : la configuration complète (clés incluses) voyage par fichier local', async () => {
   const a1 = await appWith({
     smc_wt_url: 'http://127.0.0.1:8787',
