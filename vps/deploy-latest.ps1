@@ -41,7 +41,8 @@ $versions = @(
   @{ Pr = '#76';     Nom = 'WF : verdicts atteignables + dates fenetres corrigees'; File = 'smc-walkforward.js'; Marker = 'wf-minoos' },
   @{ Pr = '#79';     Nom = 'Theme Obsidian unique + diagnostics 0 trade WF'; File = 'smc-walkforward.js'; Marker = 'gateLine' },
   @{ Pr = '#81';     Nom = 'Bougies : telechargement automatique + sync Supabase'; File = 'smc-autodl.js'; Marker = 'SMC_AUTODL' },
-  @{ Pr = '#83';     Nom = 'Auto-download : periode libre (smc-period.js)'; File = 'smc-autodl.js'; Marker = 'adl-period' }
+  @{ Pr = '#83';     Nom = 'Auto-download : periode libre (smc-period.js)'; File = 'smc-autodl.js'; Marker = 'adl-period' },
+  @{ Pr = '#84';     Nom = 'Bougies : stockage IndexedDB (fin du stockage local sature)'; File = 'smc-dataset.js'; Marker = 'IndexedDB' }
 )
 
 function Get-VersionState {
