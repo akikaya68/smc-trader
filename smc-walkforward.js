@@ -170,7 +170,7 @@
     card.id = 'wf-card';
     card.innerHTML = `
       <h2>🧪 Walk-forward (validation honnête)</h2>
-      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Sélection des instruments comme le backtest : Mode (individuel / famille / groupe) + Instrument. La <b>🌐 Cascade 3 styles</b> rejoue Tendance de fond, Intraday et Scalping sur le même jeu figé (gel des 5 TF) et donne un verdict par style. Utilise exclusivement le jeu de données figé. Le gel est <b>incrémental</b> : la deuxième fois, le téléchargement (pont Welltrade ou WebSocket Deriv) reprend là où il s'était arrêté — seules les bougies manquantes sont récupérées, et un téléchargement interrompu ne détruit jamais l'existant. Au lancement, les séries de plus de 24 h sont mises à jour automatiquement. Sous 100 trades OOS par style, aucun verdict n'est affiché.</p>
+      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Sélection des instruments comme le backtest : Mode (individuel / famille / groupe) + Instrument. La <b>🌐 Cascade 3 styles</b> rejoue Tendance de fond, Intraday et Scalping sur le même jeu figé (gel des 5 TF) et donne un verdict par style. Utilise exclusivement le jeu de données figé. Le gel est <b>incrémental</b> : la deuxième fois, le téléchargement (pont Welltrade ou WebSocket Deriv) reprend là où il s'était arrêté — seules les bougies manquantes sont récupérées, et un téléchargement interrompu ne détruit jamais l'existant. Au lancement, les séries de plus de 24 h sont mises à jour automatiquement. Chaque série modifiée est <b>synchronisée automatiquement vers Supabase</b> (connexion cloud requise), et un stock local vide se restaure automatiquement depuis le cloud au démarrage. Sous 100 trades OOS par style, aucun verdict n'est affiché.</p>
       <div class="grid2">
         <div class="field"><label for="wf-scope">Mode</label>
           <select id="wf-scope">
@@ -267,6 +267,17 @@
         const res = await W.SMC_DATASET.freeze(syms, tf, count);
         res.forEach((r) => { const row = Object.assign({ tf }, r); out.push(row); if (onRow) { try { onRow(row); } catch (e) { } } });
       }
+      /* Synchronisation cloud automatique : seules les séries qui viennent de
+         changer (nouvelles bougies ou nouvelle série) partent vers Supabase,
+         sans clic — l'import continue là où le téléchargement s'est arrêté.
+         Non connecté au cloud : tout reste local, sans erreur bloquante. */
+      const changed = out.filter((r) => r.ok).map((r) => r.sym + '|' + r.tf);
+      if (changed.length && W.SMC_CLOUD_DATASET && typeof W.SMC_CLOUD_DATASET.push === 'function') {
+        try {
+          const r = await W.SMC_CLOUD_DATASET.push(changed);
+          if (r && r.ok && onRow) onRow(null, '☁️ Supabase : ' + r.count + ' série(s) synchronisée(s) automatiquement ✓');
+        } catch (e) { /* cloud indisponible : la sauvegarde reste locale */ }
+      }
       return out;
     }
     /* Séries périmées : dernier bougie fermée stockée de plus de 24 h —
@@ -288,6 +299,14 @@
       $('wf-stock').textContent = st.length ? 'Jeu figé : ' + st.map((s) => s.key + ' (' + s.count + ' bougies, ' + new Date(s.frozenAt).toLocaleString() + ')').join(' · ') : 'Jeu figé : vide — clique sur « Geler le jeu de données » (ou lance directement le walk-forward : le gel est automatique).';
     }
     stock();
+    /* Restauration automatique au démarrage : stock local vide mais des séries
+       dans le cloud (après purge du Service Worker ou changement d'appareil)
+       → elles reviennent sans aucune action de l'utilisateur. */
+    try {
+      if (!W.SMC_DATASET.stats().length && W.SMC_CLOUD_DATASET && typeof W.SMC_CLOUD_DATASET.pull === 'function') {
+        W.SMC_CLOUD_DATASET.pull().then((r) => { if (r && r.ok) stock(); }).catch(() => { });
+      }
+    } catch (e) { }
     $('wf-freeze').addEventListener('click', async () => {
       const list = syms();
       if (!list.length) { $('wf-out').textContent = 'Choisis au moins un instrument (mode Individuel, Famille ou Groupe).'; return; }
@@ -298,7 +317,7 @@
       try {
         const tfs = isCascade ? CASCADE_TFS : TF_OF[mSelF];
         const lines = [];
-        const res = await freezeForMode(list, tfs, +$('wf-count').value, (r) => { lines.push(fmtRow(r)); $('wf-out').textContent = lines.join('\n'); });
+        const res = await freezeForMode(list, tfs, +$('wf-count').value, (r, msg) => { lines.push(msg || fmtRow(r)); $('wf-out').textContent = lines.join('\n'); });
         $('wf-out').textContent = lines.join('\n') || res.map(fmtRow).join('\n');
         stock();
       } catch (e) { $('wf-out').textContent = 'Erreur : ' + (e.message || e); }
@@ -314,7 +333,7 @@
       try {
         const tfs = isCascade ? CASCADE_TFS : TF_OF[mSel];
         const lines = [];
-        const log = (r) => { lines.push(fmtRow(r)); $('wf-out').textContent = lines.join('\n'); };
+        const log = (r, msg) => { lines.push(msg || fmtRow(r)); $('wf-out').textContent = lines.join('\n'); };
         const missing = list.filter((s) => tfs.some((tf) => !W.SMC_DATASET.has(s, tf)));
         if (missing.length) {
           $('wf-out').textContent = 'Jeu figé incomplet : gel automatique de ' + missing.join(', ') + '…';

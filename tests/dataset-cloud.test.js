@@ -86,3 +86,49 @@ test('cloud dataset : pull sans rien dans le cloud → message clair', async () 
   assert.equal(g.ok, false);
   assert.match(String(g.why), /aucune série dans le cloud/);
 });
+
+test('cloud dataset : push(keys) n\u2019envoie que les séries demandées', async () => {
+  const rows = [];
+  const a = buildApp({ storage: { smc_cloud: JSON.stringify({ url: 'https://x.supabase.co', key: 'anon' }) } });
+  a.sandbox.supabase = mockSupabase(rows);
+  await a.flush();
+  const candles = Array.from({ length: 300 }, (_, i) => ({ time: 1700000000 + i * 3600, open: 1, high: 2, low: 0.5, close: 1.5 }));
+  a.sandbox.getCandles = async () => candles;
+  const DS = a.sandbox.SMC_DATASET;
+  await DS.freeze(['EUR/USD'], 'H1', 300);
+  await DS.freeze(['GBP/USD'], 'H1', 300);
+  const p = await a.sandbox.SMC_CLOUD_DATASET.push(['EUR/USD|H1']);
+  assert.equal(p.ok, true);
+  assert.equal(p.count, 1, 'seule la série demandée est envoyée');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].key, 'EUR/USD|H1');
+});
+
+test('synchronisation automatique : chaque gel envoie les séries modifiées vers Supabase', async () => {
+  const rows = [];
+  const a = buildApp({ storage: { smc_cloud: JSON.stringify({ url: 'https://x.supabase.co', key: 'anon' }) }, sandbox: { supabase: mockSupabase(rows) } });
+  await a.flush();
+  const candles = Array.from({ length: 300 }, (_, i) => ({ time: 1700000000 + i * 3600, open: 1, high: 2, low: 0.5, close: 1.5 }));
+  a.sandbox.getCandles = async () => candles;
+  a.doc.getElementById('wf-symbol').value = 'EUR/USD';
+  a.doc.getElementById('wf-scope').value = 'single';
+  a.doc.getElementById('wf-mode').value = 'h4h1';
+  a.click('wf-freeze');
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur pendant le gel : ' + a.bootErrors.join(' | '));
+  const out = a.doc.getElementById('wf-out').textContent || '';
+  assert.match(out, /Supabase/, 'la synchronisation cloud est journalisée');
+  const keys = rows.map((r) => r.key).sort();
+  assert.deepEqual(keys, ['EUR/USD|H1', 'EUR/USD|H4'], 'les séries gelées (H1 + H4, mode h4h1) sont parties au cloud sans clic');
+});
+
+test('restauration automatique : stock local vide + séries dans le cloud → elles reviennent au démarrage', async () => {
+  const rows = [{ user_id: 'user-1', key: 'EUR/USD|H1', frozen_at: new Date().toISOString(),
+    candles: Array.from({ length: 200 }, (_, i) => ({ time: 1700000000 + i * 3600, open: 1, high: 2, low: 0.5, close: 1.5 })) }];
+  const a = buildApp({ storage: { smc_cloud: JSON.stringify({ url: 'https://x.supabase.co', key: 'anon' }) }, sandbox: { supabase: mockSupabase(rows) } });
+  await a.flush();
+  assert.deepEqual(a.bootErrors, [], 'aucune erreur au démarrage : ' + a.bootErrors.join(' | '));
+  const DS = a.sandbox.SMC_DATASET;
+  assert.equal(DS.has('EUR/USD', 'H1'), true, 'série restaurée automatiquement au démarrage');
+  assert.equal(DS.get('EUR/USD', 'H1').length, 200, 'bougies restaurées à l’identique');
+});

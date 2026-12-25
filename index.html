@@ -2007,11 +2007,15 @@ async function cloudImportAll(){
    Le localStorage reste la source de travail ; Supabase est la sauvegarde en
    ligne qui survit à la purge du Service Worker et aux changements d'appareil. */
 window.SMC_CLOUD_DATASET={
- async push(){
+ /* push(keys?) : sauvegarde vers Supabase. Sans argument, toutes les séries ;
+    avec une liste de clés « SYM|TF », seulement celles-là — la synchronisation
+    automatique n'envoie ainsi que ce qui vient de changer. */
+ async push(keys){
   const u=await clUser();if(!u)return{ok:false,why:'non connecté au cloud (Réglages → Cloud)'};
   if(!window.SMC_DATASET)return{ok:false,why:'module smc-dataset.js manquant'};
   const rows=[];
   for(const s of window.SMC_DATASET.stats()){
+   if(keys&&!keys.includes(s.key))continue;
    const i=s.key.lastIndexOf('|');if(i<0)continue;
    const candles=window.SMC_DATASET.load(s.key.slice(0,i),s.key.slice(i+1));
    if(!candles||!candles.length)continue;

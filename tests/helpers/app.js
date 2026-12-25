@@ -130,6 +130,9 @@ function buildApp(opts = {}) {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
+  /* Globales posées par le test AVANT le démarrage (ex. client Supabase mocké) :
+     dans le vrai navigateur, supabase.min.js est chargé avant le script inline. */
+  Object.assign(sandbox, opts.sandbox || {});
   vm.createContext(sandbox);
 
   const run = (name, code) => {
