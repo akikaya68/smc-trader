@@ -13,8 +13,9 @@ function mockSupabase(rows) {
   return {
     createClient: () => ({
       auth: { getSession: async () => ({ data: { session: { user: { id: 'user-1', email: 'a@b.c' } } } }) },
-      from: () => ({
+      from: (table) => ({
         upsert: async (r) => {
+          if (table !== 'frozen_series') return { error: null };
           for (const row of r) {
             const i = rows.findIndex((x) => x.user_id === row.user_id && x.key === row.key);
             if (i >= 0) rows[i] = row; else rows.push(row);

@@ -458,7 +458,7 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
   <div class="card"><h2>Cloud (sauvegarde en ligne)</h2>
     <div class="field"><label for="cl-url">URL du projet Supabase</label><input id="cl-url" placeholder="https://xxxx.supabase.co"></div>
     <div class="field"><label for="cl-key">Clé publique (anon key)</label><input id="cl-key" placeholder="eyJ..."></div>
-    <p class="hint">La configuration cloud est enregistrée automatiquement dès que tu la modifies.</p>
+    <p class="hint">La configuration cloud est enregistrée automatiquement dès que tu la modifies. Connecté, ton <b>journal</b> et tes <b>réglages</b> sont synchronisés automatiquement vers Supabase et restaurés au démarrage — sur le téléphone comme sur le PC, sans aucun clic.</p>
     <div class="field" style="margin-top:8px"><label for="cl-email">Adresse e-mail</label><input id="cl-email" type="email" placeholder="ton@email.com"></div>
     <button class="btn" id="cl-login">Recevoir le lien de connexion</button>
     <button class="btn" id="cl-logout">Déconnexion</button>
@@ -589,7 +589,8 @@ const sum=a=>a.reduce((s,x)=>s+x,0);
 function decimals(p){const a=Math.abs(p||1);return a>=100?2:a>=10?3:a>=1?4:5;}
 function fmt(p){return (p==null||isNaN(p))?'—':Number(p).toFixed(decimals(p));}
 function fmtMoney(v){return (v>=0?'+':'')+Number(v).toFixed(2)+'€';}
-function store(k,v){try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v));}catch(e){}}
+function store(k,v){try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v));}catch(e){}
+ try{if(typeof clSettingsSoon==='function')clSettingsSoon();}catch(e){}}
 function load(k,d){try{const v=localStorage.getItem(k);return v==null?d:(typeof d==='string'?v:JSON.parse(v));}catch(e){return d;}}
 let toastT;
 function toast(msg,type='ok',ms=2600){const t=$('toast');t.textContent=msg;t.className='toast '+type;requestAnimationFrame(()=>t.classList.add('show'));clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),ms);}
@@ -1961,7 +1962,7 @@ async function clInit(){
   const {data}=await CL.sb.auth.getSession();
   CL.user=data.session?data.session.user:null;
   clStatus(CL.user?'Connecté : '+CL.user.email:'Non connecté — saisis ton e-mail');
-  if(CL.user){cloudTradesPull();cloudRealtime();}
+  if(CL.user){cloudTradesPull();clSettingsPull();cloudRealtime();}
  }catch(e){clStatus('Erreur : '+e.message);}
 }
 async function clUser(){
@@ -2016,6 +2017,42 @@ async function cloudSignal(s,source){
  const {error}=await CL.sb.from('signals').insert({user_id:u.id,sym:s.sym,signal:s.signal,conf:s.conf,
   entry:s.en,sl:s.sl,tp:s.tp,rr:String(s.rr),source,created_at:new Date().toISOString()});
  if(error)console.warn('cloud signal :',error.message);
+}
+/* Réglages (clés smc_*) ↔ Supabase, automatique (point 2) :
+   - push debouncé à chaque changement (via store),
+   - pull + restauration au démarrage quand connecté (le cloud fait foi),
+   - exclusions : réglages par appareil (URL du pont, pont actif) et la
+     configuration cloud elle-même (sinon boucle de réapplication). */
+const CL_SETTING_EXCLUDE=new Set(['smc_cloud','smc_wt_url','smc_wt_url_auto']);
+const clSettingSnapshot=()=>{try{
+ const c=window.SMC_CONFIG?SMC_CONFIG.collect():{};
+ const o={};for(const k of Object.keys(c))if(!CL_SETTING_EXCLUDE.has(k))o[k]=String(c[k]);
+ return o;}catch(e){return {};}};
+function clSettingsSoon(){clearTimeout(CL.setTimer);CL.setTimer=setTimeout(clSettingsPush,4000);}
+async function clSettingsPush(){
+ const u=await clUser();if(!u)return;
+ const snap=clSettingSnapshot();
+ const rows=Object.keys(snap).map(k=>({user_id:u.id,key:k,value:snap[k],updated_at:new Date().toISOString()}));
+ if(!rows.length)return;
+ const {error}=await CL.sb.from('device_settings').upsert(rows,{onConflict:'user_id,key'});
+ if(error)console.warn('cloud settings :',error.message);
+}
+async function clSettingsPull(){
+ const u=await clUser();if(!u)return 0;
+ const {data,error}=await CL.sb.from('device_settings').select('key,value');
+ if(error){console.warn('cloud settings :',error.message);return 0;}
+ let n=0;const cfg={};
+ for(const r of data||[]){
+  if(!r||!r.key)continue;
+  if(clSettingSnapshot()[r.key]!==r.value){cfg[r.key]=r.value;n++;}
+ }
+ if(!n)return 0;
+ if(window.SMC_CONFIG)SMC_CONFIG.apply(cfg);
+ try{
+  const last=+(load('smc_set_sync_at',0)||0);
+  if(Date.now()-last>30000){store('smc_set_sync_at',Date.now());location.reload();}
+ }catch(e){}
+ return n;
 }
 function cloudExport(){
  if(!window.SMC_STORE)return toast('Module smc-store.js manquant','err');

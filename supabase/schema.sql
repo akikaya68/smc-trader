@@ -418,3 +418,29 @@ drop policy if exists "frozen_series_update_own" on public.frozen_series for upd
 create policy "frozen_series_update_own" on public.frozen_series for update using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists "frozen_series_delete_own" on public.frozen_series for delete using (user_id = auth.uid());
 create policy "frozen_series_delete_own" on public.frozen_series for delete using (user_id = auth.uid());
+
+-- ── device_settings (réglages synchronisés, point 2) ───────────────────────
+-- Chaque utilisateur ne voit que ses propres réglages ; l'app pousse
+-- automatiquement les clés smc_* (hors réglages par appareil : URL du pont,
+-- pont actif, configuration cloud elle-même) et les restaure au démarrage.
+create table if not exists public.device_settings (
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  key        text not null,
+  value      text,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, key)
+);
+
+alter table public.device_settings enable row level security;
+
+create policy "Lecture de ses réglages"
+  on public.device_settings for select
+  using (auth.uid() = user_id);
+
+create policy "Insertion de ses réglages"
+  on public.device_settings for insert
+  with check (auth.uid() = user_id);
+
+create policy "Mise à jour de ses réglages"
+  on public.device_settings for update
+  using (auth.uid() = user_id);
