@@ -37,7 +37,8 @@ $versions = @(
   @{ Pr = '#71';     Nom = 'Invalidation SMC (CHoCH, OB/FVG mitige)';  File = 'smc-levels.js';       Marker = 'smcInvalidation' },
   @{ Pr = '#72';     Nom = 'Dataset : gel incremental (reprise la ou il s est arrete)'; File = 'smc-dataset.js'; Marker = 'resumed = true' },
   @{ Pr = '#73';     Nom = 'Supabase : jeu de bougies fige (frozen_series)'; File = 'smc-walkforward.js'; Marker = 'frozen_series' },
-  @{ Pr = '#74';     Nom = 'Supabase : synchronisation automatique + restauration auto'; File = 'smc-walkforward.js'; Marker = 'SMC_CLOUD_DATASET.push(changed)' }
+  @{ Pr = '#74';     Nom = 'Supabase : synchronisation automatique + restauration auto'; File = 'smc-walkforward.js'; Marker = 'SMC_CLOUD_DATASET.push(changed)' },
+  @{ Pr = '#76';     Nom = 'WF : verdicts atteignables + dates fenetres corrigees'; File = 'smc-walkforward.js'; Marker = 'wf-minoos' }
 )
 
 function Get-VersionState {
@@ -142,6 +143,26 @@ if ($envBak) {
 if ($dataBak) {
   Copy-Item (Join-Path $dataBak '*') $dataDir -Recurse -Force
   Write-Host 'backend\data restaure.'
+}
+
+# ── 6bis. Auto-correction : si un marqueur manque encore (fichier
+#          verrouille, copie partielle), re-telechargement direct du
+#          fichier depuis GitHub et nouvelle verification.
+$rawBase = 'https://raw.githubusercontent.com/akikaya68/smc-trader/main/'
+foreach ($v in $versions) {
+  $f = Join-Path $AppDir $v.File
+  $hit = $false
+  if (Test-Path $f) {
+    $hit = [bool](Select-String -Path $f -Pattern ([regex]::Escape($v.Marker)) -SimpleMatch -Quiet)
+  }
+  if (-not $hit) {
+    try {
+      Invoke-WebRequest -Uri ($rawBase + $v.File) -OutFile $f -UseBasicParsing
+      Write-Host ("Auto-correction : " + $v.File + " re-telecharge depuis GitHub (marqueur " + $v.Pr + " manquant).") -ForegroundColor Yellow
+    } catch {
+      Write-Host ("Auto-correction impossible pour " + $v.File + " : " + $_.Exception.Message) -ForegroundColor Yellow
+    }
+  }
 }
 
 # ── 7. Redemarrage du pont ──────────────────────────────────────────
