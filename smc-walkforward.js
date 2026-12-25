@@ -208,6 +208,8 @@
         <button class="btn primary" id="wf-run">▶️ Lancer le walk-forward</button>
         <button class="btn" id="wf-export">⬇️ Exporter (JSON)</button>
         <button class="btn" id="wf-import">⬆️ Importer</button>
+        <button class="btn" id="wf-cloud-push">☁️ Vers Supabase</button>
+        <button class="btn" id="wf-cloud-pull">☁️ Depuis Supabase</button>
         <input id="wf-file" type="file" accept=".json" hidden>
       </div>
       <div id="wf-stock" class="hint" style="margin-top:6px"></div>
@@ -377,6 +379,27 @@
       a.click(); URL.revokeObjectURL(a.href);
     });
     $('wf-import').addEventListener('click', () => $('wf-file').click());
+    /* Sauvegarde/restauration du jeu figé dans Supabase (frozen_series, par
+       utilisateur) — survit à la purge du Service Worker et change d'appareil. */
+    $('wf-cloud-push').addEventListener('click', async () => {
+      const api = W.SMC_CLOUD_DATASET;
+      if (!api) { $('wf-out').textContent = 'Module cloud indisponible ( recharge la page ).'; return; }
+      $('wf-cloud-push').disabled = true;
+      $('wf-out').textContent = 'Sauvegarde du jeu figé vers Supabase…';
+      const r = await api.push();
+      $('wf-out').textContent = r.ok ? '☁️ ' + r.count + ' série(s) sauvegardée(s) dans Supabase ✓' : 'Cloud : ' + r.why;
+      $('wf-cloud-push').disabled = false;
+    });
+    $('wf-cloud-pull').addEventListener('click', async () => {
+      const api = W.SMC_CLOUD_DATASET;
+      if (!api) { $('wf-out').textContent = 'Module cloud indisponible ( recharge la page ).'; return; }
+      $('wf-cloud-pull').disabled = true;
+      $('wf-out').textContent = 'Restauration du jeu figé depuis Supabase…';
+      const r = await api.pull();
+      $('wf-out').textContent = r.ok ? '☁️ ' + r.count + ' série(s) restaurée(s) depuis Supabase ✓' : 'Cloud : ' + r.why;
+      if (r.ok) stock();
+      $('wf-cloud-pull').disabled = false;
+    });
     $('wf-file').addEventListener('change', (ev) => {
       const f = ev.target.files[0];
       if (!f) return;
