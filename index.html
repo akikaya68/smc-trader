@@ -890,11 +890,27 @@ async function tdPrice(symbol){try{const k=tdKey();const d=await (await fetch(TD
 /* ═══════════════ PONT WELLTRADE (MT5) : source lecture seule via backend cli.py serve ═══════════════ */
 const WT_DEFAULTS=['http://127.0.0.1:8787','https://start-govpsfx.tail978be9.ts.net'];
 const wtSavedUrl=()=>{try{const v=localStorage.getItem(LS.wt);return v==null?null:String(v);}catch(e){return null;}};
+const wtNorm=u=>String(u||'').trim().replace(/\/+$/,'').replace(/\/api\/health$/,'');
+const wtActive=()=>{try{return wtNorm(localStorage.getItem(LS.wtAuto));}catch(e){return '';}};
 const wtBase=()=>{
+ const a=wtActive();
+ if(a)return a;
  const s=wtSavedUrl();
- if(s!=null)return s.trim().replace(/\/+$/,'').replace(/\/api\/health$/,'');
- return ((load(LS.wtAuto,'')||'').trim()||WT_DEFAULTS[0]).replace(/\/+$/,'');
+ if(s!=null)return wtNorm(s);
+ return WT_DEFAULTS[0];
 };
+const wtCandidates=()=>{
+ const list=[];
+ const s=wtSavedUrl();
+ if(s!=null&&wtNorm(s))list.push(wtNorm(s));
+ list.push(WT_DEFAULTS[0],WT_DEFAULTS[1]);
+ const a=wtActive();
+ if(a)list.push(a);
+ return [...new Set(list.filter(Boolean))];
+};
+async function wtTry(b){
+ try{const r=await (await fetch(b+'/api/health')).json();return !!(r&&r.ok);}catch(e){return false;}
+}
 const useMt5=()=>load(LS.src,'mix')==='welltrade';
 async function wtCandles(symbol,tf,count){
  const base=wtBase();if(!base)throw new Error('URL du pont Welltrade manquante (Réglages)');
@@ -1898,24 +1914,19 @@ function sysStatusPaint(){
  if(src)src.innerHTML='Source : <b>'+esc((({deriv:'Deriv',welltrade:'Welltrade (pont MT5)',mix:'Mix (Deriv + Welltrade)'})[anSource()]||'Twelve Data'))+'</b>';
  if(sc)sc.innerHTML='Scan auto : <b class="'+(anAutoRunning()?'ok':'')+'">'+(anAutoRunning()?'actif':'inactif')+'</b>';
 }
-async function wtAutoDetect(){
- if(wtSavedUrl()!=null)return;
- for(const c of WT_DEFAULTS){
-  const b=c.replace(/\/+$/,'');
-  try{const r=await (await fetch(b+'/api/health')).json();
-   if(r&&r.ok){
-    if((load(LS.wtAuto,'')||'')!==b)store(LS.wtAuto,b);
-    SYS.wt=true;
-    const f=$('wt-url');if(f&&f.value!==b)f.value=b;
-    return;
-   }}
-  catch(e){}
- }
-}
 async function sysStatusCheck(){
  try{
-  if(wtSavedUrl()!=null){const r=await (await fetch(wtBase()+'/api/health')).json();SYS.wt=!!(r&&r.ok);}
-  else{await wtAutoDetect();if(!SYS.wt){const b=wtBase();if(b){const r=await (await fetch(b+'/api/health')).json();SYS.wt=!!(r&&r.ok);}}}
+  const prev=wtActive();
+  let chosen='';
+  for(const b of wtCandidates()){
+   if(await wtTry(b)){chosen=b;break;}
+  }
+  SYS.wt=!!chosen;
+  if(chosen){
+   if(chosen!==prev)store(LS.wtAuto,chosen);
+   if(prev&&chosen!==prev)toast('🔀 Pont basculé sur '+chosen,'ok');
+   const f=$('wt-url');if(f&&f.value!==chosen)f.value=chosen;
+  }
  }catch(e){SYS.wt=false;}
  try{if(!SYS.deriv&&anSrcShared()!=='welltrade')SYS.deriv=await derivConnect();}catch(e){SYS.deriv=false;}
  sysStatusPaint();
@@ -2253,8 +2264,8 @@ function initSettings(){
   const b=WT_DEFAULTS[i];
   store(LS.wt,b);$('wt-url').value=b;
   toast('Pont '+label+' : connexion en arrière-plan…');
-  let ok=false;
-  try{const r=await (await fetch(b+'/api/health')).json();ok=!!(r&&r.ok);}catch(e){}
+  const ok=await wtTry(b);
+  if(ok)store(LS.wtAuto,b);
   SYS.wt=ok;sysStatusPaint();
   toast(ok?('Pont '+label+' connecté ✓ (lecture seule MT5)'):('Pont '+label+' injoignable : '+b),ok?'ok':'err');
  };
@@ -2297,7 +2308,7 @@ $('cfg-file').addEventListener('change',async e=>{
  $('lock-code').addEventListener('keydown',e=>{if(e.key==='Enter')SMC_LOCK.unlock();});
  /* Auto-sauvegarde locale : chaque champ est persisté dès la saisie (les boutons restent, pour tester) */
  const AUTO_SAVE=[
-  ['wt-url',()=>store(LS.wt,($('wt-url').value||'').trim().replace(/\/+$/,''))],
+  ['wt-url',()=>{store(LS.wt,($('wt-url').value||'').trim().replace(/\/+$/,''));store(LS.wtAuto,'');}],
   ['td-key',()=>store(LS.td,($('td-key').value||'').trim())],
   ['dk-app',()=>store('smc_deriv_api',{app:($('dk-app').value||'').trim(),token:($('dk-token').value||'').trim()})],
   ['dk-token',()=>store('smc_deriv_api',{app:($('dk-app').value||'').trim(),token:($('dk-token').value||'').trim()})],

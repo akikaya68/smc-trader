@@ -75,6 +75,40 @@ test('les deux boutons du pont existent dans Réglages', async () => {
   assert.ok(a.doc.getElementById('wt-phone'), 'bouton Pont Téléphone (Tailscale) présent');
 });
 
+test('basculement automatique : pont PC mort → bascule sur Tailscale et mémorise', async () => {
+  const a = await appWith({ smc_wt_url: 'http://127.0.0.1:8787' });
+  const hits = [];
+  a.sandbox.fetch = async (url) => {
+    hits.push(String(url));
+    if (String(url).startsWith('http://127.0.0.1:8787')) throw new Error('pont PC down');
+    return { json: async () => ({ ok: true }) };
+  };
+  await a.sandbox.sysStatusCheck();
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url_auto'), 'https://start-govpsfx.tail978be9.ts.net',
+    'l\'URL de secours Tailscale est mémorisée comme active');
+  assert.equal(a.doc.getElementById('wt-url').value, 'https://start-govpsfx.tail978be9.ts.net',
+    'le champ affiche le pont actif');
+});
+
+test('retour au pont préféré : le pont PC revenu vivant redevient actif', async () => {
+  const a = await appWith({
+    smc_wt_url: 'http://127.0.0.1:8787',
+    smc_wt_url_auto: 'https://start-govpsfx.tail978be9.ts.net',
+  });
+  a.sandbox.fetch = async () => ({ json: async () => ({ ok: true }) });
+  await a.sandbox.sysStatusCheck();
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url_auto'), 'http://127.0.0.1:8787',
+    'l\'URL préférée (PC) est retestée en premier et redevient active');
+});
+
+test('tous les ponts morts : bandeau injoignable, pas de bascule erronée', async () => {
+  const a = await appWith({ smc_wt_url: 'http://127.0.0.1:8787' });
+  a.sandbox.fetch = async () => { throw new Error('down'); };
+  await a.sandbox.sysStatusCheck();
+  assert.notEqual(a.sandbox.localStorage.getItem('smc_wt_url_auto'), 'http://127.0.0.1:8787',
+    'aucun pont déclaré actif');
+});
+
 test('export/import : la configuration complète (clés incluses) voyage par fichier local', async () => {
   const a1 = await appWith({
     smc_wt_url: 'http://127.0.0.1:8787',
