@@ -2002,7 +2002,40 @@ async function cloudImportAll(){
  toast(out.errors.length?'Import partiel — voir le détail sous les boutons':'Import vers Supabase terminé ✓',out.errors.length?'warn':'ok');
  renderJournal();renderStats();
 }
+/* Jeu figé (bougies du walk-forward) ↔ Supabase : sauvegarde et restauration
+   par utilisateur, table frozen_series (RLS : chacun ne voit que les siennes).
+   Le localStorage reste la source de travail ; Supabase est la sauvegarde en
+   ligne qui survit à la purge du Service Worker et aux changements d'appareil. */
+window.SMC_CLOUD_DATASET={
+ async push(){
+  const u=await clUser();if(!u)return{ok:false,why:'non connecté au cloud (Réglages → Cloud)'};
+  if(!window.SMC_DATASET)return{ok:false,why:'module smc-dataset.js manquant'};
+  const rows=[];
+  for(const s of window.SMC_DATASET.stats()){
+   const i=s.key.lastIndexOf('|');if(i<0)continue;
+   const candles=window.SMC_DATASET.load(s.key.slice(0,i),s.key.slice(i+1));
+   if(!candles||!candles.length)continue;
+   rows.push({user_id:u.id,key:s.key,frozen_at:s.frozenAt?new Date(s.frozenAt).toISOString():null,candles});
+  }
+  if(!rows.length)return{ok:false,why:'aucune série gelée à sauvegarder (gèle d\'abord le jeu dans le walk-forward)'};
+  const {error}=await CL.sb.from('frozen_series').upsert(rows,{onConflict:'user_id,key'});
+  if(error)return{ok:false,why:error.message};
+  return{ok:true,count:rows.length};
+ },
+ async pull(){
+  const u=await clUser();if(!u)return{ok:false,why:'non connecté au cloud (Réglages → Cloud)'};
+  if(!window.SMC_DATASET)return{ok:false,why:'module smc-dataset.js manquant'};
+  const {data,error}=await CL.sb.from('frozen_series').select('key,candles').eq('user_id',u.id);
+  if(error)return{ok:false,why:error.message};
+  if(!data||!data.length)return{ok:false,why:'aucune série dans le cloud (sauvegarde-la d\'abord)'};
+  const payload={version:1,index:{},data:{}};
+  for(const r of data)payload.data[r.key]=r.candles||[];
+  let n=0;try{n=window.SMC_DATASET.importFromText(JSON.stringify(payload));}catch(e){return{ok:false,why:e.message};}
+  return{ok:true,count:n};
+ }
+};
 function cloudRealtime(){
+
  if(!window.SMC_STORE||CL.unsub)return;
  CL.unsub=SMC_STORE.subscribeTrades(CL.sb,()=>{clearTimeout(CL.rt);CL.rt=setTimeout(cloudTradesPull,1500);});
 }

@@ -397,3 +397,24 @@ create table if not exists public.signals (
 alter table public.signals enable row level security;
 create policy "signals_select_own" on public.signals for select using (user_id = auth.uid());
 create policy "signals_insert_own" on public.signals for insert with check (user_id = auth.uid());
+
+-- ── frozen_series (jeu de bougies figé du walk-forward, par utilisateur) ────
+-- Sauvegarde du dataset du walk-forward (smc-dataset.js) : une ligne par
+-- série « SYMBOLE|TF ». RLS : chacun ne voit et n'écrit que les siennes.
+create table if not exists public.frozen_series (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  key        text not null,                    -- 'EUR/USD|H1' (symbole|timeframe)
+  frozen_at  timestamptz,
+  candles    jsonb not null,                   -- bougies fermées [{time,open,high,low,close,…}]
+  updated_at timestamptz not null default now(),
+  primary key (user_id, key)
+);
+alter table public.frozen_series enable row level security;
+drop policy if exists "frozen_series_select_own" on public.frozen_series;
+create policy "frozen_series_select_own" on public.frozen_series for select using (user_id = auth.uid());
+drop policy if exists "frozen_series_insert_own" on public.frozen_series;
+create policy "frozen_series_insert_own" on public.frozen_series for insert with check (user_id = auth.uid());
+drop policy if exists "frozen_series_update_own" on public.frozen_series for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "frozen_series_update_own" on public.frozen_series for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "frozen_series_delete_own" on public.frozen_series for delete using (user_id = auth.uid());
+create policy "frozen_series_delete_own" on public.frozen_series for delete using (user_id = auth.uid());
