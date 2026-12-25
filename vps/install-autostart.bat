@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
-rem ═══════════════════════════════════════════════════════════════
+rem ===============================================================
 rem  Installe l'auto-demarrage du pont Welltrade : tache planifiee
 rem  "SMC Bridge Welltrade" lancee a chaque ouverture de session.
 rem  A lancer UNE SEULE FOIS (clic droit -> Executer en tant qu'admin
 rem  n'est pas obligatoire, mais recommande).
-rem ═══════════════════════════════════════════════════════════════
+rem ===============================================================
 set "SCRIPT=%~dp0run-bridge.bat"
 set "TASK=SMC Bridge Welltrade"
 
