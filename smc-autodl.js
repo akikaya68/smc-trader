@@ -30,7 +30,7 @@
   const TF_SEC = { M5: 300, M15: 900, H1: 3600, H4: 14400, D1: 86400 };
   const MIN_FETCH = 150;
   const GAP_MS = 350;
-  const DEFAULTS = { enabled: true, intervalMin: 30, count: 2000, symbols: [] };
+  const DEFAULTS = { enabled: true, intervalMin: 30, count: 2000, period: '', symbols: [] };
 
   const ls = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -64,13 +64,20 @@
   }
 
   /* Décision par série : la fraîcheur attendue est proportionnelle au TF
-     (on ne re-télécharge que si ~3 bougies ou plus manquent). */
+     (on ne re-télécharge que si ~3 bougies ou plus manquent).
+     Historique voulu : champ libre — période (« 6 mois », « 2 ans »…) ou
+     nombre de bougies — converti par TF (smc-period.js). */
+  function wanted(sym, tf) {
+    const c = cfg();
+    if (W.SMC_PERIOD) return W.SMC_PERIOD.barsFor(c.period, tf, c.count);
+    return Math.max(200, Math.min(5000, +c.count || 2000));
+  }
   function plan(sym, tf, now) {
     const c = cfg();
-    if (!W.SMC_DATASET || !W.SMC_DATASET.has(sym, tf)) return { why: 'missing', count: c.count };
+    if (!W.SMC_DATASET || !W.SMC_DATASET.has(sym, tf)) return { why: 'missing', count: wanted(sym, tf) };
     const arr = W.SMC_DATASET.load(sym, tf) || [];
     const last = arr.length ? +arr[arr.length - 1].time : 0;
-    if (!last) return { why: 'missing', count: c.count };
+    if (!last) return { why: 'missing', count: wanted(sym, tf) };
     const missing = Math.ceil((now - last * 1000) / 1000 / (TF_SEC[tf] || 3600));
     if (missing < 3) return { why: 'fresh', count: 0 };
     return { why: 'stale', count: Math.max(MIN_FETCH, Math.min(5000, missing + 60)) };
@@ -149,6 +156,9 @@
       <h2>⏬ Bougies : téléchargement automatique</h2>
       <p class="hint">Zéro clic : les séries du jeu figé (pont Welltrade ou WebSocket Deriv) sont complétées toutes les ${cfg().intervalMin} min — seul le manque est téléchargé — puis synchronisées vers Supabase (connexion cloud requise). Un stock local vide est restauré depuis le cloud au démarrage.</p>
       <label class="field"><input type="checkbox" id="adl-on"> Activer le téléchargement automatique</label>
+      <div class="field"><label for="adl-period">Historique à télécharger (champ libre)</label>
+        <input id="adl-period" type="text" value="${String(cfg().period || '').replace(/"/g, '&quot;')}" placeholder="2000 · 6 mois · 2 ans · 90 jours">
+        <p class="hint">Nombre de bougies ou période : « 6 mois », « 2 ans », « 90 jours » — convertie en bougies pour chaque TF (plafond 5 000). Vide : 2000 bougies par TF.</p></div>
       <div class="field"><label for="adl-interval">Intervalle de vérification</label>
         <select id="adl-interval">
           <option value="15">Toutes les 15 min</option>
@@ -164,6 +174,8 @@
     iv.value = String(c.intervalMin);
     on.addEventListener('change', () => { setCfg({ enabled: on.checked }); tick(); });
     iv.addEventListener('change', () => { setCfg({ intervalMin: +iv.value }); });
+    const pe = document.getElementById('adl-period');
+    if (pe) pe.addEventListener('change', () => { setCfg({ period: pe.value }); });
     document.getElementById('adl-now').addEventListener('click', () => tick({ force: true }));
     render();
   }
