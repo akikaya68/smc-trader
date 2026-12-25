@@ -9,7 +9,8 @@
      puis appliqué tel quel à la partie out-of-sample (OOS) qui suit ;
    - seules les performances OOS, mises bout à bout, disent quelque chose.
 
-   RÈGLE D'HONNÊTETÉ : sous 100 trades OOS cumulés, aucun verdict n'est
+   RÈGLE D'HONNÊTETÉ : sous le seuil de trades OOS cumulés (100 par défaut —
+   50 et 30 possibles, explicitement exploratoires), aucun verdict n'est
    affiché — seulement « données insuffisantes ».
 
    API : window.SMC_WF
@@ -62,8 +63,12 @@
     return folds;
   }
 
+  /* Choix de la config IS : il faut un minimum de trades IS pour départager
+     les modes d'entrée — 5 (le moteur SMC est très filtrant : 30 était
+     inatteignable sur ~1 500 bougies et bloquait l'OOS systématiquement).
+     Le verdict final reste de toute façon gardé par le seuil OOS. */
   function pickBest(isRuns, minTrades) {
-    minTrades = Math.max(10, +minTrades || 30);
+    minTrades = Math.max(5, +minTrades || 5);
     let best = null;
     for (const r of isRuns) {
       if (!r.stats || r.stats.n < minTrades) continue;
@@ -99,6 +104,9 @@
     const costs = COSTS ? COSTS.loadCfg() : null;
     const folds = buildFolds(base.length, cfg.folds);
     if (!folds.length) throw new Error('Pas assez de bougies figées pour ' + (cfg.folds || 4) + ' fenêtres (≥ ' + (100 + (cfg.folds || 4) * 50) + ')');
+    /* Seuil de verdict : 100 trades OOS par défaut (validation honnête).
+       50 ou 30 restent possibles mais sont explicitement exploratoires. */
+    const minOos = Math.max(10, +cfg.minOos || MIN_OOS_TRADES);
 
     const entryModes = cfg.entryModes || ENTRY_MODES;
     const common = {
@@ -125,7 +133,7 @@
         catch (e) { stats = { n: 0, error: String(e && e.message || e) }; }
         isRuns.push({ entryMode: em, stats });
       }
-      const best = pickBest(isRuns);
+      const best = pickBest(isRuns, cfg.minIsTrades);
       let oos = { n: 0, winRate: 0, expectancyR: 0, pf: 0, maxDDR: 0, totalR: 0 };
       if (best) {
         const all = W.simulateMTF(oosSeries, mode, best.entryMode, common).trades
@@ -134,8 +142,8 @@
       }
       rows.push({
         fold: rows.length + 1,
-        oosFrom: new Date(oosStartT).toISOString().slice(0, 10),
-        oosTo: new Date(oosEndT - 1).toISOString().slice(0, 10),
+        oosFrom: new Date(oosStartT * 1000).toISOString().slice(0, 10),
+        oosTo: new Date((oosEndT - 1) * 1000).toISOString().slice(0, 10),
         chosen: best ? best.entryMode : '—',
         is: best ? best.stats : { n: 0, expectancyR: 0 },
         oos,
@@ -150,14 +158,14 @@
       gp += r.oos.totalR > 0 ? r.oos.totalR : 0;
       gl += r.oos.totalR < 0 ? -r.oos.totalR : 0;
     }
-    const verdict = oosN < MIN_OOS_TRADES
-      ? 'DONNÉES INSUFFISANTES — ' + oosN + ' trades OOS sur ' + MIN_OOS_TRADES + ' requis : aucun verdict de rentabilité possible.'
-      : (oosTotalR > 0 ? 'Edge OOS positif sur ce jeu figé (' + oosN + ' trades) — reste exploratoire, pas une garantie.' : 'Aucun edge OOS démontré (' + oosN + ' trades OOS).');
+    const verdict = oosN < minOos
+      ? 'DONNÉES INSUFFISANTES — ' + oosN + ' trades OOS sur ' + minOos + ' requis : aucun verdict de rentabilité possible.'
+      : (oosTotalR > 0 ? 'Edge OOS positif sur ce jeu figé (' + oosN + ' trades' + (minOos < MIN_OOS_TRADES ? ', seuil exploratoire ' + minOos : '') + ') — reste exploratoire, pas une garantie.' : 'Aucun edge OOS démontré (' + oosN + ' trades OOS).');
     return {
-      symbol, mode, folds: rows.length, minOosTrades: MIN_OOS_TRADES,
+      symbol, mode, folds: rows.length, minOosTrades: minOos,
       oosTrades: oosN, oosTotalR, oosWinRate: oosN ? wins / oosN : 0,
       pf: gl > 0 ? gp / gl : (gp > 0 ? Infinity : 0),
-      rows, verdict, ok: oosN >= MIN_OOS_TRADES && oosTotalR > 0,
+      rows, verdict, ok: oosN >= minOos && oosTotalR > 0,
     };
   }
 
@@ -170,7 +178,7 @@
     card.id = 'wf-card';
     card.innerHTML = `
       <h2>🧪 Walk-forward (validation honnête)</h2>
-      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Sélection des instruments comme le backtest : Mode (individuel / famille / groupe) + Instrument. La <b>🌐 Cascade 3 styles</b> rejoue Tendance de fond, Intraday et Scalping sur le même jeu figé (gel des 5 TF) et donne un verdict par style. Utilise exclusivement le jeu de données figé. Le gel est <b>incrémental</b> : la deuxième fois, le téléchargement (pont Welltrade ou WebSocket Deriv) reprend là où il s'était arrêté — seules les bougies manquantes sont récupérées, et un téléchargement interrompu ne détruit jamais l'existant. Au lancement, les séries de plus de 24 h sont mises à jour automatiquement. Chaque série modifiée est <b>synchronisée automatiquement vers Supabase</b> (connexion cloud requise), et un stock local vide se restaure automatiquement depuis le cloud au démarrage. Sous 100 trades OOS par style, aucun verdict n'est affiché.</p>
+      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Sélection des instruments comme le backtest : Mode (individuel / famille / groupe) + Instrument. La <b>🌐 Cascade 3 styles</b> rejoue Tendance de fond, Intraday et Scalping sur le même jeu figé (gel des 5 TF) et donne un verdict par style. Utilise exclusivement le jeu de données figé. Le gel est <b>incrémental</b> : la deuxième fois, le téléchargement (pont Welltrade ou WebSocket Deriv) reprend là où il s'était arrêté — seules les bougies manquantes sont récupérées, et un téléchargement interrompu ne détruit jamais l'existant. Au lancement, les séries de plus de 24 h sont mises à jour automatiquement. Chaque série modifiée est <b>synchronisée automatiquement vers Supabase</b> (connexion cloud requise), et un stock local vide se restaure automatiquement depuis le cloud au démarrage. Sous le seuil de trades OOS choisi (100 par défaut — 50 et 30 sont exploratoires), aucun verdict n'est affiché.</p>
       <div class="grid2">
         <div class="field"><label for="wf-scope">Mode</label>
           <select id="wf-scope">
@@ -200,6 +208,8 @@
           <select id="wf-count"><option>1000</option><option selected>2000</option><option>5000</option></select></div>
         <div class="field"><label for="wf-folds">Fenêtres OOS</label>
           <select id="wf-folds"><option>3</option><option selected>4</option><option>6</option></select></div>
+        <div class="field"><label for="wf-minoos">Verdict OOS minimum (trades)</label>
+          <select id="wf-minoos"><option selected>100 — honnête</option><option>50</option><option>30 — exploratoire</option></select></div>
         <div class="field"><label for="wf-bal">Balance (€)</label><input id="wf-bal" type="number" value="1000"></div>
         <div class="field"><label for="wf-risk">Risque / trade (%)</label><input id="wf-risk" type="number" value="1" step="0.1"></div>
       </div>
@@ -353,16 +363,17 @@
         const stillMissing = list.flatMap((s) => tfs.filter((tf) => !W.SMC_DATASET.has(s, tf)).map((tf) => s + ' ' + tf));
         if (stillMissing.length) throw new Error('gel impossible pour : ' + stillMissing.join(', ') + ' — vérifie l\'instrument et la connexion Deriv, puis réessaie');
         const folds = +$('wf-folds').value, bal = +$('wf-bal').value, riskPct = +$('wf-risk').value;
+        const minOos = +String($('wf-minoos').value).split(' ')[0] || 100;
         const reports = [];
         for (const s of list) {
           if (isCascade) {
             for (const [key, mode] of CASCADE_STYLES) {
-              const r = await run({ symbol: s, mode, folds, bal, riskPct });
+              const r = await run({ symbol: s, mode, folds, bal, riskPct, minOos });
               r.style = key;
               reports.push(r);
             }
           } else {
-            reports.push(await run({ symbol: s, mode: mSel, folds, bal, riskPct }));
+            reports.push(await run({ symbol: s, mode: mSel, folds, bal, riskPct, minOos }));
           }
         }
         const renderCard = (r) => `
@@ -380,7 +391,7 @@
           reports.forEach((r) => { (bySym[r.symbol] = bySym[r.symbol] || []).push(r); });
           html = Object.entries(bySym).map(([s, rs]) => {
             const okN = rs.filter((r) => r.ok).length;
-            return `<p class="hint" style="margin-top:12px"><b>🌐 Cascade — ${s}</b> : ${okN}/3 style(s) validé(s) hors échantillon (sous 100 trades OOS par style, pas de verdict — c'est voulu).</p>` + rs.map(renderCard).join('');
+            return `<p class="hint" style="margin-top:12px"><b>🌐 Cascade — ${s}</b> : ${okN}/3 style(s) validé(s) hors échantillon (sous le seuil OOS choisi — 100 par défaut, 50/30 exploratoires — pas de verdict, c'est voulu).</p>` + rs.map(renderCard).join('');
           }).join('');
         } else {
           html = reports.map(renderCard).join('');

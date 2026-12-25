@@ -10,8 +10,9 @@
    puis produit un tableau de synthèse : verdict par style et verdict global
    par instrument.
 
-   RÈGLE D'HONNÊTÉ (identique à smc-walkforward.js) : sous 100 trades OOS,
-   aucun verdict de rentabilité — seulement « données insuffisantes ».
+   RÈGLE D'HONNÊTÉ (identique à smc-walkforward.js) : sous le seuil de trades
+   OOS choisi (100 par défaut — 50 et 30 exploratoires), aucun verdict de
+   rentabilité — seulement « données insuffisantes ».
    Un edge OOS positif reste exploratoire : ce n'est pas une garantie.
 
    API : window.SMC_WF_REPORT { STYLES, MIN_OOS_TRADES, cellVerdict, summarize }
@@ -29,10 +30,12 @@
   ];
   const MIN_OOS_TRADES = 100;
 
-  /* Pur : classe le résultat walk-forward d'un style. */
+  /* Pur : classe le résultat walk-forward d'un style (seuil du rapport :
+     minOosTrades, 100 par défaut). */
   function cellVerdict(r) {
     if (!r || r.error) return { k: 'err', emoji: '⛔' };
-    if (!Number.isFinite(+r.oosTrades) || r.oosTrades < MIN_OOS_TRADES) return { k: 'insufficient', emoji: '⚠️' };
+    const seuil = Math.max(10, +r.minOosTrades || MIN_OOS_TRADES);
+    if (!Number.isFinite(+r.oosTrades) || r.oosTrades < seuil) return { k: 'insufficient', emoji: '⚠️' };
     if (r.oosTotalR > 0) return { k: 'pass', emoji: '✅' };
     return { k: 'fail', emoji: '❌' };
   }
@@ -43,8 +46,9 @@
     const bySym = new Map();
     for (const r of reports || []) {
       if (!r || !r.symbol) continue;
-      if (!bySym.has(r.symbol)) bySym.set(r.symbol, { symbol: r.symbol, styles: {} });
+      if (!bySym.has(r.symbol)) bySym.set(r.symbol, { symbol: r.symbol, styles: {}, minOos: 0 });
       const c = cellVerdict(r);
+      bySym.get(r.symbol).minOos = Math.max(bySym.get(r.symbol).minOos, Math.max(10, +r.minOosTrades || MIN_OOS_TRADES));
       bySym.get(r.symbol).styles[r.style] = {
         k: c.k, emoji: c.emoji,
         oosTrades: Number.isFinite(+r.oosTrades) ? +r.oosTrades : 0,
@@ -60,7 +64,7 @@
         if (c && c.k === 'pass' && (!best || c.oosTotalR > best.oosTotalR)) best = Object.assign({ style: s.label }, c);
       }
       if (best) row.verdict = { k: 'pass', text: 'Edge OOS : ' + best.style + ' (' + best.oosTrades + ' tr, +' + best.oosTotalR.toFixed(2) + ' R)' };
-      else if (Object.values(row.styles).some((c) => c.k === 'insufficient')) row.verdict = { k: 'insufficient', text: 'Données insuffisantes (< ' + MIN_OOS_TRADES + ' trades OOS)' };
+      else if (Object.values(row.styles).some((c) => c.k === 'insufficient')) row.verdict = { k: 'insufficient', text: 'Données insuffisantes (< ' + (row.minOos || MIN_OOS_TRADES) + ' trades OOS)' };
       else row.verdict = { k: 'fail', text: 'Aucun edge OOS démontré' };
       return row;
     }).sort((a, b) => a.symbol.localeCompare(b.symbol));
@@ -93,6 +97,8 @@
           <select id="wfr-count"><option>1000</option><option selected>2000</option><option>5000</option></select></div>
         <div class="field"><label for="wfr-folds">Fenêtres OOS</label>
           <select id="wfr-folds"><option>3</option><option selected>4</option><option>6</option></select></div>
+        <div class="field"><label for="wfr-minoos">Verdict OOS minimum (trades)</label>
+          <select id="wfr-minoos"><option selected>100 — honnête</option><option>50</option><option>30 — exploratoire</option></select></div>
         <div class="field"><label for="wfr-bal">Balance</label><input id="wfr-bal" type="number" value="1000"></div>
         <div class="field"><label for="wfr-risk">Risque / trade (%)</label><input id="wfr-risk" type="number" value="0.5" step="0.1"></div>
       </div>
@@ -154,6 +160,7 @@
       $('wfr-export').disabled = true;
       $('wfr-out').textContent = '';
       const count = +$('wfr-count').value, folds = +$('wfr-folds').value, bal = +$('wfr-bal').value, riskPct = +$('wfr-risk').value;
+      const minOos = +String($('wfr-minoos').value).split(' ')[0] || MIN_OOS_TRADES;
       const reports = [];
       try {
         for (const s of syms) {
@@ -163,7 +170,7 @@
           for (const st of STYLES) {
             $('wfr-progress').textContent = '[' + (reports.length + 1) + '/' + syms.length + '] ' + s + ' : walk-forward ' + st.label + '…';
             try {
-              const report = await W.SMC_WF.run({ symbol: s, mode: st.key, folds, bal, riskPct });
+              const report = await W.SMC_WF.run({ symbol: s, mode: st.key, folds, bal, riskPct, minOos });
               reports.push({ symbol: s, style: st.key, styleLabel: st.label, oosTrades: report.oosTrades, oosTotalR: report.oosTotalR, oosWinRate: report.oosWinRate, report });
             } catch (e) {
               reports.push({ symbol: s, style: st.key, styleLabel: st.label, error: (e && e.message) || String(e) });
@@ -173,7 +180,7 @@
         const sum = summarize(reports);
         sum.details = '<details style="margin-top:8px"><summary style="cursor:pointer">Détail par fenêtre OOS</summary>' +
           reports.map(renderDetail).join('<div style="height:8px"></div>') + '</details>';
-        lastReport = { generatedAt: new Date().toISOString(), count, folds, bal, riskPct, minOosTrades: MIN_OOS_TRADES, reports, summary: sum.rows.map((r) => ({ symbol: r.symbol, styles: r.styles, verdict: r.verdict })) };
+        lastReport = { generatedAt: new Date().toISOString(), count, folds, bal, riskPct, minOosTrades: minOos, reports, summary: sum.rows.map((r) => ({ symbol: r.symbol, styles: r.styles, verdict: r.verdict })) };
         $('wfr-progress').textContent = 'Rapport terminé (' + syms.length + ' instrument(s) × 3 styles).';
         $('wfr-out').innerHTML = renderSummary(sum);
         $('wfr-export').disabled = false;
