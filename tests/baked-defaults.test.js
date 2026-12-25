@@ -42,6 +42,73 @@ test('un Chat ID volontairement effacé reste effacé (pas de réapparition magi
   assert.equal(a.doc.getElementById('tg-chat').value, '', 'effacement explicite respecté');
 });
 
+test('URL du pont collée avec /api/health : le suffixe est corrigé automatiquement', async () => {
+  const a = await appWith({ smc_wt_url: 'https://start-govpsfx.tail978be9.ts.net/api/health' });
+  assert.equal(a.doc.getElementById('wt-url').value, 'https://start-govpsfx.tail978be9.ts.net',
+    'l\'app ajoute elle-même /api/health : le suffixe collé est retiré');
+});
+
+test('sans réglage utilisateur : l\'URL détectée automatiquement (Tailscale) est utilisée', async () => {
+  const a = await appWith({ smc_wt_url_auto: 'https://start-govpsfx.tail978be9.ts.net' });
+  assert.equal(a.doc.getElementById('wt-url').value, 'https://start-govpsfx.tail978be9.ts.net',
+    'l\'URL auto-détectée au premier lancement est réutilisée seule');
+});
+
+test('boutons Pont PC / Pont Téléphone : le choix est enregistré et persiste', async () => {
+  const a = await appWith();
+  a.sandbox.fetch = async () => ({ json: async () => ({ ok: true }) });
+  a.click('wt-phone');
+  await a.flush();
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url'), 'https://start-govpsfx.tail978be9.ts.net',
+    'choix « Téléphone » enregistré');
+  assert.equal(a.doc.getElementById('wt-url').value, 'https://start-govpsfx.tail978be9.ts.net',
+    'champ URL mis à jour par le choix');
+  a.click('wt-pc');
+  await a.flush();
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url'), 'http://127.0.0.1:8787',
+    'choix « PC » enregistré à son tour');
+});
+
+test('les deux boutons du pont existent dans Réglages', async () => {
+  const a = await appWith();
+  assert.ok(a.doc.getElementById('wt-pc'), 'bouton Pont PC (VPS) présent');
+  assert.ok(a.doc.getElementById('wt-phone'), 'bouton Pont Téléphone (Tailscale) présent');
+});
+
+test('basculement automatique : pont PC mort → bascule sur Tailscale et mémorise', async () => {
+  const a = await appWith({ smc_wt_url: 'http://127.0.0.1:8787' });
+  const hits = [];
+  a.sandbox.fetch = async (url) => {
+    hits.push(String(url));
+    if (String(url).startsWith('http://127.0.0.1:8787')) throw new Error('pont PC down');
+    return { json: async () => ({ ok: true }) };
+  };
+  await a.sandbox.sysStatusCheck();
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url_auto'), 'https://start-govpsfx.tail978be9.ts.net',
+    'l\'URL de secours Tailscale est mémorisée comme active');
+  assert.equal(a.doc.getElementById('wt-url').value, 'https://start-govpsfx.tail978be9.ts.net',
+    'le champ affiche le pont actif');
+});
+
+test('retour au pont préféré : le pont PC revenu vivant redevient actif', async () => {
+  const a = await appWith({
+    smc_wt_url: 'http://127.0.0.1:8787',
+    smc_wt_url_auto: 'https://start-govpsfx.tail978be9.ts.net',
+  });
+  a.sandbox.fetch = async () => ({ json: async () => ({ ok: true }) });
+  await a.sandbox.sysStatusCheck();
+  assert.equal(a.sandbox.localStorage.getItem('smc_wt_url_auto'), 'http://127.0.0.1:8787',
+    'l\'URL préférée (PC) est retestée en premier et redevient active');
+});
+
+test('tous les ponts morts : bandeau injoignable, pas de bascule erronée', async () => {
+  const a = await appWith({ smc_wt_url: 'http://127.0.0.1:8787' });
+  a.sandbox.fetch = async () => { throw new Error('down'); };
+  await a.sandbox.sysStatusCheck();
+  assert.notEqual(a.sandbox.localStorage.getItem('smc_wt_url_auto'), 'http://127.0.0.1:8787',
+    'aucun pont déclaré actif');
+});
+
 test('export/import : la configuration complète (clés incluses) voyage par fichier local', async () => {
   const a1 = await appWith({
     smc_wt_url: 'http://127.0.0.1:8787',

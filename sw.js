@@ -4,7 +4,7 @@
 // Réseau d'abord : une version publiée reste ainsi visible immédiatement,
 // le cache ne sert que hors connexion.
 // ═══════════════════════════════════════════════════════════════════
-const CACHE_NAME = 'smc-trader-v9';
+const CACHE_NAME = 'smc-trader-v10';
 const ASSETS = [
   './',
   './index.html',
