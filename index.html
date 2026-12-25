@@ -590,7 +590,8 @@ function decimals(p){const a=Math.abs(p||1);return a>=100?2:a>=10?3:a>=1?4:5;}
 function fmt(p){return (p==null||isNaN(p))?'—':Number(p).toFixed(decimals(p));}
 function fmtMoney(v){return (v>=0?'+':'')+Number(v).toFixed(2)+'€';}
 function store(k,v){try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v));}catch(e){}
- try{if(typeof clSettingsSoon==='function')clSettingsSoon();}catch(e){}}
+ try{if(typeof clSettingsSoon==='function')clSettingsSoon();}catch(e){}
+ try{if(window.SMC_BACKUP&&window.SMC_BACKUP.soon)window.SMC_BACKUP.soon();}catch(e){}}
 function load(k,d){try{const v=localStorage.getItem(k);return v==null?d:(typeof d==='string'?v:JSON.parse(v));}catch(e){return d;}}
 let toastT;
 function toast(msg,type='ok',ms=2600){const t=$('toast');t.textContent=msg;t.className='toast '+type;requestAnimationFrame(()=>t.classList.add('show'));clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),ms);}
@@ -1941,7 +1942,7 @@ function updateFoldSummaries(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v10';
+const APP_SW_CACHE='v11';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -3057,6 +3058,7 @@ init();
   <script src="smc-backtest-mtf.js"></script>
   <script src="smc-costs.js"></script>
   <script src="smc-dataset.js"></script>
+  <script src="smc-backup.js"></script>
   <script src="smc-walkforward.js"></script>
   <script src="smc-autodl.js"></script>
   <script src="smc-wf-report.js"></script>
