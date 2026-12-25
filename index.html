@@ -2006,6 +2006,13 @@ async function cloudImportAll(){
    par utilisateur, table frozen_series (RLS : chacun ne voit que les siennes).
    Le localStorage reste la source de travail ; Supabase est la sauvegarde en
    ligne qui survit à la purge du Service Worker et aux changements d'appareil. */
+/* Traduit les erreurs PostgREST en actions concrètes (ex. table absente). */
+function cloudWhy(e){
+ const m=String((e&&e.message)||e||'');
+ if(/PGRST205|Could not find the table|frozen_series|cache de sch|schema cache/i.test(m))
+  return 'la table frozen_series est absente de ce projet Supabase — ouvre le SQL Editor du Dashboard et exécute supabase/frozen-series.sql, puis réessaie';
+ return m;
+}
 window.SMC_CLOUD_DATASET={
  /* push(keys?) : sauvegarde vers Supabase. Sans argument, toutes les séries ;
     avec une liste de clés « SYM|TF », seulement celles-là — la synchronisation
@@ -2023,14 +2030,14 @@ window.SMC_CLOUD_DATASET={
   }
   if(!rows.length)return{ok:false,why:'aucune série gelée à sauvegarder (gèle d\'abord le jeu dans le walk-forward)'};
   const {error}=await CL.sb.from('frozen_series').upsert(rows,{onConflict:'user_id,key'});
-  if(error)return{ok:false,why:error.message};
+  if(error)return{ok:false,why:cloudWhy(error)};
   return{ok:true,count:rows.length};
  },
  async pull(){
   const u=await clUser();if(!u)return{ok:false,why:'non connecté au cloud (Réglages → Cloud)'};
   if(!window.SMC_DATASET)return{ok:false,why:'module smc-dataset.js manquant'};
   const {data,error}=await CL.sb.from('frozen_series').select('key,candles').eq('user_id',u.id);
-  if(error)return{ok:false,why:error.message};
+  if(error)return{ok:false,why:cloudWhy(error)};
   if(!data||!data.length)return{ok:false,why:'aucune série dans le cloud (sauvegarde-la d\'abord)'};
   const payload={version:1,index:{},data:{}};
   for(const r of data)payload.data[r.key]=r.candles||[];

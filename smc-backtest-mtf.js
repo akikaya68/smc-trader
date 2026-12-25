@@ -113,6 +113,9 @@
     const trades = [];
     let pending = null, open = null, bal = opts.bal, eq = [bal];
     const START = 60;
+    /* Compteurs de rejet : expliquent pourquoi un jeu donne 0 trade
+       (walk-forward, cascade, rapport). Exposés dans le résultat. */
+    const gates = { window: 0, signal: 0, conf: 0, levels: 0, rr: 0, zone: 0, side: 0, risk: 0, decide: 0, corr: 0, entries: 0 };
 
     for (let i = START; i < base.length; i++) {
       const c = base[i];
@@ -160,31 +163,32 @@
         const r = analyzeTF(w);
         if (r) res[tf] = r;
       }
-      if (!ok || Object.keys(res).length < tfs.length) continue;
+      if (!ok || Object.keys(res).length < tfs.length) { gates.window++; continue; }
       const syn = synthesize(res, mode);
-      if (!syn || syn.signal === 'ATTENDRE' || syn.conf < minConf) continue;
+      if (!syn || syn.signal === 'ATTENDRE') { gates.signal++; continue; }
+      if (syn.conf < minConf) { gates.conf++; continue; }
       const lv = levels(res, syn, c.close);
-      if (!lv || !(lv.rrNum > 0)) continue;
-      if (lv.rrNum < minRR) continue;
+      if (!lv || !(lv.rrNum > 0)) { gates.levels++; continue; }
+      if (lv.rrNum < minRR) { gates.rr++; continue; }
 
       // zone de retest selon le mode d'entrée
       const last = res[baseTf];
       const zone = (last.obs || []).filter((o) => (syn.signal === 'ACHAT' ? o.type === 'bull' : o.type === 'bear'))
         .sort((a, b) => Math.abs(a.top - c.close) - Math.abs(b.top - c.close))[0];
-      if (!zone) continue;
+      if (!zone) { gates.zone++; continue; }
       const lo = Math.min(zone.top, zone.bottom), hi = Math.max(zone.top, zone.bottom);
       let entry;
       if (syn.signal === 'ACHAT') {
         entry = entryMode === 'edge' ? hi : entryMode === 'mid' ? (lo + hi) / 2 : lo + (hi - lo) * 0.62;
-        if (entry >= c.close) continue;
+        if (entry >= c.close) { gates.side++; continue; }
       } else {
         entry = entryMode === 'edge' ? lo : entryMode === 'mid' ? (lo + hi) / 2 : lo + (hi - lo) * 0.38;
-        if (entry <= c.close) continue;
+        if (entry <= c.close) { gates.side++; continue; }
       }
       const risk = Math.abs(entry - lv.sl);
-      if (!risk) continue;
+      if (!risk) { gates.risk++; continue; }
       const rrComp = Math.abs(lv.tp - entry) / risk;
-      if (rrComp < minRR) continue;
+      if (rrComp < minRR) { gates.rr++; continue; }
       // DÉCISION PARTAGÉE : on rejoue le moteur unique avec les niveaux réellement
       // utilisés (entrée de zone selon le mode), pour que le backtest accepte
       // exactement les setups que l'Analyse et le Scan accepteraient.
@@ -192,13 +196,14 @@
         const d = window.SMC_DECIDE.decide(res, syn, c.close, window.SMC_DECIDE.settings({
           mtf: mode === 'single' ? 'h1m15' : mode, minRR, minConf,
         }));
-        if (!d.ok) continue;
-        if (Math.abs(d.levels.sl - lv.sl) / Math.max(1e-9, lv.sl) > 0.02) continue;
-      } else if (typeof qualityCheck === 'function' && qualityCheck(entry, lv.sl, lv.tp, rrComp, minRR)) continue;
+        if (!d.ok) { gates.decide++; continue; }
+        if (Math.abs(d.levels.sl - lv.sl) / Math.max(1e-9, lv.sl) > 0.02) { gates.decide++; continue; }
+      } else if (typeof qualityCheck === 'function' && qualityCheck(entry, lv.sl, lv.tp, rrComp, minRR)) { gates.decide++; continue; }
       // CORRÉLATION (option) : le setup n'est retenu que si la référence le confirme à cet instant
-      if (opts.corrGate && !opts.corrGate(signalTime, syn.signal === 'ACHAT' ? 1 : -1)) continue;
+      if (opts.corrGate && !opts.corrGate(signalTime, syn.signal === 'ACHAT' ? 1 : -1)) { gates.corr++; continue; }
       pending = { direction: syn.signal === 'ACHAT' ? 'buy' : 'sell', entry, sl: lv.sl, tp: lv.tp,
                   slRisk: lv.sl, rrComp, riskMoney: bal * opts.riskPct / 100, i, conf: syn.conf };
+      gates.entries++;
     }
     if (open) {
       const lastPx = base[base.length - 1].close;
@@ -211,7 +216,7 @@
       trades.push({ direction: open.direction, result: 'expired', rr: open.rrComp, R: r,
                     entry: open.entryPrice, exit: exitPx, time: base[base.length - 1].time });
     }
-    return { trades, equity: eq, final: bal, bal0: opts.bal };
+    return { trades, equity: eq, final: bal, bal0: opts.bal, gates };
   }
 
   /* Résumé commun aux variantes « seul » et « + corrélation » */
