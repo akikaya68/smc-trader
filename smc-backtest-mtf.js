@@ -261,7 +261,9 @@
       if (!list.length) throw new Error('Aucun instrument sélectionné');
       const singleTf = $('bt-tf').value;
       const tfs = mode === 'single' ? [singleTf] : TF_OF[mode];
-      const n = Math.min(5000, +$('bt-n').value || 2000);
+      const n = window.SMC_PERIOD
+        ? window.SMC_PERIOD.barsFor($('bt-n').value, tfs[tfs.length - 1], 2000)
+        : Math.min(5000, +$('bt-n').value || 2000);
       const minC = +$('bt-minconf').value || 55, bal = +$('bt-bal').value || 1000;
       const risk = +$('bt-risk').value || 1, minRR = +$('bt-rr').value || 2;
       const modeKey = mode === 'single' ? 'h1m15' : mode;

@@ -238,8 +238,9 @@
             <option value="h1m15m5">H1 + M15 + M5 (Scalping)</option>
             <option value="h4h1m5">H4 + H1 + M5</option>
           </select></div>
-        <div class="field"><label for="wf-count">Bougies à geler / TF</label>
-          <select id="wf-count"><option>1000</option><option selected>2000</option><option>5000</option></select></div>
+        <div class="field"><label for="wf-count">Bougies à geler / TF (ou période libre)</label>
+          <input id="wf-count" type="text" value="2000" placeholder="2000 · 6 mois · 2 ans · 90 jours">
+          <p class="hint">Nombre de bougies ou période : « 6 mois », « 2 ans », « 90 jours » — convertie en bougies pour chaque TF (plafond 5 000).</p></div>
         <div class="field"><label for="wf-folds">Fenêtres OOS</label>
           <select id="wf-folds"><option>3</option><option selected>4</option><option>6</option></select></div>
         <div class="field"><label for="wf-minoos">Verdict OOS minimum (trades)</label>
@@ -305,10 +306,13 @@
         ? (r.resumed ? 'reprise — +' + r.added + ' nouvelle(s) bougie(s), total ' + r.count : r.count + ' bougies')
         : 'ÉCHEC — ' + r.why);
     }
-    async function freezeForMode(syms, tfs, count, onRow) {
+    async function freezeForMode(syms, tfs, countSpec, onRow) {
       const out = [];
       for (const tf of tfs) {
-        const res = await W.SMC_DATASET.freeze(syms, tf, count);
+        /* Champ libre : nombre de bougies OU période (« 6 mois », « 2 ans »…)
+           convertie en bougies pour CE TF (smc-period.js). */
+        const cnt = W.SMC_PERIOD ? W.SMC_PERIOD.barsFor(countSpec, tf, 2000) : (Math.max(200, Math.min(5000, +countSpec || 2000)));
+        const res = await W.SMC_DATASET.freeze(syms, tf, cnt);
         res.forEach((r) => { const row = Object.assign({ tf }, r); out.push(row); if (onRow) { try { onRow(row); } catch (e) { } } });
       }
       /* Synchronisation cloud automatique : seules les séries qui viennent de
@@ -361,7 +365,7 @@
       try {
         const tfs = isCascade ? CASCADE_TFS : TF_OF[mSelF];
         const lines = [];
-        const res = await freezeForMode(list, tfs, +$('wf-count').value, (r, msg) => { lines.push(msg || fmtRow(r)); $('wf-out').textContent = lines.join('\n'); });
+        const res = await freezeForMode(list, tfs, $('wf-count').value, (r, msg) => { lines.push(msg || fmtRow(r)); $('wf-out').textContent = lines.join('\n'); });
         $('wf-out').textContent = lines.join('\n') || res.map(fmtRow).join('\n');
         stock();
       } catch (e) { $('wf-out').textContent = 'Erreur : ' + (e.message || e); }
@@ -381,7 +385,7 @@
         const missing = list.filter((s) => tfs.some((tf) => !W.SMC_DATASET.has(s, tf)));
         if (missing.length) {
           $('wf-out').textContent = 'Jeu figé incomplet : gel automatique de ' + missing.join(', ') + '…';
-          await freezeForMode(missing, tfs, +$('wf-count').value, log);
+          await freezeForMode(missing, tfs, $('wf-count').value, log);
           stock();
         }
         /* Reprise automatique : les séries dont la dernière bougie fermée date
@@ -391,7 +395,7 @@
         if (stale.length) {
           const staleSyms = [...new Set(stale.map(([s]) => s))];
           $('wf-out').textContent = (lines.length ? lines.join('\n') + '\n' : '') + 'Mise à jour de ' + stale.length + ' série(s) périmée(s) (> 24 h) : ' + staleSyms.join(', ') + '…';
-          await freezeForMode(staleSyms, tfs, +$('wf-count').value, log);
+          await freezeForMode(staleSyms, tfs, $('wf-count').value, log);
           stock();
         }
         const stillMissing = list.flatMap((s) => tfs.filter((tf) => !W.SMC_DATASET.has(s, tf)).map((tf) => s + ' ' + tf));
