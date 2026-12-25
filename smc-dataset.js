@@ -30,6 +30,9 @@
 
   function index() { return ls.get(IDX_KEY, {}) || {}; }
 
+  /* PLAFOND : une série gelée garde au plus MAX_BARS bougies (les plus récentes). */
+  const MAX_BARS = 5000;
+
   async function freeze(list, tf, count, opts) {
     if (typeof W.getCandles !== 'function') throw new Error('getCandles indisponible : ouvre d\'abord l\'application');
     opts = opts || {};
@@ -42,13 +45,31 @@
       try { raw = await W.getCandles(sym, tf, want); }
       catch (e) { out.push({ sym, ok: false, why: (e && e.message) || e }); continue; }
       // La dernière bougie (encore en formation) est toujours exclue.
-      const candles = (Array.isArray(raw) ? raw : [])
+      const closed = (Array.isArray(raw) ? raw : [])
         .filter((b) => b && Number.isFinite(+b.time) && Number.isFinite(+b.close))
         .slice(0, -1);
-      if (candles.length < 100) { out.push({ sym, ok: false, why: 'seulement ' + candles.length + ' bougies fermées' }); continue; }
-      if (!ls.set(storeKey(keyOf(sym, tf)), candles)) { out.push({ sym, ok: false, why: 'stockage local saturé' }); continue; }
-      idx[keyOf(sym, tf)] = { frozenAt: Date.now(), count: candles.length, first: candles[0].time, last: candles[candles.length - 1].time };
-      out.push({ sym, ok: true, count: candles.length });
+      if (closed.length < 100) { out.push({ sym, ok: false, why: 'seulement ' + closed.length + ' bougies fermées' }); continue; }
+      /* Reprise : le nouveau téléchargement est FUSIONNÉ avec ce qui est déjà
+         en stock (dédoublonné par horodatage) — la deuxième fois, on ne
+         repart pas de zéro, la série s'étend là où le précédent gel s'était
+         arrêté. Un téléchargement interrompu (pont, WebSocket) ne détruit
+         donc jamais l'existant : on complète au prochain passage. */
+      const k = keyOf(sym, tf);
+      const prev = ls.get(storeKey(k), null);
+      let merged = closed, added = closed.length, resumed = false;
+      if (prev && Array.isArray(prev) && prev.length) {
+        resumed = true;
+        const prevSet = new Set(prev.map((b) => +b.time));
+        const newSet = new Set();
+        const uniq = [];
+        for (const b of closed) { const t = +b.time; if (!newSet.has(t)) { newSet.add(t); uniq.push(b); } }
+        added = uniq.filter((b) => !prevSet.has(+b.time)).length;
+        const keepOld = prev.filter((b) => b && Number.isFinite(+b.time) && !newSet.has(+b.time));
+        merged = keepOld.concat(uniq).sort((a, b) => (+a.time) - (+b.time)).slice(-MAX_BARS);
+      }
+      if (!ls.set(storeKey(k), merged)) { out.push({ sym, ok: false, why: 'stockage local saturé' }); continue; }
+      idx[k] = { frozenAt: Date.now(), count: merged.length, first: merged[0].time, last: merged[merged.length - 1].time };
+      out.push({ sym, ok: true, count: merged.length, added, resumed });
       if (gap) await new Promise((r) => setTimeout(r, gap));
     }
     ls.set(IDX_KEY, idx);
