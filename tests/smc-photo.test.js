@@ -114,3 +114,62 @@ test('readImage : la liste passe a l OCR inclut les symboles Deriv + Welltrade',
   assert.equal(meta.symbol.symbol, 'Volatility 50 (1s) Index', 'instrument Deriv identifie depuis le texte OCR reel');
   assert.ok(meta.symbol.score >= 0.9);
 });
+
+test('applyResult : pre-remplit le select Deriv, bascule sur l onglet Analyse', () => {
+  const P = makePhoto();
+  const els = {};
+  const mk = (id) => els[id] || (els[id] = {
+    id, value: '', textContent: '', innerHTML: '', options: [], _clicks: 0,
+    click() { this._clicks++; },
+    insertAdjacentHTML() {}, addEventListener() {},
+  });
+  const nav = { querySelector: () => mk('nav-analyze') };
+  const doc = {
+    getElementById: (id) => mk(id),
+    querySelector: (sel) => (/nav button\[data-p="analyze"\]/.test(sel) ? nav.querySelector() : null),
+    createElement: () => ({ style: {} }),
+    querySelectorAll: () => [], addEventListener() {}, head: { appendChild() {} }, body: {},
+  };
+  const sandbox = { console, document: doc, window: {}, WT_SYMBOLS: ['FX Vol 20'] };
+  sandbox.window = sandbox; sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'smc-photo.js'), 'utf8'),
+                  sandbox, { filename: 'smc-photo.js' });
+  const sym = mk('symbol');
+  sym.options = [
+    { value: '', textContent: 'EUR/USD' },
+    { value: '', textContent: 'Volatility 50 (1s) Index' },
+  ];
+  sandbox.SMC_PHOTO.__setLastResults([{ symbol: { symbol: 'Volatility 50 (1s) Index' }, tf: 'D1' }]);
+  const r = sandbox.SMC_PHOTO.applyResult(0);
+  assert.equal(r.symbol, 'Volatility 50 (1s) Index');
+  assert.equal(r.mtf, 'h4h1');
+  assert.equal(sym.value, 'Volatility 50 (1s) Index', 'select Deriv pre-rempli');
+  assert.equal(mk('mtf').value, 'h4h1', 'multi-TF pre-rempli');
+  assert.ok(mk('nav-analyze')._clicks >= 1, 'bascule vers l onglet Analyse');
+});
+
+test('applyResult : un instrument Welltrade remplit le champ dedie', () => {
+  const P = makePhoto();
+  const els = {};
+  const mk = (id) => els[id] || (els[id] = {
+    id, value: '', textContent: '', innerHTML: '', options: [], _clicks: 0,
+    click() { this._clicks++; }, insertAdjacentHTML() {}, addEventListener() {},
+  });
+  const nav = { querySelector: () => mk('nav-analyze') };
+  const doc = {
+    getElementById: (id) => mk(id),
+    querySelector: (sel) => (/nav button\[data-p="analyze"\]/.test(sel) ? nav.querySelector() : null),
+    createElement: () => ({ style: {} }),
+    querySelectorAll: () => [], addEventListener() {}, head: { appendChild() {} }, body: {},
+  };
+  const sandbox = { console, document: doc, window: {}, WT_SYMBOLS: ['FX Vol 20'] };
+  sandbox.window = sandbox; sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'smc-photo.js'), 'utf8'),
+                  sandbox, { filename: 'smc-photo.js' });
+  sandbox.SMC_PHOTO.__setLastResults([{ symbol: { symbol: 'FX Vol 20' }, tf: 'M5' }]);
+  const r = sandbox.SMC_PHOTO.applyResult(0);
+  assert.equal(r.symbol, 'FX Vol 20');
+  assert.equal(mk('an-wt-symbol').value, 'FX Vol 20', 'champ Welltrade pre-rempli');
+});
