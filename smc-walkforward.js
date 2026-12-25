@@ -170,7 +170,7 @@
     card.id = 'wf-card';
     card.innerHTML = `
       <h2>🧪 Walk-forward (validation honnête)</h2>
-      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Sélection des instruments comme le backtest : Mode (individuel / famille / groupe) + Instrument. La <b>🌐 Cascade 3 styles</b> rejoue Tendance de fond, Intraday et Scalping sur le même jeu figé (gel des 5 TF) et donne un verdict par style. Utilise exclusivement le jeu de données figé — gèle-le d'abord. Sous 100 trades OOS par style, aucun verdict n'est affiché.</p>
+      <p class="hint">Optimisation sur le passé (IS), verdict sur des données jamais vues (OOS). Sélection des instruments comme le backtest : Mode (individuel / famille / groupe) + Instrument. La <b>🌐 Cascade 3 styles</b> rejoue Tendance de fond, Intraday et Scalping sur le même jeu figé (gel des 5 TF) et donne un verdict par style. Utilise exclusivement le jeu de données figé. Le gel est <b>incrémental</b> : la deuxième fois, le téléchargement (pont Welltrade ou WebSocket Deriv) reprend là où il s'était arrêté — seules les bougies manquantes sont récupérées, et un téléchargement interrompu ne détruit jamais l'existant. Au lancement, les séries de plus de 24 h sont mises à jour automatiquement. Sous 100 trades OOS par style, aucun verdict n'est affiché.</p>
       <div class="grid2">
         <div class="field"><label for="wf-scope">Mode</label>
           <select id="wf-scope">
@@ -251,14 +251,35 @@
     const STYLE_LABEL = { fond: 'Tendance de fond', intraday: 'Intraday', scalping: 'Scalping' };
     /* Gel multi-TF : SMC_DATASET.freeze ne gèle qu'un TF à la fois — la
        version d'origine passait un tableau et produisait une clé invalide
-       (« sym|H4,H1,M5 ») d'où « jeu de données insuffisant » au lancement. */
-    async function freezeForMode(syms, tfs, count) {
+       (« sym|H4,H1,M5 ») d'où « jeu de données insuffisant » au lancement.
+       onRow (optionnel) journalise chaque série au fil du téléchargement :
+       l'utilisateur voit la progression et la reprise en direct. */
+    function fmtRow(r) {
+      return r.sym + ' ' + r.tf + ' : ' + (r.ok
+        ? (r.resumed ? 'reprise — +' + r.added + ' nouvelle(s) bougie(s), total ' + r.count : r.count + ' bougies')
+        : 'ÉCHEC — ' + r.why);
+    }
+    async function freezeForMode(syms, tfs, count, onRow) {
       const out = [];
       for (const tf of tfs) {
         const res = await W.SMC_DATASET.freeze(syms, tf, count);
-        res.forEach((r) => out.push(Object.assign({ tf }, r)));
+        res.forEach((r) => { const row = Object.assign({ tf }, r); out.push(row); if (onRow) { try { onRow(row); } catch (e) { } } });
       }
       return out;
+    }
+    /* Séries périmées : dernier bougie fermée stockée de plus de 24 h —
+       elles sont re-téléchargées automatiquement au lancement (le gel est
+       incrémental : seul le manque est récupéré, l'existant est conservé). */
+    const STALE_MS = 24 * 3600e3;
+    function staleSeries(syms, tfs) {
+      const stale = [];
+      for (const s of syms) for (const tf of tfs) {
+        if (!W.SMC_DATASET.has(s, tf)) continue;
+        const c = W.SMC_DATASET.load(s, tf);
+        const last = c && c.length ? +c[c.length - 1].time : 0;
+        if (last && Date.now() - last * 1000 > STALE_MS) stale.push([s, tf]);
+      }
+      return stale;
     }
     function stock() {
       const st = W.SMC_DATASET.stats();
@@ -274,8 +295,9 @@
       $('wf-out').textContent = 'Congélation en cours…';
       try {
         const tfs = isCascade ? CASCADE_TFS : TF_OF[mSelF];
-        const res = await freezeForMode(list, tfs, +$('wf-count').value);
-        $('wf-out').textContent = res.map((r) => r.sym + ' ' + r.tf + ' : ' + (r.ok ? r.count + ' bougies' : 'ÉCHEC — ' + r.why)).join('\n');
+        const lines = [];
+        const res = await freezeForMode(list, tfs, +$('wf-count').value, (r) => { lines.push(fmtRow(r)); $('wf-out').textContent = lines.join('\n'); });
+        $('wf-out').textContent = lines.join('\n') || res.map(fmtRow).join('\n');
         stock();
       } catch (e) { $('wf-out').textContent = 'Erreur : ' + (e.message || e); }
       $('wf-freeze').disabled = false;
@@ -289,10 +311,22 @@
       $('wf-out').textContent = 'Walk-forward en cours (peut prendre plusieurs minutes)' + (isCascade ? ' — cascade : 3 styles par instrument' : '') + '…';
       try {
         const tfs = isCascade ? CASCADE_TFS : TF_OF[mSel];
+        const lines = [];
+        const log = (r) => { lines.push(fmtRow(r)); $('wf-out').textContent = lines.join('\n'); };
         const missing = list.filter((s) => tfs.some((tf) => !W.SMC_DATASET.has(s, tf)));
         if (missing.length) {
           $('wf-out').textContent = 'Jeu figé incomplet : gel automatique de ' + missing.join(', ') + '…';
-          await freezeForMode(missing, tfs, +$('wf-count').value);
+          await freezeForMode(missing, tfs, +$('wf-count').value, log);
+          stock();
+        }
+        /* Reprise automatique : les séries dont la dernière bougie fermée date
+           de plus de 24 h sont étendues (gel incrémental — l'existant est
+           conservé, seul le manque est téléchargé via le pont ou le WebSocket). */
+        const stale = staleSeries(list, tfs);
+        if (stale.length) {
+          const staleSyms = [...new Set(stale.map(([s]) => s))];
+          $('wf-out').textContent = (lines.length ? lines.join('\n') + '\n' : '') + 'Mise à jour de ' + stale.length + ' série(s) périmée(s) (> 24 h) : ' + staleSyms.join(', ') + '…';
+          await freezeForMode(staleSyms, tfs, +$('wf-count').value, log);
           stock();
         }
         const stillMissing = list.flatMap((s) => tfs.filter((tf) => !W.SMC_DATASET.has(s, tf)).map((tf) => s + ' ' + tf));
