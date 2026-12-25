@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SMC PRO TRADER</title>
-<meta name="theme-color" content="#0e1116">
+<meta name="theme-color" content="#0a0c10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="SMC Trader">
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <style>
-:root{--bg:#f1f4f7;--card:#ffffff;--card2:#f5f8fb;--line:#dfe6ec;--ink:#10161f;--dim:#66717f;--bull:#178a52;--bear:#d6384a;--acc:#b07a08;--blue:#3a6df0;--r:10px}
+:root{--bg:#0a0c10;--card:#11141a;--card2:#161a22;--line:#262d3a;--ink:#eceef2;--dim:#8a94a6;--bull:#2fd57f;--bear:#ff5d6c;--acc:#ffb224;--blue:#6ea8fe;--r:10px;background:linear-gradient(180deg,#0c0f15 0%,#0a0c10 100%) fixed;color-scheme:dark}
 body.dark{--bg:#0a0c10;--card:#11141a;--card2:#161a22;--line:#262d3a;--ink:#eceef2;--dim:#8a94a6;--bull:#2fd57f;--bear:#ff5d6c;--acc:#ffb224;--blue:#6ea8fe;background:linear-gradient(180deg,#0c0f15 0%,#0a0c10 100%) fixed}
 body.dark .card{box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.045)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -125,7 +125,6 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
   <div><h1>SMC PRO TRADER</h1><div class="sub">Analyse multi-timeframe · Forex · Métaux · Indices · Crypto · Synthétiques</div></div>
   <div style="display:flex;gap:8px;align-items:center">
     <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">Prêt</span></div>
-    <button class="iconbtn" id="theme" aria-label="Changer le thème">🌙</button>
   </div>
 </header>
 
@@ -2306,14 +2305,10 @@ function initTabs(){
  });
 }
 function initTheme(){
- /* Migration unique vers la charte Obsidian (sombre) : s'impose une fois même
-    si « clair » était mémorisé — le bouton ☀️/🌙 redevient libre ensuite. */
- if(load('smc_theme_migrated','')===''){store('smc_theme_migrated','1');store(LS.dark,'1');}
- let dark=load(LS.dark,null);
- if(dark===null)dark=true;else dark=dark==='1'||dark===true;
- document.body.classList.toggle('dark',dark);$('theme').textContent=dark?'☀️':'🌙';
+ /* Charte Obsidian : thème sombre unique, sans bascule clair possible. */
+ document.body.classList.add('dark');
+ store('smc_theme_migrated','1');
  console.info('[SMC] build Obsidian · réglages verrouillés · mix Deriv+Welltrade');
- $('theme').onclick=()=>{const d=!document.body.classList.contains('dark');document.body.classList.toggle('dark',d);$('theme').textContent=d?'☀️':'🌙';store(LS.dark,d?'1':'0');renderStats();};
 }
 
 /* ═══════════════ SÉLECTION D'INSTRUMENTS (onglet Analyse) ═══════════════ */
