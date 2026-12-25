@@ -1033,7 +1033,45 @@ function levels(res,syn,price){
   tp=entry.st.lastLow?Math.min(entry.st.lastLow.price,en-(sl-en)*2):en-(sl-en)*2;
  }else{en=price;sl=price*.99;tp=price*1.01;}
  const rr=Math.abs(en-sl)>0?'1:'+(Math.abs(tp-en)/Math.abs(en-sl)).toFixed(2):'—';
- return{en,sl,tp,rr,rrNum:Math.abs(en-sl)>0?Math.abs(tp-en)/Math.abs(en-sl):0,inval:!!inval};
+ const obUsed=syn.signal==='ACHAT'?(obs.filter(o=>o.type==='bull'&&o.top<price).sort((a,b)=>b.top-a.top)[0]||null):syn.signal==='VENTE'?(obs.filter(o=>o.type==='bear'&&o.bottom>price).sort((a,b)=>a.bottom-b.bottom)[0]||null):null;
+ return{en,sl,tp,rr,rrNum:Math.abs(en-sl)>0?Math.abs(tp-en)/Math.abs(en-sl):0,inval:!!inval,obUsed};
+}
+
+/* ═══════════════ INVALIDATION SMC (règles structurelles) ═══════════════
+   Un setup SMC est invalidé quand sa structure d'origine est détruite :
+   1. CHoCH contre le biais sur le timeframe d'entrée — la structure a changé
+      de caractère contre le setup (le dernier événement structurel est un
+      changement de caractère opposé au signal) ;
+   2. Clôture au-delà du point structurel opposé — pour un achat, une clôture
+      sous le dernier creux (higher-low) casse la structure haussière ; pour
+      une vente, une clôture au-dessus du dernier sommet (lower-high) casse
+      la structure baissière ;
+   3. Order Block d'entrée entièrement mitigé — le prix clôture au-delà du
+      bord opposé du bloc qui sert d'entrée : la demande (achat) ou l'offre
+      (vente) qui justifiait le setup est consommée.
+   Le contrôle porte sur la dernière bougie FERMÉE du timeframe d'entrée
+   (le prix passé ici est la clôture de cette bougie). Retourne null si le
+   setup reste structurellement valide, sinon la raison en français. */
+function smcInvalidation(res,syn,lv,price){
+ try{
+  if(!syn||syn.signal==='ATTENDRE'||!lv)return null;
+  const tfs=Object.keys(res);if(!tfs.length)return null;
+  const e=res[tfs[tfs.length-1]];if(!e||!e.st)return null;
+  const d=syn.signal==='ACHAT'?1:-1;
+  const le=e.st.events[e.st.events.length-1];
+  if(le&&le.type==='CHoCH'&&((d>0&&le.dir==='bear')||(d<0&&le.dir==='bull')))
+   return 'CHoCH '+(d>0?'baissier':'haussier')+' : la structure a changé de caractère contre le setup';
+  if(d>0&&e.st.lastLow&&price<e.st.lastLow.price)
+   return 'clôture sous le dernier creux ('+fmt(e.st.lastLow.price)+') : structure haussière invalidée';
+  if(d<0&&e.st.lastHigh&&price>e.st.lastHigh.price)
+   return 'clôture au-dessus du dernier sommet ('+fmt(e.st.lastHigh.price)+') : structure baissière invalidée';
+  const ob=lv.obUsed;
+  if(ob){
+   if(d>0&&price<ob.bottom)return 'order block haussier cassé en clôture ('+fmt(ob.bottom)+') : demande invalidée';
+   if(d<0&&price>ob.top)return 'order block baissier cassé en clôture ('+fmt(ob.top)+') : offre invalidée';
+  }
+  return null;
+ }catch(e){return null;}
 }
 
 /* ═══════════════ ANALYSE ═══════════════ */
@@ -1053,7 +1091,9 @@ async function analyzeSingle(sym,mode,src){
  const _dec=window.SMC_DECIDE?window.SMC_DECIDE.decide(res,syn,price,window.SMC_DECIDE.settings({mtf:mode,minRR:minRR,minConf:(+$('an-conf').value||0)})):null;
  // Bug 8 : OB incohérent avec la zone (achat au sommet d'une premium) -> signal annulé
  const zoneWhy=lv.inval?'Order Block en zone opposée (premium pour un achat / discount pour une vente)':null;
- const why=zoneWhy||(_dec?(_dec.ok?null:_dec.reason):(syn.signal==='ATTENDRE'?null:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR)));
+ // Invalidation SMC : structure d'origine détruite (CHoCH contraire, creux/sommet cassé en clôture, OB mitigé)
+ const invalWhy=smcInvalidation(res,syn,lv,price);
+ const why=zoneWhy||invalWhy||(_dec?(_dec.ok?null:_dec.reason):(syn.signal==='ATTENDRE'?null:qualityCheck(lv.en,lv.sl,lv.tp,lv.rrNum,minRR)));
  const ok=!why;
  const fin=ok?syn:{...syn,signal:'ATTENDRE',cls:'wait'};
  return{res,syn,lv,price,fin,ok,why};
@@ -1764,7 +1804,9 @@ async function runBatchAnalysis(list){
     const price=lastC[lastC.length-1].close;
     const lv=levels(res,syn,price);
     const _d2=window.SMC_DECIDE?window.SMC_DECIDE.decide(res,syn,price,window.SMC_DECIDE.settings({mtf:mode,minRR:minRR,minConf:(+$('an-conf').value||0)})):null;
-    const chk=_d2?{ok:_d2.ok,lv,reason:_d2.reason}:(syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:checkSetup(lv,minRR,price));
+    const invalWhy=smcInvalidation(res,syn,lv,price);
+    const chk=invalWhy?{ok:false,lv,reason:'invalidé : '+invalWhy}
+     :(_d2?{ok:_d2.ok,lv,reason:_d2.reason}:(syn.signal==='ATTENDRE'?{ok:false,lv,reason:'ATTENDRE'}:checkSetup(lv,minRR,price)));
     const L=chk.lv||lv;
     rows.push({sym,signal:syn.signal,conf:syn.conf,lv:L,ok:chk.ok,reason:chk.reason});
     if(chk.ok){await sigToJournal({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr,rrNum:L.rrNum},'analyse-lot');autoTrackValidated({sym,signal:syn.signal,en:L.en,sl:L.sl,tp:L.tp,conf:syn.conf,rr:L.rr,rrNum:L.rrNum},'analyse-lot');}

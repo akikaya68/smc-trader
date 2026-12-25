@@ -146,6 +146,11 @@
       out.tp = target || rr2;
       if (!out.sourceTP) out.sourceTP = '2R';
       out.risk = risk;
+      // Zone d'entrée exposée pour le contrôle d'invalidation SMC (smcInvalidation) :
+      // le bloc (ou le FVG) qui sert d'entrée — une clôture au-delà de son bord
+      // opposé invalide la demande.
+      out.obUsed = ob ? { type: 'bull', top: ob.top, bottom: ob.bottom }
+        : (fvg ? { type: 'bull', top: fvg.top, bottom: fvg.bottom } : null);
     } else if (syn.signal === 'VENTE') {
       // ── ENTRÉE : Order Block baissier AU-DESSUS du prix ET en zone PREMIUM.
       const pd = entryTf.pd || null;
@@ -180,6 +185,10 @@
       out.tp = target || rr2;
       if (!out.sourceTP) out.sourceTP = '2R';
       out.risk = risk;
+      // Zone d'entrée exposée pour le contrôle d'invalidation SMC (smcInvalidation) :
+      // une clôture au-delà du bord opposé du bloc (ou FVG) invalide l'offre.
+      out.obUsed = ob ? { type: 'bear', top: ob.top, bottom: ob.bottom }
+        : (fvg ? { type: 'bear', top: fvg.top, bottom: fvg.bottom } : null);
     } else {
       out.en = price; out.sl = price * 0.99; out.tp = price * 1.01; out.risk = price * 0.01;
       out.sourceEntry = out.sourceSL = out.sourceTP = 'neutre';
