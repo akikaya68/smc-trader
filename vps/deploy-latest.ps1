@@ -1,0 +1,180 @@
+# ═══════════════════════════════════════════════════════════════════
+#  SMC Trader Pro - deploiement VPS (ZIP de main) + audit des versions
+#
+#  Usage (PowerShell, dans le dossier de l'application sur le VPS) :
+#    .\vps\deploy-latest.ps1 -CheckOnly        # verifie seulement ce qui
+#                                              # est / n'est pas deploye
+#    .\vps\deploy-latest.ps1                   # telecharge main, deploie,
+#                                              # sauvegarde .env, redemarre
+#                                              # le pont
+#    .\vps\deploy-latest.ps1 -ZipPath C:\temp\smc-trader-main.zip
+#                                              # deploie un ZIP local
+# ═══════════════════════════════════════════════════════════════════
+param(
+  [switch]$CheckOnly,
+  [string]$ZipPath = '',
+  [string]$RepoZipUrl = 'https://github.com/akikaya68/smc-trader/archive/refs/heads/main.zip',
+  [string]$AppDir = ''
+)
+
+$ErrorActionPreference = 'Stop'
+
+if (-not $AppDir) {
+  $AppDir = Split-Path -Parent $PSScriptRoot
+}
+if (-not (Test-Path (Join-Path $AppDir 'index.html'))) {
+  Write-Host "ERREUR : index.html introuvable dans $AppDir" -ForegroundColor Red
+  Write-Host 'Lance le script depuis le dossier vps\ de l application, ou passe -AppDir <chemin>.'
+  exit 1
+}
+
+# Un marqueur par version fusionnee dans main : present = deploye.
+$versions = @(
+  @{ Pr = '#62-65'; Nom = 'Theme Obsidian + SW v7 + verrou Reglages'; File = 'index.html';        Marker = '[SMC] build Obsidian' },
+  @{ Pr = '#68';     Nom = 'Reglages graves (pont + Telegram) + export/import'; File = 'index.html'; Marker = 'TG_DEFAULT_CHAT_ID' },
+  @{ Pr = '#69';     Nom = 'UI focus (bandeau systeme, chiffres de survie...)'; File = 'index.html'; Marker = 'id="sys-status"' },
+  @{ Pr = '#70';     Nom = 'Remplacement des setups (pair + style)';   File = 'index.html';          Marker = 'setupStillPertinent' },
+  @{ Pr = '#71';     Nom = 'Invalidation SMC (CHoCH, OB/FVG mitige)';  File = 'smc-levels.js';       Marker = 'smcInvalidation' },
+  @{ Pr = '#72';     Nom = 'Dataset : gel incremental (reprise la ou il s est arrete)'; File = 'smc-dataset.js'; Marker = 'resumed = true' },
+  @{ Pr = '#73';     Nom = 'Supabase : jeu de bougies fige (frozen_series)'; File = 'smc-walkforward.js'; Marker = 'frozen_series' },
+  @{ Pr = '#74';     Nom = 'Supabase : synchronisation automatique + restauration auto'; File = 'smc-walkforward.js'; Marker = 'SMC_CLOUD_DATASET.push(changed)' }
+)
+
+function Get-VersionState {
+  $out = @()
+  foreach ($v in $versions) {
+    $f = Join-Path $AppDir $v.File
+    $ok = $false
+    if (Test-Path $f) {
+      $hit = Select-String -Path $f -Pattern ([regex]::Escape($v.Marker)) -SimpleMatch -Quiet
+      $ok = [bool]$hit
+    }
+    $out += [pscustomobject]@{ Pr = $v.Pr; Nom = $v.Nom; Deploye = $ok }
+  }
+  return $out
+}
+
+function Show-State($title, $state) {
+  Write-Host ''
+  Write-Host "=== $title ===" -ForegroundColor Cyan
+  foreach ($s in $state) {
+    if ($s.Deploye) {
+      Write-Host ("  [OK]   {0,-7} {1}" -f $s.Pr, $s.Nom) -ForegroundColor Green
+    } else {
+      Write-Host ("  [MANQUE] {0,-7} {1}" -f $s.Pr, $s.Nom) -ForegroundColor Red
+    }
+  }
+  $missing = ($state | Where-Object { -not $_.Deploye }).Count
+  Write-Host ''
+  if ($missing -eq 0) { Write-Host 'Tout est deploye.' -ForegroundColor Green }
+  else { Write-Host "$missing version(s) NON deployee(s)." -ForegroundColor Yellow }
+}
+
+$state = Get-VersionState
+Show-State 'Etat actuel du VPS' $state
+
+if ($CheckOnly) {
+  Write-Host ''
+  Write-Host 'Rappel : la table frozen_series doit exister dans Supabase'
+  Write-Host '(SQL Editor : contenu de supabase\frozen-series.sql, une seule fois).'
+  exit 0
+}
+
+if (-not $state.Deploye -contains $false) {
+  $rep = Read-Host 'Tout semble deja deploye. Re-deployer quand meme ? (o/N)'
+  if ($rep -ne 'o') { exit 0 }
+} else {
+  $rep = Read-Host 'Deployer la derniere version de main maintenant ? (O/n)'
+  if ($rep -eq 'n') { exit 0 }
+}
+
+# ── 1. Telechargement (ou ZIP local) ────────────────────────────────
+$tmp = Join-Path $env:TEMP ('smc-deploy-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Path $tmp | Out-Null
+$zip = ''
+if ($ZipPath) {
+  if (-not (Test-Path $ZipPath)) { Write-Host "ERREUR : ZIP introuvable : $ZipPath" -ForegroundColor Red; exit 1 }
+  $zip = $ZipPath
+  Write-Host "ZIP local : $zip"
+} else {
+  $zip = Join-Path $tmp 'main.zip'
+  Write-Host "Telechargement de main depuis GitHub..."
+  Invoke-WebRequest -Uri $RepoZipUrl -OutFile $zip -UseBasicParsing
+}
+
+# ── 2. Sauvegardes (.env + donnees backend) ─────────────────────────
+$envFile = Join-Path $AppDir '.env'
+$envBak = ''
+if (Test-Path $envFile) {
+  $envBak = Join-Path $tmp '.env'
+  Copy-Item $envFile $envBak
+  Write-Host '.env sauvegarde.'
+}
+$dataDir = Join-Path $AppDir 'backend\data'
+$dataBak = ''
+if (Test-Path $dataDir) {
+  $dataBak = Join-Path $tmp 'data'
+  Copy-Item $dataDir $dataBak -Recurse
+  Write-Host 'backend\data sauvegarde.'
+}
+
+# ── 3. Extraction ───────────────────────────────────────────────────
+Write-Host 'Extraction du ZIP...'
+Expand-Archive -Path $zip -DestinationPath $tmp -Force
+$src = Get-ChildItem $tmp -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'index.html') } | Select-Object -First 1
+if (-not $src) { Write-Host 'ERREUR : index.html absent du ZIP.' -ForegroundColor Red; exit 1 }
+$srcDir = $src.FullName
+
+# ── 4. Arret du pont (port 8787) ────────────────────────────────────
+Write-Host 'Arret du pont Welltrade (port 8787)...'
+Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue |
+  ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+
+# ── 5. Copie des nouveaux fichiers ──────────────────────────────────
+Write-Host "Copie vers $AppDir..."
+Copy-Item (Join-Path $srcDir '*') $AppDir -Recurse -Force
+
+# ── 6. Restauration des sauvegardes ─────────────────────────────────
+if ($envBak) {
+  Copy-Item $envBak $envFile -Force
+  Write-Host '.env restaure (jamais ecrase par le ZIP).'
+}
+if ($dataBak) {
+  Copy-Item (Join-Path $dataBak '*') $dataDir -Recurse -Force
+  Write-Host 'backend\data restaure.'
+}
+
+# ── 7. Redemarrage du pont ──────────────────────────────────────────
+$task = Get-ScheduledTask -TaskName 'SMC Bridge Welltrade' -ErrorAction SilentlyContinue
+if ($task) {
+  Start-ScheduledTask -TaskName 'SMC Bridge Welltrade'
+  Write-Host 'Pont relance via la tache planifiee.'
+} else {
+  Start-Process -FilePath (Join-Path $AppDir 'vps\run-bridge.bat') -WindowStyle Minimized
+  Write-Host 'Pont relance via run-bridge.bat (tache planifiee absente : lance vps\install-autostart.bat).'
+}
+
+# ── 8. Verification sante + etat final ──────────────────────────────
+$ok = $false
+foreach ($i in 1..10) {
+  Start-Sleep -Seconds 2
+  try {
+    $h = Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 3
+    Write-Host ("Pont en ligne : " + ($h | ConvertTo-Json -Compress)) -ForegroundColor Green
+    $ok = $true
+    break
+  } catch { }
+}
+if (-not $ok) {
+  Write-Host 'ATTENTION : le pont ne repond pas encore (MT5 ouvert ? reessaie dans 30 s :' -ForegroundColor Yellow
+  Write-Host '  Invoke-RestMethod "http://127.0.0.1:8787/api/health")' -ForegroundColor Yellow
+}
+
+$state = Get-VersionState
+Show-State 'Etat apres deploiement' $state
+
+Write-Host ''
+Write-Host 'Reste a faire (cote navigateur, une seule fois) :' -ForegroundColor Cyan
+Write-Host ' 1. SQL Editor Supabase : executer supabase\frozen-series.sql (si pas deja fait).'
+Write-Host ' 2. F12 -> Application -> Service Workers -> Unregister + Clear site data.'
+Write-Host " 3. Le .env d'origine et backend\data sont conserves."
