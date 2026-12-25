@@ -77,6 +77,29 @@
     return best;
   }
 
+  /* Libellés des compteurs de rejet du moteur (smc-backtest-mtf.js) :
+     quand un jeu figé donne 0 trade, la ligne « Pourquoi aucun trade »
+     montre où les setups sont morts, sans deviner. */
+  const GATE_LABEL = {
+    window: 'fenêtre multi-TF insuffisante',
+    signal: 'aucun signal SMC (ATTENDRE)',
+    conf: 'confiance sous le minimum',
+    levels: 'niveaux SL/TP indisponibles',
+    rr: 'R/R sous le minimum',
+    zone: 'aucune zone OB alignée (entrée limite)',
+    side: 'entrée limite du mauvais côté du prix',
+    risk: 'distance de risque (SL) nulle',
+    decide: 'filtre de décision refusé',
+    corr: 'corrélation contradictoire',
+  };
+  function gateLine(gates) {
+    if (!gates) return '';
+    const top = Object.entries(gates)
+      .filter(([k, v]) => v > 0 && GATE_LABEL[k])
+      .sort((a, b) => b[1] - a[1]);
+    return top.map(([k, v]) => GATE_LABEL[k] + ' ×' + v).join(' · ');
+  }
+
   function sliceByTime(arr, cutoffTime) {
     let last = -1;
     for (let i = 0; i < arr.length; i++) { if (arr[i].time <= cutoffTime) last = i; else break; }
@@ -128,15 +151,21 @@
       }
       const isRuns = [];
       for (const em of entryModes) {
-        let stats = null;
-        try { stats = computeStats(W.simulateMTF(isSeries, mode, em, common).trades); }
-        catch (e) { stats = { n: 0, error: String(e && e.message || e) }; }
-        isRuns.push({ entryMode: em, stats });
+        let stats = null, gates = null;
+        try {
+          const raw = W.simulateMTF(isSeries, mode, em, common);
+          stats = computeStats(raw.trades);
+          gates = raw.gates || null;
+        } catch (e) { stats = { n: 0, error: String(e && e.message || e) }; }
+        isRuns.push({ entryMode: em, stats, gates });
       }
       const best = pickBest(isRuns, cfg.minIsTrades);
       let oos = { n: 0, winRate: 0, expectancyR: 0, pf: 0, maxDDR: 0, totalR: 0 };
+      let oosGates = null;
       if (best) {
-        const all = W.simulateMTF(oosSeries, mode, best.entryMode, common).trades
+        const raw = W.simulateMTF(oosSeries, mode, best.entryMode, common);
+        oosGates = raw.gates || null;
+        const all = raw.trades
           .filter((t) => t.entryTime == null || t.entryTime >= oosStartT);
         oos = computeStats(all);
       }
@@ -147,6 +176,7 @@
         chosen: best ? best.entryMode : '—',
         is: best ? best.stats : { n: 0, expectancyR: 0 },
         oos,
+        gates: oosGates || (best ? best.gates : (isRuns[0] && isRuns[0].gates) || null),
       });
     }
 
@@ -161,11 +191,15 @@
     const verdict = oosN < minOos
       ? 'DONNÉES INSUFFISANTES — ' + oosN + ' trades OOS sur ' + minOos + ' requis : aucun verdict de rentabilité possible.'
       : (oosTotalR > 0 ? 'Edge OOS positif sur ce jeu figé (' + oosN + ' trades' + (minOos < MIN_OOS_TRADES ? ', seuil exploratoire ' + minOos : '') + ') — reste exploratoire, pas une garantie.' : 'Aucun edge OOS démontré (' + oosN + ' trades OOS).');
+    const agg = {};
+    for (const r of rows) for (const [k, v] of Object.entries(r.gates || {})) agg[k] = (agg[k] || 0) + v;
     return {
       symbol, mode, folds: rows.length, minOosTrades: minOos,
       oosTrades: oosN, oosTotalR, oosWinRate: oosN ? wins / oosN : 0,
       pf: gl > 0 ? gp / gl : (gp > 0 ? Infinity : 0),
       rows, verdict, ok: oosN >= minOos && oosTotalR > 0,
+      gates: agg,
+      gateLine: oosN === 0 ? gateLine(agg) : '',
     };
   }
 
@@ -380,6 +414,7 @@
           <div class="card" style="margin-top:8px">
             <strong>${r.symbol}${r.style ? ' · <span style="color:#3d6fb4">' + STYLE_LABEL[r.style] + '</span>' : ''} · ${r.mode} · ${r.folds} fenêtres</strong>
             <p style="margin:6px 0"><em>${r.verdict}</em></p>
+            ${r.oosTrades === 0 && r.gateLine ? '<p class="hint" style="margin:4px 0">🔎 Pourquoi aucun trade — ' + r.gateLine + '</p>' : ''}
             <table style="width:100%;border-collapse:collapse;font-size:13px">
               <tr style="text-align:left"><th>Fenêtre OOS</th><th>Choix IS</th><th>Trades IS</th><th>Exp. IS (R)</th><th>Trades OOS</th><th>Réussite OOS</th><th>Exp. OOS (R)</th><th>Total OOS (R)</th></tr>
               ${r.rows.map((w) => `<tr><td>${w.oosFrom} → ${w.oosTo}</td><td>${w.chosen}</td><td>${w.is.n}</td><td>${(+w.is.expectancyR).toFixed(3)}</td><td>${w.oos.n}</td><td>${(w.oos.winRate * 100).toFixed(0)}%</td><td>${(+w.oos.expectancyR).toFixed(3)}</td><td>${(+w.oos.totalR).toFixed(2)}</td></tr>`).join('')}
@@ -446,6 +481,6 @@
     else injectCard();
   }
 
-  W.SMC_WF = { computeStats, buildFolds, pickBest, run, MIN_OOS_TRADES };
+  W.SMC_WF = { computeStats, buildFolds, pickBest, run, gateLine, MIN_OOS_TRADES };
   console.info('[SMC] walk-forward IS/OOS prêt (verdict bloqué sous ' + MIN_OOS_TRADES + ' trades OOS)');
 })();
