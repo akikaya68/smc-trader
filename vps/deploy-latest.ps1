@@ -51,7 +51,7 @@ function Get-VersionState {
     $f = Join-Path $AppDir $v.File
     $ok = $false
     if (Test-Path $f) {
-      $hit = Select-String -Path $f -Pattern ([regex]::Escape($v.Marker)) -SimpleMatch -Quiet
+      $hit = Select-String -Path $f -Pattern $v.Marker -SimpleMatch -Quiet
       $ok = [bool]$hit
     }
     $out += [pscustomobject]@{ Pr = $v.Pr; Nom = $v.Nom; Deploye = $ok }
@@ -157,7 +157,7 @@ foreach ($v in $versions) {
   $f = Join-Path $AppDir $v.File
   $hit = $false
   if (Test-Path $f) {
-    $hit = [bool](Select-String -Path $f -Pattern ([regex]::Escape($v.Marker)) -SimpleMatch -Quiet)
+    $hit = [bool](Select-String -Path $f -Pattern $v.Marker -SimpleMatch -Quiet)
   }
   if (-not $hit) {
     try {
