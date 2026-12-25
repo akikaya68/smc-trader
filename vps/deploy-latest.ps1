@@ -39,7 +39,8 @@ $versions = @(
   @{ Pr = '#73';     Nom = 'Supabase : jeu de bougies fige (frozen_series)'; File = 'smc-walkforward.js'; Marker = 'frozen_series' },
   @{ Pr = '#74';     Nom = 'Supabase : synchronisation automatique + restauration auto'; File = 'smc-walkforward.js'; Marker = 'SMC_CLOUD_DATASET.push(changed)' },
   @{ Pr = '#76';     Nom = 'WF : verdicts atteignables + dates fenetres corrigees'; File = 'smc-walkforward.js'; Marker = 'wf-minoos' },
-  @{ Pr = '#79';     Nom = 'Theme Obsidian unique + diagnostics 0 trade WF'; File = 'smc-walkforward.js'; Marker = 'gateLine' }
+  @{ Pr = '#79';     Nom = 'Theme Obsidian unique + diagnostics 0 trade WF'; File = 'smc-walkforward.js'; Marker = 'gateLine' },
+  @{ Pr = '#81';     Nom = 'Bougies : telechargement automatique + sync Supabase'; File = 'smc-autodl.js'; Marker = 'SMC_AUTODL' }
 )
 
 function Get-VersionState {
