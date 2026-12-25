@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-rem ═══════════════════════════════════════════════════════════════
+rem ===============================================================
 rem  Installe le watchdog du pont Welltrade (point 4/6) : tache
 rem  planifiee "SMC Bridge Watchdog" qui verifie toutes les 5 minutes
 rem  que le pont repond, et le relance sinon. A lancer UNE SEULE FOIS.
-rem ═══════════════════════════════════════════════════════════════
+rem ===============================================================
 set "SCRIPT=%~dp0watch-bridge.ps1"
 set "TASK=SMC Bridge Watchdog"
 

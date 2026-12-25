@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
-rem ═══════════════════════════════════════════════════════════════
+rem ===============================================================
 rem  Installe l'auto-deploiement : tache planifiee "SMC Auto-Deploy"
 rem  qui, chaque matin, recupere main depuis GitHub et la deployer
 rem  toute seule (aucune question, journal dans logs\auto-deploy.log).
 rem  A lancer UNE SEULE FOIS, apres deploy-latest.bat.
-rem ═══════════════════════════════════════════════════════════════
+rem ===============================================================
 set "SCRIPT=%~dp0deploy-latest.ps1"
 set "APPDIR=%~dp0.."
 set "LOGDIR=%~dp0..\logs"

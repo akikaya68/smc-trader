@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 >nul
-rem ═══════════════════════════════════════════════════════════════
+rem ===============================================================
 rem  Arrete le pont Welltrade (processus a l'ecoute du port 8787).
-rem ═══════════════════════════════════════════════════════════════
+rem ===============================================================
 set "FOUND=0"
 for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8787 ^| findstr LISTENING') do (
   set "FOUND=1"
