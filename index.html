@@ -1936,6 +1936,37 @@ function updateFoldSummaries(){
  const q=$('q-sum');if(q)q.textContent='Ajuster ▸ (R/R max '+(+$('q-maxrr').value||5.1)+' · stop '+(+$('q-minstop').value||0)+'–'+(+$('q-maxstop').value||3)+' %)';
  const g=$('gr-sum');if(g)g.textContent='Ajuster ▸ (risque '+(+$('gr-risk').value||1)+' % · perte jour max '+(+$('gr-daily').value||2)+' %)';
 }
+/* ═══════════════ MISE À JOUR AUTOMATIQUE (point 3) ═══════════════
+   Compare la version du cache publiée (sw.js en ligne) à la version
+   embarquée. Nouvelle version : rechargement immédiat si l'écran est
+   inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
+   quitte l'app. Garde-fou : un seul rechargement par version et session. */
+const APP_SW_CACHE='v10';
+let smcLastAct=Date.now();
+['pointerdown','keydown','touchstart'].forEach(t=>{
+ try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
+});
+let smcReloadArmed=false;
+let smcSwReloadSeen='';
+function smcVisReload(){if(document.hidden)location.reload();}
+async function swVersionCheck(){
+ try{
+  const t=await (await fetch('sw.js?chk='+Date.now(),{cache:'no-store'})).text();
+  const m=String(t).match(/smc-trader-v(\d+)/);
+  if(!m||m[1]===APP_SW_CACHE)return;
+  if(smcSwReloadSeen===m[1])return;
+  try{if((sessionStorage.getItem('smc_sw_reload')||'')===m[1]){smcSwReloadSeen=m[1];return;}}catch(e){}
+  smcSwReloadSeen=m[1];
+  try{sessionStorage.setItem('smc_sw_reload',m[1]);}catch(e){}
+  if(document.hidden||Date.now()-smcLastAct>120000){location.reload();return;}
+  toast('🆕 Nouvelle version prête — elle s’appliquera dès que tu quittes l’app','ok',9000);
+  if(smcReloadArmed)return;
+  smcReloadArmed=true;
+  document.addEventListener('visibilitychange',smcVisReload);
+ }catch(e){}
+}
+setTimeout(swVersionCheck,12000);
+setInterval(swVersionCheck,30*60*1000);
 function initUiFocus(){
  try{
   let until=localStorage.getItem('smc_hints_until');
