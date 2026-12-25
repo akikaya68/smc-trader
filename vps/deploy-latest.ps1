@@ -12,6 +12,7 @@
 # ═══════════════════════════════════════════════════════════════════
 param(
   [switch]$CheckOnly,
+  [switch]$Auto,
   [string]$ZipPath = '',
   [string]$RepoZipUrl = 'https://github.com/akikaya68/smc-trader/archive/refs/heads/main.zip',
   [string]$AppDir = ''
@@ -61,6 +62,7 @@ $versions = @(
   @{ Pr = '#89';     Nom = 'Mise a jour de l app detectee toute seule (toast + reload)'; File = 'index.html'; Marker = 'swVersionCheck' },
   @{ Pr = '#90';     Nom = 'VPS : watchdog du pont (verification + relance toutes les 5 min)'; File = 'vps/watch-bridge.ps1'; Marker = 'watch-bridge.log' },
   @{ Pr = '#96';     Nom = 'Pont telephone : tailscale serve reveille automatiquement'; File = 'vps/watch-bridge.ps1'; Marker = 'Ensure-TailscaleServe' },
+  @{ Pr = '#97';     Nom = 'Auto-deploiement quotidien (tache SMC Auto-Deploy, mode -Auto)'; File = 'vps/deploy-latest.ps1'; Marker = '[switch]$Auto' },
   @{ Pr = '#91';     Nom = 'Sauvegarde anti-purge locale (IndexedDB, sans cloud)'; File = 'smc-backup.js'; Marker = 'SMC_BACKUP' },
   @{ Pr = '#92';     Nom = 'Stats recalculees en tache de fond (cache + rendu instantane)'; File = 'index.html'; Marker = 'stScheduleBg' }
 )
@@ -101,7 +103,9 @@ if ($CheckOnly) {
   exit 0
 }
 
-if (-not $state.Deploye -contains $false) {
+if ($Auto) {
+  Write-Host 'Mode automatique (tache planifiee) : aucune question posée.'
+} elseif (-not $state.Deploye -contains $false) {
   $rep = Read-Host 'Tout semble deja deploye. Re-deployer quand meme ? (o/N)'
   if ($rep -ne 'o') { exit 0 }
 } else {
