@@ -42,7 +42,11 @@ $versions = @(
   @{ Pr = '#79';     Nom = 'Theme Obsidian unique + diagnostics 0 trade WF'; File = 'smc-walkforward.js'; Marker = 'gateLine' },
   @{ Pr = '#81';     Nom = 'Bougies : telechargement automatique + sync Supabase'; File = 'smc-autodl.js'; Marker = 'SMC_AUTODL' },
   @{ Pr = '#83';     Nom = 'Auto-download : periode libre (smc-period.js)'; File = 'smc-autodl.js'; Marker = 'adl-period' },
-  @{ Pr = '#84';     Nom = 'Bougies : stockage IndexedDB (fin du stockage local sature)'; File = 'smc-dataset.js'; Marker = 'IndexedDB' }
+  @{ Pr = '#84';     Nom = 'Bougies : stockage IndexedDB (fin du stockage local sature)'; File = 'smc-dataset.js'; Marker = 'IndexedDB' },
+  @{ Pr = '#87';     Nom = 'Pont : URL Tailscale + deux boutons + bascule automatique'; File = 'index.html'; Marker = 'wtCandidates' },
+  @{ Pr = '#88';     Nom = 'Journal + reglages synchronises automatiquement (device_settings)'; File = 'index.html'; Marker = 'device_settings' },
+  @{ Pr = '#89';     Nom = 'Mise a jour de l app detectee toute seule (toast + reload)'; File = 'index.html'; Marker = 'swVersionCheck' },
+  @{ Pr = '#90';     Nom = 'VPS : watchdog du pont (verification + relance toutes les 5 min)'; File = 'vps/watch-bridge.ps1'; Marker = 'watch-bridge.log' }
 )
 
 function Get-VersionState {
