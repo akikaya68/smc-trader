@@ -30,6 +30,20 @@ function Write-Log($msg) {
   Write-Host $line
 }
 
+# Le proxy Tailscale (pont accessible depuis le telephone) se perd apres un
+# redemarrage du VPS ou un "tailscale up" : on le verifie et on le relance.
+function Ensure-TailscaleServe {
+  $ts = Get-Command tailscale -ErrorAction SilentlyContinue
+  if (-not $ts) { Write-Log 'Tailscale non installe - pont telephone indisponible (optionnel).'; return }
+  $st = (& tailscale serve status 2>&1 | Out-String)
+  if ($st -match ':8787') { return }
+  Write-Log 'tailscale serve inactif - reconfiguration du proxy 8787...'
+  $null = (& tailscale serve --bg 8787 2>&1 | Out-String)
+  $st2 = (& tailscale serve status 2>&1 | Out-String)
+  if ($st2 -match ':8787') { Write-Log 'tailscale serve reconfigure. OK.' }
+  else { Write-Log 'ALERTE : tailscale serve n a pas pu etre reconfigure (lancer manuellement : tailscale serve --bg 8787).' }
+}
+
 $health = "http://127.0.0.1:$Port/api/health"
 $ok = $false
 try {
@@ -39,6 +53,7 @@ try {
 
 if ($ok) {
   Write-Log 'Pont en ligne - rien a faire.'
+  Ensure-TailscaleServe
   exit 0
 }
 
@@ -52,7 +67,7 @@ if ($task) {
     $r2 = Invoke-WebRequest -Uri $health -UseBasicParsing -TimeoutSec $TimeoutSec
     $ok2 = ($r2.StatusCode -eq 200)
   } catch { $ok2 = $false }
-  if ($ok2) { Write-Log 'Pont relance et en ligne. OK.' }
+  if ($ok2) { Write-Log 'Pont relance et en ligne. OK.'; Ensure-TailscaleServe }
   else { Write-Log 'ALERTE : relance faite mais le pont ne repond toujours pas (MT5 ferme ? Python absent ?). Voir la fenetre du pont.' }
 } else {
   Write-Log "ALERTE : tache planifiee '$TaskName' introuvable - lance vps\install-autostart.bat une fois."
