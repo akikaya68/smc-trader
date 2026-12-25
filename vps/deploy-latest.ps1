@@ -19,6 +19,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# PS 5.1 : TLS 1.2 obligatoire pour GitHub (sinon connexion fermee).
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch { }
+
+# Detection robuste : lecture directe du fichier (insensible a l'encodage
+# et aux quirk de Select-String sur PS 5.1, qui rate certains marqueurs).
+function Test-Marker([string]$File, [string]$Marker) {
+  if (-not (Test-Path $File)) { return $false }
+  try {
+    $t = [IO.File]::ReadAllText($File)
+    return ($t.IndexOf($Marker, [System.StringComparison]::Ordinal) -ge 0)
+  } catch { return $false }
+}
+
 if (-not $AppDir) {
   $AppDir = Split-Path -Parent $PSScriptRoot
 }
@@ -55,11 +68,7 @@ function Get-VersionState {
   $out = @()
   foreach ($v in $versions) {
     $f = Join-Path $AppDir $v.File
-    $ok = $false
-    if (Test-Path $f) {
-      $hit = Select-String -Path $f -Pattern $v.Marker -SimpleMatch -Quiet
-      $ok = [bool]$hit
-    }
+    $ok = Test-Marker $f $v.Marker
     $out += [pscustomobject]@{ Pr = $v.Pr; Nom = $v.Nom; Deploye = $ok }
   }
   return $out
@@ -161,17 +170,16 @@ if ($dataBak) {
 $rawBase = 'https://raw.githubusercontent.com/akikaya68/smc-trader/main/'
 foreach ($v in $versions) {
   $f = Join-Path $AppDir $v.File
-  $hit = $false
-  if (Test-Path $f) {
-    $hit = [bool](Select-String -Path $f -Pattern $v.Marker -SimpleMatch -Quiet)
-  }
-  if (-not $hit) {
-    try {
-      Invoke-WebRequest -Uri ($rawBase + $v.File) -OutFile $f -UseBasicParsing
-      Write-Host ("Auto-correction : " + $v.File + " re-telecharge depuis GitHub (marqueur " + $v.Pr + " manquant).") -ForegroundColor Yellow
-    } catch {
-      Write-Host ("Auto-correction impossible pour " + $v.File + " : " + $_.Exception.Message) -ForegroundColor Yellow
+  if (Test-Marker $f $v.Marker) { continue }
+  try {
+    Invoke-WebRequest -Uri ($rawBase + $v.File) -OutFile $f -UseBasicParsing
+    Write-Host ("Auto-correction : " + $v.File + " re-telecharge depuis GitHub (marqueur " + $v.Pr + " manquant).") -ForegroundColor Yellow
+    if (-not (Test-Marker $f $v.Marker)) {
+      $fi = Get-Item $f
+      Write-Host ("  DIAGNOSTIC : " + $f + " — " + $fi.Length + " octets, modifie " + $fi.LastWriteTime + " — marqueur " + $v.Pr + " toujours absent apres re-telechargement.") -ForegroundColor Red
     }
+  } catch {
+    Write-Host ("Auto-correction impossible pour " + $v.File + " : " + $_.Exception.Message) -ForegroundColor Yellow
   }
 }
 
