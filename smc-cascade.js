@@ -138,6 +138,10 @@
       if (px == null) { diag.push({ key, label, note: 'prix indisponible' }); continue; }
       const lv = W.levels ? W.levels(subset, syn, px) : null;
       if (!lv || !(lv.rrNum >= minRR)) { diag.push({ key, label, note: syn.signal + ' : R/R ' + (lv && Number.isFinite(lv.rrNum) ? lv.rrNum.toFixed(2) : '?') + ' < minimum ' + minRR }); continue; }
+      if (W.smcInvalidation) {
+        const inv = W.smcInvalidation(subset, syn, lv, px);
+        if (inv) { diag.push({ key, label, note: syn.signal + ' invalidé : ' + inv }); continue; }
+      }
       if (W.SMC_DECIDE) {
         const d = W.SMC_DECIDE.decide(subset, syn, px, W.SMC_DECIDE.settings({ mtf: st.mode, minRR, minConf, stopFloor: opts.stopFloor }));
         if (!d.ok) { diag.push({ key, label, note: syn.signal + ' refusé par le moteur : ' + d.reason }); continue; }
