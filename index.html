@@ -1385,8 +1385,30 @@ window.jDropPending=function(id){
    moteur de décision, garde-fous) entre au journal comme position suivie — ordre
    limite (pending), déclenché puis suivi quand le marché touche l'entrée, sans
    validation manuelle. Interrupteur « an-auto-track » ; anti-doublon : pas de
-   seconde position pour le même instrument/sens/niveau dans les 24 h. */
-function autoTrackValidated(s,source){
+   seconde position pour le même instrument/sens/niveau dans les 24 h.
+   Remplacement : un nouveau setup du même instrument ET du même style (Tendance
+   de fond, Swing, Intraday, Scalping) remplace l'ancien ordre en attente si
+   celui-ci n'est plus pertinent ; si l'ancien est encore pertinent, le nouveau
+   est écarté — le pertinent survit, dans les deux sens. */
+/* Pertinence d'un ancien setup (règle de remplacement) : position ouverte =
+   toujours pertinente (déjà déclenchée) ; périmée (> 24 h) = non ; sinon, si un
+   prix courant est connu, invalidée (SL touché) ou objectif déjà atteint sans
+   remplissage = non ; prix inconnu = on garde par prudence. */
+async function setupStillPertinent(t){
+ try{
+  if(t.status==='open')return true;
+  if(t.status!=='pending')return false;
+  if(Date.now()-(+t.openedAt||0)>=24*3600e3)return false;
+  const d=t.direction==='buy'?1:-1,sl=+t.sl,tp=+t.tp;
+  let price=+t.currentPrice;
+  if(!(price>0)){try{price=await getPrice(t.instrument);}catch(e){price=NaN;}}
+  if(!(price>0))return true;
+  if(d>0?(price<=sl):(price>=sl))return false;
+  if(d>0?(price>=tp):(price<=tp))return false;
+  return true;
+ }catch(e){return true;}
+}
+async function autoTrackValidated(s,source){
  try{
   if(localStorage.getItem('smc_auto_track')==='0')return false;
   if(!window.SMC_TRACK||typeof window.SMC_TRACK.recordFromSignal!=='function')return false;
@@ -1396,6 +1418,22 @@ function autoTrackValidated(s,source){
   const dup=list.some(x=>(x.status==='pending'||x.status==='open')&&x.instrument===s.sym&&x.direction===dir
     &&Math.abs((+x.entry||0)-en)<=Math.max(Math.abs(en),1)*0.002&&Date.now()-(+x.openedAt||0)<24*3600e3);
   if(dup)return false;
+  const style=(window.SMC_JOURNAL&&typeof window.SMC_JOURNAL.typeOf==='function')?window.SMC_JOURNAL.typeOf(s):(s.style||null);
+  if(style){
+   const i=list.findIndex(x=>(x.status==='pending'||x.status==='open')&&x.instrument===s.sym&&(x.style||null)===style);
+   if(i>=0){
+    const old=list[i];
+    if(await setupStillPertinent(old)){
+     if(typeof toast==='function')try{toast('Setup écarté : '+s.sym+' '+(old.style||style)+' déjà suivi et encore pertinent','warn',4000);}catch(e){}
+     return false;
+    }
+    if(old.status==='pending'){
+     old.status='refused';old.reason='remplacé : setup '+(old.style||style)+' non pertinent (invalidé, périmé ou objectif manqué)';
+     if(typeof saveTrades==='function')saveTrades(list);
+     if(typeof toast==='function')try{toast('Ancien setup '+s.sym+' '+(old.style||style)+' non pertinent → retiré, remplacé par le nouveau','ok',4000);}catch(e){}
+    }
+   }
+  }
   const row=window.SMC_TRACK.recordFromSignal(s,source||'auto');
   if(row&&typeof notify==='function')try{notify('Suivi auto',s.sym+' '+s.signal+' · position suivie (en attente d\'entrée)');}catch(e){}
   if(row)bgCalcForSignal(s).then((r)=>{if(r&&typeof toast==='function')toast('📐 '+r.symbol+' · lot '+r.lot+' (risque réel '+r.realRisk+' '+r.lossCurrency+')','ok',5000);}).catch(()=>{});
