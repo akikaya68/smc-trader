@@ -171,7 +171,9 @@ test('calculateur : onglet retiré, moteur conservé et calcul silencieux en arr
   assert.ok(panel.hidden, 'le panneau Calculateur est masqué');
   const sig = { sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12 };
   const r = await a.sandbox.bgCalcForSignal(sig);
-  assert.ok(r === null, 'échec réseau renvoyé en null silencieux, sans exception : ' + JSON.stringify(r));
+  assert.ok(r && r.engine === 'local', 'calcul local silencieux (I-2 : plus de réseau) : ' + JSON.stringify(r));
+  const bad = await a.sandbox.bgCalcForSignal({ sym: 'EUR/USD', signal: 'ACHAT', en: 0, sl: 0 });
+  assert.ok(bad === null, 'entrée invalide renvoyée en null silencieux, sans exception');
   await a.flush();
   assert.deepEqual(a.bootErrors, [], 'aucune erreur au démarrage ni pendant le calcul : ' + a.bootErrors.join(' | '));
 });

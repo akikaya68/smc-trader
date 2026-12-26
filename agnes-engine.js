@@ -200,6 +200,30 @@
     return true;
   }
 
+  /* Gate d'envoi PARTAGÉ (décision A-1, Phase 6) : jusqu'ici seuls le journal
+     (wrapSigToJournal) et le flux cascade auditait leurs envois — l'analyse
+     manuelle (bouton tg-an) partait sans second avis. Ce gate unique sert
+     désormais aux deux chemins. Fail-open (§6) : sans clé, au-delà du plafond,
+     en erreur, trop lente ou sans avis → non bloquant. En cas de blocage,
+     blockSignal() gère toast, notification, scorecard et journal. */
+  async function gateSend(s, ctx, source) {
+    const CFG = W.AGNES_CONFIG;
+    const gating = CFG && CFG.cfg().gateTelegram !== false;
+    if (!gating || !CFG || !CFG.hasKey() || !CFG.canCall().ok) return { blocked: false, rec: null };
+    let rec = null;
+    try {
+      rec = await Promise.race([
+        auditSignal(s, ctx || {}),
+        new Promise((r) => setTimeout(() => r(null), 45000)),
+      ]);
+    } catch (e) { /* Agnes indisponible : jamais bloquant */ }
+    if (rec && rec.status === 'ok' && verdictAllows(rec.analysis) === false) {
+      blockSignal(s, source, 'Agnes AI : ' + rec.analysis.assessment + ' — signal non envoyé');
+      return { blocked: true, rec };
+    }
+    return { blocked: false, rec };
+  }
+
   function blockSignal(s, source, why) {
     const msg = '⛔ ' + why;
     if (typeof W.toast === 'function') W.toast(msg, 'warn', 8000);
@@ -276,18 +300,9 @@
         return;
       }
       if (gating && CFG && CFG.hasKey() && CFG.canCall().ok) {
-        let rec = null;
-        try {
-          rec = await Promise.race([
-            auditSignal(s, ctx),
-            new Promise((r) => setTimeout(() => r(null), 45000)),
-          ]);
-        } catch (e) { /* Agnes indisponible : jamais bloquant */ }
-        if (rec && rec.status === 'ok' && verdictAllows(rec.analysis) === false) {
-          blockSignal(s, source, 'Agnes AI : ' + rec.analysis.assessment + ' — signal non envoyé');
-          return;
-        }
-        await sendFollowUp(rec, s);
+        const g = await gateSend(s, ctx, source);
+        if (g.blocked) return;
+        await sendFollowUp(g.rec, s);
       } else {
         try { auditSignal(s, ctx).then((rec) => sendFollowUp(rec, s)).catch(() => { }); } catch (e) { }
       }
@@ -301,6 +316,6 @@
   }
   boot();
 
-  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, buildWFPayload, auditSignal, auditCorrelation, auditWalkForward, request, verdictAllows, analyses, stats, tgBlock, clearHistory };
+  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, buildWFPayload, auditSignal, auditCorrelation, auditWalkForward, request, verdictAllows, gateSend, blockSignal, analyses, stats, tgBlock, clearHistory };
   console.info('[AGNES] moteur consultatif prêt — aucun accès aux ordres, jamais bloquant, garde-fou d\'envoi Telegram : ' + (W.AGNES_CONFIG && W.AGNES_CONFIG.cfg().gateTelegram !== false ? 'actif' : 'désactivé'));
 })();
