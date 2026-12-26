@@ -81,4 +81,20 @@ Ordre d'exécution sur chaque envoi : corrélation → **audit Agnes (jusqu'à 4
 
 ---
 
+## 5. Clôture des actions (même jour, PR #118 fusionnée sur main @ b9d11ff)
+
+L'utilisateur a tranché (« vas-y ») : M1 et M4 appliqués, CI ajoutée, **M3 maintenu par décision**.
+
+| # | Résolution | Vérification |
+|---|---|---|
+| M1 | **Appliqué** : `smc-market.js`, `smc-market-ui.js`, `tests/market-cascade.test.js` supprimés (−665 lignes). Le scan actif vit dans la cascade + le scan par lots. | Test dédié : absence des 3 fichiers ; `node --test tests/*.test.js` → 366/366 verts (5 nouveaux tests `tests/audit-fixes.test.js`, 7 tests du module mort retirés avec lui). |
+| M3 | **Maintenu par décision** : les deux notifications sont de nature différente — le message général « SIGNAL » est interactif (OUI/NON), les messages « CASCADE » par style sont des alertes d'information. La déduplication viderait les alertes par style, qui ont de la valeur. Aucune modification. | — |
+| M4 | **Appliqué** : nouvelle fonction `riskPreCheck(s, source)` dans `agnes-engine.js` (appelle `SMC_RISKGUARD.audit`, persiste le halt via `checkDrawdown`, refuse avec toast+notification+journal). Branchée **avant** `blockSignal`/audit Agnes sur les 3 chemins d'envoi : `wrapSigToJournal`, `smc-cascade.js sendIfValidated`, handler `tg-an` d'index.html. Fail-open si le module RiskGuard est absent. | Tests : refus sans appel réseau ni appel Agnes ; passthrough + persistance du halt ; fail-open ; ordre des gates vérifié par inspection des 3 chemins. |
+| M5.3 | **Appliqué** : `.github/workflows/ci.yml` — 2 jobs (Node 22 : `node --test tests/*.test.js` ; Python 3.12 : `unittest` backend, working-directory backend), déclenchés sur push main + pull_request. | Premier run lancé automatiquement sur le merge de la PR #118 (commit b9d11ff). |
+| Cache | Bump **v24** (`APP_SW_CACHE` index.html + `CACHE_NAME` sw.js). | Cohérence v24/v24 vérifiée. |
+
+Restent ouverts (inchangés) : **M5.1 — révocation du token Supabase (P0, côté utilisateur)** et **M5.4 — tailles de contrat Welltrade à renseigner dans l'app (côté utilisateur)** ; M5.2 (monolithe) est une dette progressive sans urgence.
+
+---
+
 *Audit réalisé sur pièces le 26/12/2026 : exécutions réelles (tests, syntaxe, chargement), greps sourcés. Toute affirmation non vérifiable est marquée [À VÉRIFIER] — aucune dans ce rapport.*
