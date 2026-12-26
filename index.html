@@ -954,6 +954,7 @@ const anSrcShared=()=>{const s=anSource();return (s==='both'||s==='mix')?'deriv'
    Cascade et analyses de lot passent toutes par getCandles : routage automatique. */
 const routeSource=(s)=>anSource()==='mix'?(WT_SYMBOLS.indexOf(s)>=0?'welltrade':'deriv'):anSrcShared();
 window.routeSource=routeSource; /* exposé pour les tests */
+window.WT_SYMBOLS=WT_SYMBOLS; /* const ≠ propriété window : exposition requise pour smc-screener */
 const usesWelltradeSrc=()=>anSource()==='welltrade'||anSource()==='both'||anSource()==='mix';
 const analysisSymbol=()=>{const v=(($('an-wt-symbol')||{}).value||'').trim();return usesWelltradeSrc()&&v?v:$('symbol').value;};
 window.LOCAL_SRC_GROUPS=()=>anGroups();
@@ -2043,7 +2044,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v31';
+const APP_SW_CACHE='v32';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -2347,14 +2348,22 @@ function fillSelect(sel,def,groups){
  sel.innerHTML=Object.entries(groups).map(([cat,list])=>`<optgroup label="${esc(cat)}">${list.map(s=>`<option ${s===def?'selected':''}>${esc(s)}</option>`).join('')}</optgroup>`).join('');
 }
 function renderGroups(){
- $('bt-groups').innerHTML=Object.entries(SYMBOLS).map(([cat,list])=>`<h4>${esc(cat)}</h4>${list.map(s=>`<label class="chip"><input type="checkbox" class="bt-cb" value="${esc(s)}"> ${esc(s)}</label>`).join('')}`).join('');
+ /* Catalogue du backtest : suit la source des Réglages — les synthétiques Welltrade
+    sont inclus en mode Mix ou Welltrade (routés par le pont via getCandles). */
+ $('bt-groups').innerHTML=Object.entries(btCatalog()).map(([cat,list])=>`<h4>${esc(cat)}</h4>${list.map(s=>`<label class="chip"><input type="checkbox" class="bt-cb" value="${esc(s)}"> ${esc(s)}</label>`).join('')}`).join('');
  document.querySelectorAll('.bt-cb').forEach(cb=>cb.addEventListener('change',updateCount));
  updateCount();
 }
+const btCatalog=()=>anSource()==='welltrade'?{'Welltrade — Synthétiques':WT_SYMBOLS.slice()}:(anSource()==='mix'?Object.assign({},SYMBOLS,{'Welltrade — Synthétiques':WT_SYMBOLS.slice()}):SYMBOLS);
+function renderBacktestCatalog(){
+ fillSelect($('bt-symbol'),$('bt-symbol').value||'EUR/USD',btCatalog());
+ $('bt-family').innerHTML=Object.keys(btCatalog()).map(k=>`<option>${esc(k)}</option>`).join('');
+ renderGroups();
+}
 function updateCount(){$('bt-count').textContent=document.querySelectorAll('.bt-cb:checked').length;}
 function initBacktestUI(){
- fillSelect($('bt-symbol'),'EUR/USD');
- $('bt-family').innerHTML=Object.keys(SYMBOLS).map(k=>`<option>${esc(k)}</option>`).join('');
+ fillSelect($('bt-symbol'),'EUR/USD',btCatalog());
+ $('bt-family').innerHTML=Object.keys(btCatalog()).map(k=>`<option>${esc(k)}</option>`).join('');
  renderGroups();
  const sync=()=>{const m=$('bt-mode').value;
   $('bt-sym-wrap').hidden=m!=='single';$('bt-fam-wrap').hidden=m!=='family';$('bt-grp-wrap').hidden=m!=='group';};
@@ -2422,6 +2431,7 @@ if(!load('smc_lock_hash',''))store('smc_lock_hash',sha256hex(LOCK_SALT+'2580'));
 function initSettings(){
  $('src').value=load(LS.src,'mix');
  $('src').addEventListener('change',async e=>{store(LS.src,e.target.value);
+  renderBacktestCatalog();
   if(e.target.value==='deriv')await derivConnect();
   else if(e.target.value==='welltrade'){if(!wtBase())toast('Renseigne l’URL du pont Welltrade ci-dessous','warn');}
   else if(e.target.value==='mix'){if(!wtBase())toast('Renseigne l’URL du pont Welltrade ci-dessous (utile pour les synthétiques Welltrade)','warn');await derivConnect();}
@@ -3122,7 +3132,7 @@ const syncWtSym=()=>{
  renderAnalysisPicks();
  startTicker();
 };
- $('an-source').addEventListener('change',()=>{syncWtSym();if($('an-source').value==='mix'&&!wtBase())toast('Marchés combinés : renseigne l’URL du pont Welltrade dans Réglages','warn');});syncWtSym();
+ $('an-source').addEventListener('change',()=>{syncWtSym();renderBacktestCatalog();if($('an-source').value==='mix'&&!wtBase())toast('Marchés combinés : renseigne l’URL du pont Welltrade dans Réglages','warn');});syncWtSym();
  $('rep-d').onclick=sendDailyReport;$('rep-w').onclick=sendWeeklyReport;
  const rkc=load('smc_risk',{risk:1,dailyMaxPct:2});$('gr-risk').value=rkc.risk;$('gr-daily').value=rkc.dailyMaxPct;
  const qv=load('smc_quality',{maxRR:5.1,minStop:0.1,maxStop:3});

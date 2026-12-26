@@ -129,9 +129,21 @@
 
   function prog(txt) { const p = $('sc-prog'); if (p) p.textContent = txt; }
 
+  /* Catalogue du screener : Deriv + synthétiques Welltrade quand la source
+     active les route par le pont (Mix ou Welltrade — window.routeSource). */
+  function catalog() {
+    const syms = Object.keys((W.DERIV_MAP) || {});
+    try {
+      if (typeof W.routeSource === 'function' && W.routeSource('FX Vol 20') === 'welltrade' && Array.isArray(W.WT_SYMBOLS)) {
+        for (const s of W.WT_SYMBOLS) if (syms.indexOf(s) < 0) syms.push(s);
+      }
+    } catch (e) { }
+    return syms;
+  }
+
   async function start() {
     if (running) return;
-    const syms = Object.keys((W.DERIV_MAP) || {});
+    const syms = catalog();
     if (!syms.length) { if (W.toast) W.toast('Catalogue Deriv indisponible (connexion ?)', 'err', 4000); return; }
     if (typeof W.loadSeries !== 'function') { if (W.toast) W.toast('Moteur de backtest indisponible', 'err', 4000); return; }
     const st = lsGet();
@@ -181,7 +193,7 @@
     card.id = 'sc-card';
     card.innerHTML = `
       <h2>🎯 Screener cascade — tous instruments (arrière-plan)</h2>
-      <p class="hint">Balaie tout le catalogue Deriv en arrière-plan : télécharge les bougies (file d'attente + cache Deriv), fait tourner le backtest cascade 4 styles (Tendance de fond · Swing · Intraday · Scalping — même moteur que l'onglet Backtest, coûts inclus) puis classe les meilleurs instruments par Total R. Reprend où il s'est arrêté ; tu peux continuer à utiliser l'app pendant qu'il tourne.</p>
+      <p class="hint">Balaie tout le catalogue en arrière-plan — Deriv, plus les synthétiques Welltrade quand la source active les route par le pont (Mix ou Welltrade) : télécharge les bougies (file d'attente + cache), fait tourner le backtest cascade 4 styles (Tendance de fond · Swing · Intraday · Scalping — même moteur que l'onglet Backtest, coûts inclus) puis classe les meilleurs instruments par Total R. Reprend où il s'est arrêté ; tu peux continuer à utiliser l'app pendant qu'il tourne.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn" id="sc-run">🚀 Lancer le screener</button>
         <button class="btn" id="sc-stop">⏸ Stop</button>

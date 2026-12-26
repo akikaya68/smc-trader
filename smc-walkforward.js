@@ -264,7 +264,17 @@
     const $ = (id) => document.getElementById(id);
     /* Sélection des instruments comme le backtest (Mode + Instrument) :
        individuel / famille / groupe, à la place du champ texte à virgules. */
-    const CATS = (typeof SYMBOLS === 'object' && SYMBOLS) || {};
+    /* Catalogue du walk-forward : suit la source — synthétiques Welltrade
+       inclus en Mix ou Welltrade (gel routé par le pont via getCandles).
+       Garde typeof : le harnais de tests charge ce module seul. */
+    let CATS = (typeof SYMBOLS === 'object' && SYMBOLS) || {};
+    try {
+      const src = (typeof anSource === 'function') ? anSource() : 'mix';
+      const wt = (typeof WT_SYMBOLS === 'object' && WT_SYMBOLS) || [];
+      if (wt.length && (src === 'mix' || src === 'welltrade')) {
+        CATS = Object.assign({}, CATS, { 'Welltrade — Synthétiques': wt.slice() });
+      }
+    } catch (e) { }
     $('wf-symbol').innerHTML = Object.entries(CATS).map(([cat, list]) =>
       `<optgroup label="${cat.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}">${list.map((s) => `<option>${String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</option>`).join('')}</optgroup>`).join('');
     $('wf-family').innerHTML = Object.keys(CATS).map((k) => `<option>${String(k).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</option>`).join('');
