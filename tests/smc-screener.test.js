@@ -55,7 +55,7 @@ test('rankResults : MIN_TRADES sépare meilleurs / échantillon insuffisant', ()
 
 test('UI : carte présente, balayage complet du catalogue, résultats rendus et persistés', async () => {
   const app = require('./helpers/app.js');
-  const a = app.buildApp();
+  const a = app.buildApp({ storage: { smc_src: 'deriv' } });
   await a.flush();
   assert.deepEqual(a.bootErrors, []);
   assert.ok(a.doc.getElementById('sc-card'), 'carte screener présente');
@@ -87,7 +87,7 @@ test('UI : carte présente, balayage complet du catalogue, résultats rendus et 
 
 test('reprise : les instruments déjà traités ne sont pas recalculés', async () => {
   const app = require('./helpers/app.js');
-  const a = app.buildApp({ storage: { smc_screener_v1: JSON.stringify({ done: { 'EUR/USD': { n: 12, totR: 3, wr: 50, pf: 1.5, per: {}, bestStyle: 'fond', confirmed: 1 } } }) } });
+  const a = app.buildApp({ storage: { smc_src: 'deriv', smc_screener_v1: JSON.stringify({ done: { 'EUR/USD': { n: 12, totR: 3, wr: 50, pf: 1.5, per: {}, bestStyle: 'fond', confirmed: 1 } } }) } });
   a.sandbox.DERIV_MAP = { 'EUR/USD': 'frxEURUSD', 'USD/JPY': 'frxUSDJPY' };
   a.sandbox.SMC_CASCADE = Object.assign({}, a.sandbox.SMC_CASCADE, {
     runBacktest: async () => fakeRes({ fond: [{ R: 1 }] }),
