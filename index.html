@@ -2043,7 +2043,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v23';
+const APP_SW_CACHE='v24';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -3153,7 +3153,7 @@ const syncWtSym=()=>{
  };
  $('sync').onclick=async()=>{status('Synchronisation…');await syncPrices();status(null);toast('Prix synchronisés ✓');};
  $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
- $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const sig={sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr,rrNum:a.lv.rrNum};if(window.AGNES_ENGINE&&typeof AGNES_ENGINE.gateSend==='function'){try{const g=await AGNES_ENGINE.gateSend(sig,{},'analyse');if(g&&g.blocked)return;}catch(e){}}const ok=await tgSendSignal(sig,'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
+ $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const sig={sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr,rrNum:a.lv.rrNum};if(window.AGNES_ENGINE&&typeof AGNES_ENGINE.riskPreCheck==='function'){try{if(await AGNES_ENGINE.riskPreCheck(sig,'analyse'))return;}catch(e){}}if(window.AGNES_ENGINE&&typeof AGNES_ENGINE.gateSend==='function'){try{const g=await AGNES_ENGINE.gateSend(sig,{},'analyse');if(g&&g.blocked)return;}catch(e){}}const ok=await tgSendSignal(sig,'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
  renderJournal();renderStats();
  if(useDeriv()||settingsSource()==='mix'){await derivConnect();if(settingsSource()==='mix'&&!wtBase())toast('URL du pont Welltrade manquante (Réglages) — les synthétiques Welltrade seront en erreur','warn');}
  else if(!useMt5())await tdConnect();
