@@ -32,17 +32,17 @@ test('calculateur : devise persistée, défaut = devise du compte (SMC_FX)', asy
   assert.equal(b.doc.getElementById('cal-cur').value, 'EUR', 'défaut = devise du compte (EUR)');
 });
 
-test('bgCalcForSignal : account_currency suit la devise du compte, pas USD', async () => {
+test('bgCalcForSignal : la perte est exprimée dans la devise du compte (I-2 : moteur local unique)', async () => {
   const { buildApp } = require('./helpers/app.js');
   const a = buildApp({});
   a.flush();
   const sb = a.sandbox;
-  let captured = null;
-  sb.tcLoadBootstrap = async () => true;
-  sb.tcInstrumentsOf = () => [{ id: 42, symbol: 'EUR/USD' }];
-  sb.tcCalculate = async (payload) => { captured = payload; return { lot: 0.1, real_risk: 10, loss_currency: payload.account_currency, real_risk_pct: 1 }; };
   const r = await sb.bgCalcForSignal({ sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12 });
-  assert.ok(r && r.lot === 0.1, 'calcul effectué');
-  assert.equal(captured.account_currency, 'EUR', 'devise du compte (défaut app), pas USD');
-  assert.equal(captured.instrument_id, 42);
+  assert.ok(r && r.lot > 0, 'calcul effectué');
+  assert.equal(r.lossCurrency, sb.SMC_FX.accountCurrency(), 'devise du compte (défaut app EUR), pas USD');
+  assert.equal(r.engine, 'local', 'moteur unique SMC_SIZING');
+  const b = buildApp({ storage: { smc_account_currency: 'USD' } });
+  b.flush();
+  const r2 = await b.sandbox.bgCalcForSignal({ sym: 'EUR/USD', signal: 'ACHAT', en: 1.1, sl: 1.09, tp: 1.12 });
+  assert.equal(r2.lossCurrency, 'USD', 'devise du compte enregistrée suivie');
 });
