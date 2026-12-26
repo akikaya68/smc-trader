@@ -73,14 +73,50 @@
     return s.value + (s.unit === '%' ? ' %' : '') + (s.stale ? ' (périmé)' : '');
   }
 
+  /* Biais forex : conviction USD à 3 facteurs (taux réel, stress VIX, politique Fed),
+     direction selon le côté USD de la paire. Paires sans USD → INSUFFICIENT_DATA honnête. */
+  const FX_MAJOR = /^(EUR|GBP|AUD|NZD)USD$|^USD(JPY|CHF|CAD)$/;
+  function fxBiasOf(sym, payload, out) {
+    const m = FX_MAJOR.exec(sym);
+    if (!m) {
+      out.reason = 'biais ' + (sym || '—') + ' : paire sans USD ou inconnue — conviction inter-devises non calculable avec les faits disponibles';
+      return out;
+    }
+    const ser = (payload && payload.sources && payload.sources.fred && payload.sources.fred.series) || {};
+    const ry = ser.DFII10, vix = ser.VIXCLS, ff = ser.FEDFUNDS;
+    const ok = (s) => s && s.status === 'ok' && typeof s.value === 'number' && !s.stale;
+    const avail = [ry, vix, ff].filter(ok).length;
+    out.confidence = Math.round((100 * avail) / 3);
+    if (avail < 2) { out.reason = 'données insuffisantes (' + avail + '/3 facteurs USD disponibles)'; return out; }
+    let bull = 0, bear = 0;
+    if (ok(ry)) {
+      if (ry.value > RY_BEAR) { out.factors.push('🔴 Taux réel US ' + ry.value + ' % > ' + RY_BEAR + ' % : détenir du USD rémunère → dollar attractif'); bull++; }
+      else if (ry.value < RY_BULL) { out.factors.push('🟢 Taux réel US ' + ry.value + ' % < ' + RY_BULL + ' % : rendement USD sacrifié → dollar moins demandé'); bear++; }
+      else out.factors.push('⚪ Taux réel US ' + ry.value + ' % : zone neutre pour le dollar');
+    } else out.factors.push('⚪ Taux réel indisponible/périmé : facteur neutralisé');
+    if (ok(vix)) {
+      if (vix.value > VIX_STRESS) { out.factors.push('🔴 VIX ' + vix.value + ' > ' + VIX_STRESS + ' : stress → demande de USD (risk-off)'); bull++; }
+      else out.factors.push('⚪ VIX ' + vix.value + ' : pas de stress de marché');
+    } else out.factors.push('⚪ VIX indisponible/périmé : facteur neutralisé');
+    if (ok(ff)) {
+      if (ff.value >= 3) { out.factors.push('🔴 FEDFUNDS ' + ff.value + ' % ≥ 3 % : politique restrictive → soutien USD'); bull++; }
+      else if (ff.value < 1) { out.factors.push('🟢 FEDFUNDS ' + ff.value + ' % < 1 % : politique accommodante → USD affaibli'); bear++; }
+      else out.factors.push('⚪ FEDFUNDS ' + ff.value + ' % : zone neutre');
+    } else out.factors.push('⚪ FEDFUNDS indisponible/périmé : facteur neutralisé');
+    const usdScore = 50 + 12 * bull - 12 * bear;
+    const usdIsBase = sym.indexOf('USD') === 0;
+    out.score = usdIsBase ? usdScore : 100 - usdScore;
+    out.bias = out.score >= 62 ? 'BULLISH' : out.score <= 38 ? 'BEARISH' : 'NEUTRAL';
+    out.factors.push('💵 Conviction USD ' + (usdScore >= 62 ? 'haussière' : usdScore <= 38 ? 'baissière' : 'neutre') + ' → ' +
+      (usdIsBase ? 'USD en base : la paire suit le dollar' : 'USD en cote : la paire reflète le dollar à l\'inverse'));
+    return out;
+  }
+
   /* Biais métaux : 3 facteurs explicables, score, confiance. */
   function biasOf(symbol, payload) {
     const sym = String(symbol || '').toUpperCase().replace(/[^A-Z]/g, '');
     const out = { bias: 'INSUFFICIENT_DATA', score: 50, confidence: 0, factors: [] };
-    if (!/^(XAU|XAG)USD$/.test(sym)) {
-      out.reason = 'biais ' + (sym || '—') + ' : prévu au lot suivant (taux BCE/BOE non encore intégrés)';
-      return out;
-    }
+    if (!/^(XAU|XAG)USD$/.test(sym)) return fxBiasOf(sym, payload, out);
     const ser = (payload && payload.sources && payload.sources.fred && payload.sources.fred.series) || {};
     const ry = ser.DFII10, curve = ser.T10Y2Y, vix = ser.VIXCLS;
     const ok = (s) => s && s.status === 'ok' && typeof s.value === 'number' && !s.stale;
@@ -169,8 +205,15 @@
     });
   }
 
+  /* Mode arrière-plan (smc_bg_confirm, défaut ON) : la confirmation fondamentale
+     reste disponible pour la confluence et le Decision Center, sans carte affichée. */
+  function bgOn() {
+    try { return (localStorage.getItem('smc_bg_confirm') || 'on') !== 'off'; } catch (e) { return true; }
+  }
+
   function boot() {
     if (typeof document === 'undefined') return;
+    if (bgOn()) return;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectCard);
     else injectCard();
   }

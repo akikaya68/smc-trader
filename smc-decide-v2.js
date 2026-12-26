@@ -161,10 +161,17 @@
     card.innerHTML = `
       <h2>🧭 Decision Center (Final Decision Engine v2)</h2>
       <p class="hint">Vue 5 du CDC v2.0 : combine SMC (règles intactes) + confluence + RiskGuard prioritaire en un statut explicite (§20), journalisé et reproductible. Mode observation Phase 7 : rien n'est exécuté automatiquement.</p>
+      <p class="hint"><label><input type="checkbox" id="d2-bg"> 🔎 Confirmation fondamentale + sentiment en arrière-plan (cartes FIE/MSIE/confluence masquées, les données continuent d'alimenter cette décision)</label></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="d2-run">🧭 Générer la décision</button></div>
       <div id="d2-out" style="margin-top:8px"><div class="empty">Lance une analyse SMC puis clique (FIE/MSIE depuis leurs caches).</div></div>`;
     const anchor = document.getElementById('confl-card');
     panel.insertBefore(card, anchor ? anchor.nextSibling : null);
+    const bgBox = document.getElementById('d2-bg');
+    try { bgBox.checked = (localStorage.getItem('smc_bg_confirm') || 'on') !== 'off'; } catch (e) { bgBox.checked = true; }
+    bgBox.addEventListener('change', () => {
+      try { localStorage.setItem('smc_bg_confirm', bgBox.checked ? 'on' : 'off'); } catch (e) { }
+      if (W.toast) W.toast(bgBox.checked ? 'Confirmation en arrière-plan : cartes masquées au prochain démarrage' : 'Cartes FIE/MSIE/confluence affichées au prochain démarrage', 'ok', 4000);
+    });
     document.getElementById('d2-run').addEventListener('click', () => {
       const sym = (document.getElementById('symbol') || {}).value || '';
       refresh('d2-out', sym);

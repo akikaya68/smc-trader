@@ -113,7 +113,7 @@ test('compute : divergence sentimentale sur EURUSD (SMC achat, sentiment incerta
 
 test('carte UI : injectée après MSIE, refresh rend la matrice et le rappel', async () => {
   const app = require('./helpers/app.js');
-  const a = app.buildApp();
+  const a = app.buildApp({ storage: { smc_bg_confirm: 'off' } });
   await a.flush();
   assert.deepEqual(a.bootErrors, []);
   assert.ok(a.doc.getElementById('confl-card'), 'carte confluence présente');
