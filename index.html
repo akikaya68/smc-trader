@@ -1524,6 +1524,7 @@ function jTypeTag(t){const s=t&&t.style;if(!s)return'';const c=s.indexOf('Tendan
 function renderJournal(){
  const all=trades();
  if(window.LOCAL_LEARNER&&LOCAL_LEARNER.learnFromTrade){for(const t of all)LOCAL_LEARNER.learnFromTrade(t);}
+ if(window.LOCAL_INSTINCTS){LOCAL_INSTINCTS.learnFromTrades(all);}
  const open=all.filter(t=>t.status==='open');
  const pending=all.filter(t=>t.status==='pending');
  const signals=all.filter(t=>t.status==='signal').slice(0,60);
@@ -2019,7 +2020,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v18';
+const APP_SW_CACHE='v19';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -3159,6 +3160,7 @@ init();
   <script src="agnes-workbench.js"></script>
   <script src="smc-agnes-scorecard.js"></script>
   <script src="local-learner.js"></script>
+  <script src="local-instincts.js"></script>
   <script src="agnes-coach.js"></script>
   <script src="smc-journal-report.js"></script>
   <script src="smc-mtf-bg.js"></script>
