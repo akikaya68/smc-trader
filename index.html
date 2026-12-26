@@ -1615,10 +1615,17 @@ function renderStats(){
 
 /* ═══════════════ FORMULAIRE POSITION ═══════════════ */
 function updateSize(){
- const cap=+$('f-cap').value||100,rk=+$('f-risk').value||1,en=+$('f-en').value,sl=+$('f-sl').value,inst=$('f-inst').value.trim()||'EUR/USD';
+ const cap=+$('f-cap').value||100,rk=+$('f-risk').value||1,en=+$('f-en').value,sl=+$('f-sl').value,tp=+$('f-tp').value,inst=$('f-inst').value.trim()||'EUR/USD';
  if(!en||!sl||en===sl){$('f-size').textContent='Renseigne entrée et SL pour calculer la taille.';return;}
- const risk=cap*rk/100,pips=Math.abs(en-sl)/pipSize(inst),size=risk/(Math.abs(en-sl)*contractSize(inst));
- $('f-size').textContent=`Risque ${risk.toFixed(2)}€ · ${pips.toFixed(1)} pips · taille ${size.toFixed(4)} lots`;
+ const risk=cap*rk/100,pips=Math.abs(en-sl)/pipSize(inst);
+ if(window.SMC_SIZING){
+  const r=window.SMC_SIZING.size({balance:cap,riskPct:rk,entry:en,sl,tp:Number.isFinite(tp)&&tp>0?tp:null,contractSize:contractSize(inst)});
+  if(!r.ok){$('f-size').textContent='⛔ '+r.reasons.join(' · ');return;}
+  $('f-size').textContent=`Risque ${risk.toFixed(2)}€ · ${pips.toFixed(1)} pips · taille ${r.lots.toFixed(2)} lots · perte au SL ${r.lossAtSl.toFixed(2)}€`+(r.rr?` · R/R ${r.rr.toFixed(2)}`:'')+(r.warns.length?' · ⚠️ '+r.warns.join(' · '):'');
+ }else{
+  const size=risk/(Math.abs(en-sl)*contractSize(inst));
+  $('f-size').textContent=`Risque ${risk.toFixed(2)}€ · ${pips.toFixed(1)} pips · taille ${size.toFixed(4)} lots`;
+ }
 }
 function saveForm(){
  const inst=$('f-inst').value.trim(),dir=$('f-dir').value,en=+$('f-en').value,sl=+$('f-sl').value,tp=+$('f-tp').value;
@@ -1626,7 +1633,14 @@ function saveForm(){
  if(!inst||!en||!sl||!tp)return toast('Remplis tous les champs','warn');
  if(dir==='buy'&&!(sl<en&&en<tp))return toast('Achat : SL < Entrée < TP','err');
  if(dir==='sell'&&!(tp<en&&en<sl))return toast('Vente : TP < Entrée < SL','err');
- const risk=cap*rk/100,size=(risk/(Math.abs(en-sl)*contractSize(inst))).toFixed(4);
+ let size;
+ if(window.SMC_SIZING){
+  const r=window.SMC_SIZING.size({balance:cap,riskPct:rk,entry:en,sl,tp,contractSize:contractSize(inst)});
+  if(!r.ok)return toast('Taille refusée : '+r.reasons.join(' · '),'err',6000);
+  size=r.lots.toFixed(2);
+ }else{
+  size=(cap*rk/100/(Math.abs(en-sl)*contractSize(inst))).toFixed(4);
+ }
  const j=trades();j.unshift({id:Date.now()+Math.random(),instrument:inst,direction:dir,entry:en,sl,tp,size,capital:cap,risk:rk,status:'open',beMoved:false,openedAt:Date.now()});
  saveTrades(j);$('form').hidden=true;['f-inst','f-en','f-sl','f-tp'].forEach(i=>$(i).value='');
  renderJournal();toast('Position enregistrée ✓');
@@ -3111,6 +3125,7 @@ const syncWtSym=()=>{
 init();
 </script>
 <script src="smc-decide.js"></script>
+<script src="smc-sizing.js"></script>
 <script src="smc-levels.js"></script>
 <script src="smc-journal-honest.js"></script>
 <script src="smc-fixes.js"></script>
