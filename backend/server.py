@@ -8,11 +8,12 @@ from urllib.parse import parse_qs, urlparse
 from bridge import BridgeError
 import news as news_mod
 import fundamental as fundamental_mod
+import sentiment as sentiment_mod
 
 MAX_BODY = 0  # aucun corps attendu : GET uniquement
 
 
-def make_handler(bridge, origins=(), news=None, fundamental=None):
+def make_handler(bridge, origins=(), news=None, fundamental=None, sentiment=None):
     allowed = {str(o).strip().rstrip('/') for o in origins if str(o).strip()}
 
     class BridgeHandler(BaseHTTPRequestHandler):
@@ -47,7 +48,17 @@ def make_handler(bridge, origins=(), news=None, fundamental=None):
             if u.path == '/api/health':
                 self._json(200, {'ok': True, 'source': 'welltrade-mt5',
                                  'read_only': True,
-                                 'endpoints': ['/api/health', '/api/candles', '/api/news', '/api/fundamental']})
+                                 'endpoints': ['/api/health', '/api/candles', '/api/news', '/api/fundamental', '/api/sentiment']})
+                return
+            if u.path == '/api/sentiment':
+                q = parse_qs(u.query)
+                symbol = (q.get('symbol') or [''])[0]
+                try:
+                    payload = (sentiment or sentiment_mod).sentiment_data(symbol)
+                except Exception as e:
+                    self._json(502, {'error': 'sentiment indisponible : %s' % e})
+                    return
+                self._json(200, payload)
                 return
             if u.path == '/api/fundamental':
                 q = parse_qs(u.query)
@@ -96,5 +107,5 @@ def make_handler(bridge, origins=(), news=None, fundamental=None):
     return BridgeHandler
 
 
-def make_server(bridge, host, port, origins=(), news=None, fundamental=None):
-    return ThreadingHTTPServer((host, port), make_handler(bridge, origins, news, fundamental))
+def make_server(bridge, host, port, origins=(), news=None, fundamental=None, sentiment=None):
+    return ThreadingHTTPServer((host, port), make_handler(bridge, origins, news, fundamental, sentiment))
