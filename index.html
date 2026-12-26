@@ -2018,7 +2018,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v16';
+const APP_SW_CACHE='v17';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -3141,6 +3141,7 @@ init();
 <script src="smc-timemachine.js"></script>
 <script src="smc-news.js"></script>
 <script src="smc-strength.js"></script>
+<script src="smc-pivots.js"></script>
   <script src="smc-autodl.js"></script>
   <script src="smc-wf-report.js"></script>
   <script src="smc-riskguard.js"></script>
