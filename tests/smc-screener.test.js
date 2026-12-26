@@ -110,3 +110,63 @@ test('stop : isRunning repasse à false, pas de crash', async () => {
   S.reset();
   assert.deepEqual(a.bootErrors, []);
 });
+
+test('archivage : les bougies du screener rejoignent SMC_DATASET puis Supabase', async () => {
+  const app = require('./helpers/app.js');
+  const a = app.buildApp({ storage: { smc_src: 'deriv' } });
+  await a.flush();
+  a.sandbox.DERIV_MAP = { 'EUR/USD': 'frxEURUSD' };
+  const fakeRes2 = Object.assign(fakeRes({ fond: [{ R: 1 }] }), {
+    candles: { D1: [{ time: 1, close: 1 }], H4: [{ time: 2, close: 2 }], H1: [{ time: 3, close: 3 }] },
+  });
+  a.sandbox.SMC_CASCADE = Object.assign({}, a.sandbox.SMC_CASCADE, { runBacktest: async () => fakeRes2 });
+  const puts = [];
+  a.sandbox.SMC_DATASET = { store: (sym, tf) => { puts.push(sym + '|' + tf); return { ok: true, count: 100, added: 100, resumed: false }; } };
+  const pushed = [];
+  a.sandbox.SMC_CLOUD_DATASET = { push: async (keys) => { pushed.push(keys); return { ok: true, count: keys.length }; } };
+
+  a.doc.getElementById('sc-run').click();
+  await a.flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(puts)), ['EUR/USD|D1', 'EUR/USD|H4', 'EUR/USD|H1'],
+    'chaque TF téléchargé est archivé dans le jeu figé');
+  assert.equal(a.sandbox.SMC_SCREENER.state().done['EUR/USD'].archived, 3, 'compteur d\u2019archivage visible');
+  assert.equal(pushed.length, 1, 'un seul push cloud en fin de screener');
+  assert.deepEqual(JSON.parse(JSON.stringify(pushed[0])), ['EUR/USD|D1', 'EUR/USD|H4', 'EUR/USD|H1'],
+    'push limité aux clés archivées par CE screener');
+  assert.deepEqual(a.bootErrors, []);
+});
+
+test('archivage : sans candles (ancien mock) ni cloud → aucun crash, honnêteté', async () => {
+  const app = require('./helpers/app.js');
+  const a = app.buildApp({ storage: { smc_src: 'deriv' } });
+  await a.flush();
+  a.sandbox.DERIV_MAP = { 'EUR/USD': 'frxEURUSD' };
+  a.sandbox.SMC_CASCADE = Object.assign({}, a.sandbox.SMC_CASCADE, { runBacktest: async () => fakeRes({ fond: [{ R: 1 }] }) });
+  a.sandbox.SMC_DATASET = { store: () => { throw new Error('ne doit PAS être appelé'); } };
+  a.sandbox.SMC_CLOUD_DATASET = { push: async () => { throw new Error('ne doit PAS être appelé'); } };
+
+  a.doc.getElementById('sc-run').click();
+  await a.flush();
+  assert.ok(a.sandbox.SMC_SCREENER.state().done['EUR/USD'], 'screener terminé normalement');
+  assert.ok(!a.sandbox.SMC_SCREENER.state().done['EUR/USD'].archived, 'pas de compteur archivage sans candles');
+  assert.deepEqual(a.bootErrors, []);
+});
+
+test('archivage : échec du push cloud annoncé honnêtement, clés conservées', async () => {
+  const app = require('./helpers/app.js');
+  const a = app.buildApp({ storage: { smc_src: 'deriv' } });
+  await a.flush();
+  a.sandbox.DERIV_MAP = { 'EUR/USD': 'frxEURUSD' };
+  const fakeRes2 = Object.assign(fakeRes({ fond: [{ R: 1 }] }), { candles: { M15: [{ time: 1, close: 1 }] } });
+  a.sandbox.SMC_CASCADE = Object.assign({}, a.sandbox.SMC_CASCADE, { runBacktest: async () => fakeRes2 });
+  a.sandbox.SMC_DATASET = { store: () => ({ ok: true, count: 10, added: 10, resumed: false }) };
+  a.sandbox.SMC_CLOUD_DATASET = { push: async () => ({ ok: false, why: 'non connecté au cloud (Réglages → Cloud)' }) };
+
+  a.doc.getElementById('sc-run').click();
+  await a.flush();
+  const txt = a.doc.getElementById('sc-prog').textContent;
+  assert.ok(txt.includes('non connecté au cloud'), 'l\u2019échec cloud est affiché tel quel : ' + txt);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.sandbox.SMC_SCREENER.state().keys)), ['EUR/USD|M15'],
+    'clés conservées pour un push ultérieur');
+  assert.deepEqual(a.bootErrors, []);
+});

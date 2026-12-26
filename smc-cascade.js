@@ -229,7 +229,7 @@
       tradesByStyle[key] = r.trades;
     }
     const dedup = dedupeBacktest(tradesByStyle, BT_TOLERANCE_SEC);
-    return { symbol, runs, tradesByStyle, dedup };
+    return { symbol, runs, tradesByStyle, dedup, candles };
   }
 
   function summarizeRun(r) {

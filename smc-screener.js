@@ -159,6 +159,18 @@
       try {
         const res = await W.SMC_CASCADE.runBacktest(sym, BT_OPTS);
         st.done[sym] = aggregate(res);
+        let archived = 0;
+        try {
+          if (res.candles && W.SMC_DATASET && typeof W.SMC_DATASET.store === 'function') {
+            const keys = [];
+            for (const tf of Object.keys(res.candles)) {
+              const r = W.SMC_DATASET.store(sym, tf, res.candles[tf]);
+              if (r.ok) { archived++; keys.push(sym + '|' + tf); }
+            }
+            if (archived) st.done[sym].archived = archived;
+            if (keys.length) st.keys = (st.keys || []).concat(keys);
+          }
+        } catch (e) { }
       } catch (e) {
         st.done[sym] = { error: String((e && e.message) || e) };
       }
@@ -167,7 +179,17 @@
       await new Promise((r) => setTimeout(r, PAUSE_MS));
     }
     running = false;
-    prog(running === false && i >= todo.length ? '✅ Screener terminé : ' + Object.keys(st.done).length + ' instrument(s) traité(s).' : '⏸ Arrêté à ' + Object.keys(st.done).length + '/' + syms.length + ' — relance pour reprendre.');
+    let cloudMsg = '';
+    try {
+      if (W.SMC_CLOUD_DATASET && typeof W.SMC_CLOUD_DATASET.push === 'function' && (st.keys || []).length) {
+        const keys = st.keys; st.keys = []; lsSave(st);
+        prog('☁️ Archivage cloud de ' + keys.length + ' série(s)…');
+        const pr = await W.SMC_CLOUD_DATASET.push(keys);
+        if (pr && pr.ok) cloudMsg = ' · ☁️ ' + keys.length + ' série(s) archivée(s) → Supabase';
+        else { st.keys = (st.keys || []).concat(keys); lsSave(st); cloudMsg = ' · ☁️ cloud : ' + ((pr && pr.why) || 'indisponible'); }
+      }
+    } catch (e) { }
+    prog((running === false && i >= todo.length ? '✅ Screener terminé : ' + Object.keys(st.done).length + ' instrument(s) traité(s).' : '⏸ Arrêté à ' + Object.keys(st.done).length + '/' + syms.length + ' — relance pour reprendre.') + cloudMsg);
     render(st);
   }
 
@@ -193,7 +215,7 @@
     card.id = 'sc-card';
     card.innerHTML = `
       <h2>🎯 Screener cascade — tous instruments (arrière-plan)</h2>
-      <p class="hint">Balaie tout le catalogue en arrière-plan — Deriv, plus les synthétiques Welltrade quand la source active les route par le pont (Mix ou Welltrade) : télécharge les bougies (file d'attente + cache), fait tourner le backtest cascade 4 styles (Tendance de fond · Swing · Intraday · Scalping — même moteur que l'onglet Backtest, coûts inclus) puis classe les meilleurs instruments par Total R. Reprend où il s'est arrêté ; tu peux continuer à utiliser l'app pendant qu'il tourne.</p>
+      <p class="hint">Balaie tout le catalogue en arrière-plan — Deriv, plus les synthétiques Welltrade quand la source active les route par le pont (Mix ou Welltrade) : télécharge les bougies (file d'attente + cache), fait tourner le backtest cascade 4 styles (Tendance de fond · Swing · Intraday · Scalping — même moteur que l'onglet Backtest, coûts inclus) puis classe les meilleurs instruments par Total R. Les bougies téléchargées sont archivées dans le jeu figé (IndexedDB) puis poussées vers Supabase si le cloud est connecté (Réglages → Cloud) — le 2e passage du screener est ainsi quasi instantané. Reprend où il s'est arrêté ; tu peux continuer à utiliser l'app pendant qu'il tourne.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn" id="sc-run">🚀 Lancer le screener</button>
         <button class="btn" id="sc-stop">⏸ Stop</button>
