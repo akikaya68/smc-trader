@@ -348,6 +348,11 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
       <div class="field"><label for="f-cur">Devise du compte</label><select id="f-cur"></select></div>
       <div class="field"><label>&nbsp;</label><div class="hint" id="f-cur-hint">Taux de change : BCE (Frankfurter), cache 24 h — sans taux connu, calcul à taux 1 avec avertissement.</div></div>
     </div>
+    <details><summary>📐 Tailles de contrat (avancé) ▸</summary>
+      <p class="hint">Une ligne par instrument : <b>SYMBOLE=unités par lot</b> (ex. <span class="mono">VOLATILITY 75 INDEX=1</span>). Prioritaires sur les défauts (XAU=100, XAG=5000, forex=100000). À vérifier chez ton broker.</p>
+      <textarea id="f-cs" style="width:100%;min-height:80px" class="mono" placeholder="VOLATILITY 75 INDEX=1"></textarea>
+      <button class="btn" id="f-cs-save">Enregistrer les tailles</button>
+    </details>
     <div class="hint mono" id="f-size">Renseigne entrée et SL pour calculer la taille.</div>
     <div style="margin-top:8px"><button class="btn ok" id="f-save">💾 Enregistrer</button><button class="btn" id="f-cancel">Annuler</button></div>
   </div>
@@ -604,7 +609,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const sum=a=>a.reduce((s,x)=>s+x,0);
 function decimals(p){const a=Math.abs(p||1);return a>=100?2:a>=10?3:a>=1?4:5;}
 function fmt(p){return (p==null||isNaN(p))?'—':Number(p).toFixed(decimals(p));}
-function fmtMoney(v){return (v>=0?'+':'')+Number(v).toFixed(2)+'€';}
+function fmtMoney(v){const c=(window.SMC_FX?SMC_FX.accountCurrency():'EUR'),s=c==='EUR'?'€':' '+c;return (v>=0?'+':'')+Number(v).toFixed(2)+s;}
 function store(k,v){try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v));}catch(e){}
  try{if(typeof clSettingsSoon==='function')clSettingsSoon();}catch(e){}
  try{if(window.SMC_BACKUP&&window.SMC_BACKUP.soon)window.SMC_BACKUP.soon();}catch(e){}}
@@ -1390,7 +1395,13 @@ const trades=()=>load(LS.trades,[]);
 const saveTrades=t=>{store(LS.trades,t);cloudTradesSoon();if(typeof stScheduleBg==='function')stScheduleBg();};
 function pnlOf(t,price){
  const d=t.direction==='buy'?1:-1,pips=(price-t.entry)*d/pipSize(t.instrument);
- return{pips:+pips.toFixed(1),dollars:+((price-t.entry)*d*(+t.size||1)*contractSize(t.instrument)).toFixed(2)};
+ const raw=+((price-t.entry)*d*(+t.size||1)*contractSize(t.instrument)).toFixed(2);
+ /* P&L converti en devise du compte (SMC_FX, taux en cache) ; champ « dollars »
+    conservé pour compatibilité du journal existant — sa valeur est désormais
+    dans la devise du compte, tracée dans pnl.currency. */
+ const acct=(window.SMC_FX?SMC_FX.accountCurrency():'EUR'),quote=(window.SMC_FX?SMC_FX.quoteCurrency(t.instrument):null)||acct;
+ if(acct!==quote){const fx=SMC_FX.convert(raw,quote,acct);return{pips:+pips.toFixed(1),dollars:fx.amount,currency:acct,fx:fx.fx};}
+ return{pips:+pips.toFixed(1),dollars:raw,currency:acct};
 }
 function closeTrade(id,result,price){
  const j=trades(),i=j.findIndex(t=>t.id===id);if(i<0)return;
@@ -1657,10 +1668,15 @@ function saveForm(){
 
 /* ═══════════════ TAILLE, RISQUE ET PERTE JOURNALIÈRE ═══════════════ */
 // Taille de contrat : nombre d'unités pour 1 lot (à vérifier chez ton broker pour les indices/synthétiques)
+// Priorité : table éditable smc_contract_sizes (JSON {SYMBOLE:valeur}) > défauts ci-dessous.
 function contractSize(sym){
- if(/XAU/.test(sym))return 100;
- if(/XAG/.test(sym))return 5000;
- if(/^[A-Z]{6}$/.test(sym))return 100000;   // paires forex
+ const s=String(sym||'').trim().toUpperCase();
+ try{const o=JSON.parse(localStorage.getItem('smc_contract_sizes')||'{}');
+  if(o&&Object.prototype.hasOwnProperty.call(o,s)&&Number.isFinite(+o[s])&&+o[s]>0)return +o[s];
+ }catch(e){}
+ if(/XAU/.test(s))return 100;
+ if(/XAG/.test(s))return 5000;
+ if(/^[A-Z]{6}$/.test(s))return 100000;   // paires forex
  return 1;                                   // indices, synthétiques, crypto : à vérifier
 }
 /* ═══════════════ SIGNAUX VALIDES → JOURNAL (scan et analyse) ═══════════════ */
@@ -2027,7 +2043,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v21';
+const APP_SW_CACHE='v22';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -3129,6 +3145,17 @@ const syncWtSym=()=>{
   sel.addEventListener('change',()=>{if(SMC_FX.setAccountCurrency(sel.value)){$('f-cap-cur').textContent=sel.value==='EUR'?'€':sel.value;updateSize();}});
  }
  updateSize();
+ const csTA=$('f-cs');
+ try{const saved=JSON.parse(localStorage.getItem('smc_contract_sizes')||'{}');
+  if(csTA&&!csTA.value)csTA.value=Object.entries(saved).map(([k,v])=>k+'='+v).join('\n');
+ }catch(e){}
+ if($('f-cs-save'))$('f-cs-save').onclick=()=>{
+  const o={};let bad=0;
+  (csTA.value||'').split('\n').forEach(l=>{const m=l.trim().match(/^([^=]+)=(\d+(?:\.\d+)?)$/);
+   if(m)o[m[1].trim().toUpperCase()]=+m[2];else if(l.trim())bad++;});
+  if(bad)return toast(bad+' ligne(s) invalide(s) — format attendu SYMBOLE=valeur','err',5000);
+  store('smc_contract_sizes',o);updateSize();toast('Tailles de contrat enregistrées ✓');
+ };
  $('sync').onclick=async()=>{status('Synchronisation…');await syncPrices();status(null);toast('Prix synchronisés ✓');};
  $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
  $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const ok=await tgSendSignal({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr,rrNum:a.lv.rrNum},'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
