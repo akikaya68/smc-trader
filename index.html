@@ -2027,7 +2027,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v20';
+const APP_SW_CACHE='v21';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -2438,7 +2438,7 @@ function initSettings(){
  $('clear').onclick=()=>{if(!confirm('Effacer toutes les positions ?'))return;store(LS.trades,[]);renderJournal();renderStats();toast('Positions effacées','warn');};
  $('export').onclick=()=>download(JSON.stringify({trades:trades(),exportDate:new Date().toISOString()},null,2),'smc-backup-'+Date.now()+'.json','application/json');
  /* Configuration de l'appareil : export/import fichier local (clés incluses, jamais sur GitHub) */
-const CONFIG_KEYS=['smc_src','smc_wt_url','smc_td_key','smc_telegram','smc_deriv_api','smc_cloud','smc_risk','smc_quality','smc_corr','smc_riskguard','smc_rg_hwm','smc_auto_track','smc_lock_hash'];
+const CONFIG_KEYS=['smc_src','smc_wt_url','smc_td_key','smc_telegram','smc_deriv_api','smc_cloud','smc_risk','smc_quality','smc_corr','smc_riskguard','smc_rg_hwm','smc_auto_track','smc_lock_hash','smc_account_currency','smc_calc_cur','smc_checklist_rules','smc_checklist_on'];
 function collectConfig(){const o={};for(const k of CONFIG_KEYS){try{const v=localStorage.getItem(k);if(v!=null)o[k]=v;}catch(e){}}return o;}
 function applyConfig(cfg){let n=0;for(const k of CONFIG_KEYS){if(cfg[k]===undefined||cfg[k]===null)continue;try{localStorage.setItem(k,String(cfg[k]));n++;}catch(e){}}return n;}
 window.SMC_CONFIG={collect:collectConfig,apply:applyConfig};
@@ -2737,6 +2737,7 @@ function initCalc(){
   /* liste remplie en différé : l'onglet est retiré, le calcul passe en arrière-plan */
   if($('cal-bal'))$('cal-bal').value=load('smc_calc_cap',1000);
   if($('cal-risk'))$('cal-risk').value=load('smc_calc_risk',0.5);
+  if($('cal-cur')){$('cal-cur').value=load('smc_calc_cur',(window.SMC_FX?SMC_FX.accountCurrency():'USD'))||'USD';}
   // source : Deriv (tradecalc) / WellTrade (tradecalc)
   const src=$('cal-source');
   if(src){
@@ -2755,8 +2756,10 @@ function initCalc(){
     const e=$(id);if(e)e.addEventListener('change',()=>{
       if(id==='cal-bal')store('smc_calc_cap',calNum('cal-bal'));
       if(id==='cal-risk')store('smc_calc_risk',calNum('cal-risk'));
+      if(id==='cal-cur')store('smc_calc_cur',$('cal-cur').value||'USD');
     });
   });
+  if($('cal-cur'))$('cal-cur').addEventListener('change',()=>store('smc_calc_cur',$('cal-cur').value||'USD'));
 }
 
 /* SMC_CALC_BG : calcul de position AUTOMATIQUE en arrière-plan.
@@ -2776,7 +2779,7 @@ async function bgCalcForSignal(s){
     const inst=list.find(x=>norm(x.symbol)===norm(s.sym));
     if(!inst)return null;
     const payload={
-      account_currency:'USD', capital, risk_value:riskPct,
+      account_currency:(window.SMC_FX?SMC_FX.accountCurrency():'USD'), capital, risk_value:riskPct,
       side:(s.signal==='ACHAT')?'buy':'sell', entry:+s.en, stop_loss:+s.sl,
       instrument_id:+inst.id, lang:'fr',
     };
