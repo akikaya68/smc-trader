@@ -186,6 +186,33 @@
     return out;
   }
 
+  /* Archivage direct (sans téléchargement) : le screener/cascade fournit les
+     bougies déjà téléchargées — elles rejoignent le jeu figé (fusion par
+     horodatage, dernière bougie ouverte exclue), puis le push Supabase
+     automatique (smc-autodl / SMC_CLOUD_DATASET) les prend en compte. */
+  function store(sym, tf, candles) {
+    try {
+      const closed = (Array.isArray(candles) ? candles : [])
+        .filter((b) => b && Number.isFinite(+b.time) && Number.isFinite(+b.close))
+        .slice(0, -1);
+      if (closed.length < 2) return { ok: false, why: 'série vide ou invalide' };
+      const k = keyOf(sym, tf);
+      const prev = (k in mem) ? mem[k] : ls.get(storeKey(k), null);
+      let added = closed.length, resumed = false, merged = closed;
+      if (prev && Array.isArray(prev) && prev.length) {
+        resumed = true;
+        merged = mergeCandles(prev, closed);
+        added = merged.filter((b) => !prev.some((p) => +p.time === +b.time)).length;
+      }
+      mem[k] = merged;
+      if (!persist(k) && !ls.set(storeKey(k), merged)) return { ok: false, why: 'stockage saturé (IndexedDB indisponible)' };
+      const idx = index();
+      idx[k] = { frozenAt: Date.now(), count: merged.length, first: merged[0].time, last: merged[merged.length - 1].time };
+      ls.set(IDX_KEY, idx);
+      return { ok: true, count: merged.length, added, resumed };
+    } catch (e) { return { ok: false, why: String((e && e.message) || e) }; }
+  }
+
   function has(sym, tf) { return !!index()[keyOf(sym, tf)]; }
   function load(sym, tf) {
     const k = keyOf(sym, tf);
@@ -244,6 +271,6 @@
     return n;
   }
 
-  W.SMC_DATASET = { keyOf, freeze, has, load, get, remove, clear, stats, exportJSON, importFromText };
+  W.SMC_DATASET = { keyOf, freeze, store, has, load, get, remove, clear, stats, exportJSON, importFromText };
   console.info('[SMC] jeu de données figé : ' + stats().length + ' série(s) en stock' + (idb ? ' (IndexedDB)' : ''));
 })();
