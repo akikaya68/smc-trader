@@ -341,8 +341,12 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
       <div class="field"><label for="f-tp">Take Profit</label><input id="f-tp" type="number" step="any"></div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="f-cap">Capital (€)</label><input id="f-cap" type="number" value="100"></div>
+      <div class="field"><label for="f-cap">Capital (<span id="f-cap-cur">€</span>)</label><input id="f-cap" type="number" value="100"></div>
       <div class="field"><label for="f-risk">Risque (%)</label><input id="f-risk" type="number" value="1" step="0.1"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="f-cur">Devise du compte</label><select id="f-cur"></select></div>
+      <div class="field"><label>&nbsp;</label><div class="hint" id="f-cur-hint">Taux de change : BCE (Frankfurter), cache 24 h — sans taux connu, calcul à taux 1 avec avertissement.</div></div>
     </div>
     <div class="hint mono" id="f-size">Renseigne entrée et SL pour calculer la taille.</div>
     <div style="margin-top:8px"><button class="btn ok" id="f-save">💾 Enregistrer</button><button class="btn" id="f-cancel">Annuler</button></div>
@@ -1618,14 +1622,16 @@ function renderStats(){
 function updateSize(){
  const cap=+$('f-cap').value||100,rk=+$('f-risk').value||1,en=+$('f-en').value,sl=+$('f-sl').value,tp=+$('f-tp').value,inst=$('f-inst').value.trim()||'EUR/USD';
  if(!en||!sl||en===sl){$('f-size').textContent='Renseigne entrée et SL pour calculer la taille.';return;}
+ const acct=(window.SMC_FX?SMC_FX.accountCurrency():'EUR'),quote=(window.SMC_FX?SMC_FX.quoteCurrency(inst):null)||acct;
+ const cur=acct==='EUR'?'€':' '+acct;
  const risk=cap*rk/100,pips=Math.abs(en-sl)/pipSize(inst);
  if(window.SMC_SIZING){
-  const r=window.SMC_SIZING.size({balance:cap,riskPct:rk,entry:en,sl,tp:Number.isFinite(tp)&&tp>0?tp:null,contractSize:contractSize(inst)});
+  const r=window.SMC_SIZING.size({balance:cap,riskPct:rk,entry:en,sl,tp:Number.isFinite(tp)&&tp>0?tp:null,contractSize:contractSize(inst),quoteCurrency:quote,accountCurrency:acct});
   if(!r.ok){$('f-size').textContent='⛔ '+r.reasons.join(' · ');return;}
-  $('f-size').textContent=`Risque ${risk.toFixed(2)}€ · ${pips.toFixed(1)} pips · taille ${r.lots.toFixed(2)} lots · perte au SL ${r.lossAtSl.toFixed(2)}€`+(r.rr?` · R/R ${r.rr.toFixed(2)}`:'')+(r.warns.length?' · ⚠️ '+r.warns.join(' · '):'');
+  $('f-size').textContent=`Risque ${risk.toFixed(2)}${cur} · ${pips.toFixed(1)} pips · taille ${r.lots.toFixed(2)} lots · perte au SL ${r.lossAtSl.toFixed(2)}${cur}`+(r.rr?` · R/R ${r.rr.toFixed(2)}`:'')+(r.warns.length?' · ⚠️ '+r.warns.join(' · '):'');
  }else{
   const size=risk/(Math.abs(en-sl)*contractSize(inst));
-  $('f-size').textContent=`Risque ${risk.toFixed(2)}€ · ${pips.toFixed(1)} pips · taille ${size.toFixed(4)} lots`;
+  $('f-size').textContent=`Risque ${risk.toFixed(2)}${cur} · ${pips.toFixed(1)} pips · taille ${size.toFixed(4)} lots`;
  }
 }
 function saveForm(){
@@ -1637,7 +1643,8 @@ function saveForm(){
  if(window.SMC_CHECKLIST&&!window.SMC_CHECKLIST.gate().ok)return toast('Check-list incomplète : '+window.SMC_CHECKLIST.gate().remaining+' règle(s) non cochée(s) — tu peux désactiver l\'obligation dans le formulaire si tu veux passer outre','warn',7000);
  let size;
  if(window.SMC_SIZING){
-  const r=window.SMC_SIZING.size({balance:cap,riskPct:rk,entry:en,sl,tp,contractSize:contractSize(inst)});
+  const acct=(window.SMC_FX?SMC_FX.accountCurrency():'EUR'),quote=(window.SMC_FX?SMC_FX.quoteCurrency(inst):null)||acct;
+  const r=window.SMC_SIZING.size({balance:cap,riskPct:rk,entry:en,sl,tp,contractSize:contractSize(inst),quoteCurrency:quote,accountCurrency:acct});
   if(!r.ok)return toast('Taille refusée : '+r.reasons.join(' · '),'err',6000);
   size=r.lots.toFixed(2);
  }else{
@@ -2020,7 +2027,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v19';
+const APP_SW_CACHE='v20';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -3112,6 +3119,13 @@ const syncWtSym=()=>{
  $('f-cancel').onclick=()=>{$('form').hidden=true;};
  $('f-save').onclick=saveForm;
  ['f-inst','f-en','f-sl','f-cap','f-risk'].forEach(id=>$(id).addEventListener('input',updateSize));
+ if(window.SMC_FX){
+  const sel=$('f-cur');SMC_FX.CURRENCIES.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;sel.appendChild(o);});
+  sel.value=SMC_FX.accountCurrency();
+  $('f-cap-cur').textContent=SMC_FX.accountCurrency()==='EUR'?'€':SMC_FX.accountCurrency();
+  sel.addEventListener('change',()=>{if(SMC_FX.setAccountCurrency(sel.value)){$('f-cap-cur').textContent=sel.value==='EUR'?'€':sel.value;updateSize();}});
+ }
+ updateSize();
  $('sync').onclick=async()=>{status('Synchronisation…');await syncPrices();status(null);toast('Prix synchronisés ✓');};
  $('save-an').onclick=()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const h=load(LS.hist,[]);h.unshift(lastAnalysis);store(LS.hist,h.slice(0,100));toast('Analyse sauvegardée ✓');};
  $('tg-an').onclick=async()=>{if(!lastAnalysis)return toast('Aucune analyse','warn');const a=lastAnalysis;const ok=await tgSendSignal({sym:a.sym,signal:a.signal,en:a.lv.en,sl:a.lv.sl,tp:a.lv.tp,conf:a.conf,rr:a.lv.rr,rrNum:a.lv.rrNum},'analyse');toast(ok?'Signal interactif envoyé sur Telegram ✓':'Telegram non configuré ou en erreur',ok?'ok':'err');};
@@ -3127,6 +3141,7 @@ const syncWtSym=()=>{
 init();
 </script>
 <script src="smc-decide.js"></script>
+<script src="smc-fx.js"></script>
 <script src="smc-sizing.js"></script>
 <script src="smc-levels.js"></script>
 <script src="smc-journal-honest.js"></script>

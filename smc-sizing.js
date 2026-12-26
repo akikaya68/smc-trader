@@ -20,6 +20,12 @@
      La perte réelle au SL est recalculée APRÈS arrondi (elle ne dépasse
      jamais la perte max — l'arrondi ne fait que réduire).
 
+   DEVISES (smc-fx.js) : si quoteCurrency ≠ accountCurrency, la perte par lot
+     et le notionnel sont convertis avec le taux SMC_FX AVANT tout calcul —
+     la perte max est comparée dans la devise du compte. Si le taux n'est pas
+     disponible (hors panier BCE, pas encore téléchargé), un avertissement
+     explicite est émis et le calcul reste à taux 1 (pas de taux inventé).
+
    API : window.SMC_SIZING { size }
    ═══════════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -41,6 +47,18 @@
     const step = Number.isFinite(+o.step) && +o.step > 0 ? +o.step : 0.01;
     const minRR = Number.isFinite(+o.minRR) ? +o.minRR : 0;
 
+    /* Conversion devise cotée → devise du compte (SMC_FX, injectable pour tests). */
+    let fxInfo = null;
+    const acct = String(o.accountCurrency || '').trim().toUpperCase();
+    const quote = String(o.quoteCurrency || '').trim().toUpperCase();
+    if (acct && quote && acct !== quote) {
+      const fxMod = o.fx || W.SMC_FX || null;
+      const r = fxMod && typeof fxMod.rate === 'function' ? fxMod.rate(quote, acct)
+        : { rate: 1, available: false, reason: 'SMC_FX absent', source: 'fallback' };
+      fxInfo = { from: quote, to: acct, rate: r.rate, available: r.available, reason: r.reason || null };
+      if (!r.available) out.warns.push('taux ' + quote + '→' + acct + ' indisponible (' + (r.reason || '?') + ') — calcul à taux 1, vérifie la devise de ton instrument');
+    }
+
     if (!(balance > 0)) { out.reasons.push('capital invalide'); return out; }
     if (!(riskPct > 0 && riskPct <= 100)) { out.reasons.push('risque % invalide'); return out; }
     if (!Number.isFinite(entry) || entry <= 0) { out.reasons.push('entrée manquante'); return out; }
@@ -48,7 +66,8 @@
 
     const riskAmount = balance * riskPct / 100;
     out.riskAmount = +riskAmount.toFixed(2);
-    const riskPerLot = Math.abs(entry - sl) * cs;
+    const fx = fxInfo ? fxInfo.rate : 1;
+    const riskPerLot = Math.abs(entry - sl) * cs * fx;
     out.riskPerLot = +riskPerLot.toFixed(6);
     if (!(riskPerLot > 0)) { out.reasons.push('SL invalide'); return out; }
 
@@ -61,7 +80,7 @@
     const rawLots = riskAmount / riskPerLot;
     let lots = rawLots;
     if (maxPosPct != null) {
-      const posCapLots = (balance * maxPosPct / 100) / (entry * cs);
+      const posCapLots = (balance * maxPosPct / 100) / (entry * cs * fx);
       if (posCapLots < lots) { lots = posCapLots; out.warns.push('taille plafonnée par la limite de position (' + maxPosPct + ' % du capital)'); }
     }
     /* Math.round(×1e6) absorbe les erreurs flottantes du quotient
@@ -74,7 +93,8 @@
     }
     out.lots = +lots.toFixed(4);
     out.lossAtSl = +(out.lots * riskPerLot).toFixed(2);
-    out.valueAtEntry = +(out.lots * entry * cs).toFixed(2);
+    out.valueAtEntry = +(out.lots * entry * cs * fx).toFixed(2);
+    if (fxInfo) out.fx = fxInfo;
     if (out.lossAtSl > riskAmount * 1.001) out.warns.push('perte au SL ' + out.lossAtSl + ' € au-dessus de la cible ' + riskAmount.toFixed(2) + ' €');
     out.ok = true;
     return out;
