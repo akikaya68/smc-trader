@@ -16,7 +16,7 @@
       instrument, ou instrument corrélé dans le même sens), l'envoi est
       refusé — plus un simple avertissement.
 
-   API : window.SMC_RISKGUARD { cfg, status, resetHalt, checkDrawdown }
+   API : window.SMC_RISKGUARD { cfg, status, resetHalt, checkDrawdown, audit }
    ═══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -27,7 +27,7 @@
   const CFG_KEY = 'smc_riskguard';
   const HWM_KEY = 'smc_rg_hwm';
   const HALT_KEY = 'smc_rg_halted';
-  const DEFAULTS = { enabled: true, maxDDPct: 10, blockCorrelated: true };
+  const DEFAULTS = { enabled: true, maxDDPct: 10, blockCorrelated: true, maxTradesPerDay: 6 };
 
   const ls = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -41,6 +41,7 @@
       enabled: raw.enabled !== false,
       blockCorrelated: raw.blockCorrelated !== false,
       maxDDPct: Number.isFinite(maxDDPct) && maxDDPct > 0 && maxDDPct <= 90 ? maxDDPct : DEFAULTS.maxDDPct,
+      maxTradesPerDay: Number.isFinite(+raw.maxTradesPerDay) && +raw.maxTradesPerDay > 0 ? +raw.maxTradesPerDay : DEFAULTS.maxTradesPerDay,
     };
   }
   function saveCfg(c) { ls.set(CFG_KEY, c); }
@@ -103,6 +104,71 @@
     return { ok: true, ddPct, hwm };
   }
 
+  /* ── AUDIT PASS/BLOCK (inspiré de trader-risk, MIT) ───────────────────────
+     Avant : chaque garde-fou renvoyait sa propre phrase, sans vue d'ensemble
+     ni limites CUMULATIVES (des pertes OK une par une mais qui, ensemble,
+     cassent la limite du jour, passaient).
+     audit(signal) renvoie TOUTES les raisons nommées d'un refus :
+       { ok, blocks: [{code, why}], warns: [], shouldHalt }
+     Codes : drawdown_halt, drawdown_total, daily_loss, max_trades, correlated.
+     audit est SANS EFFET DE BORD (ne bloque pas, ne fixe pas le haut de
+     compte) : c'est l'appelant (wrapTgSendSignal) qui applique. */
+  async function audit(signal) {
+    const out = { ok: true, blocks: [], warns: [], shouldHalt: false };
+    const c = cfg();
+    if (!c.enabled) { out.warns.push({ code: 'disabled', why: 'garde-fous désactivés' }); return out; }
+    const halt = ls.get(HALT_KEY, false);
+    if (halt) {
+      out.blocks.push({ code: 'drawdown_halt', why: 'ARRÊT DE SÉCURITÉ actif : drawdown total maximal atteint — reset manuel requis (Réglages)' });
+    } else {
+      const daily = journalAccount();
+      if (daily) {
+        const hwm = ls.get(HWM_KEY, null);
+        if (Number.isFinite(hwm) && hwm > 0) {
+          const ddPct = (hwm - daily.balance) / hwm * 100;
+          if (ddPct >= c.maxDDPct) {
+            out.blocks.push({ code: 'drawdown_total', why: 'drawdown total ' + ddPct.toFixed(1) + '% ≥ limite ' + c.maxDDPct + '%' });
+            out.shouldHalt = true;
+          }
+        } else {
+          out.warns.push({ code: 'hwm_unset', why: 'haut de compte non fixé — fixé au prochain envoi' });
+        }
+        /* LIMITE CUMULATIVE DU JOUR : perte du jour vs dailyMaxPct (Réglages SMC) */
+        let dailyMaxPct = 2;
+        try { const r = JSON.parse(localStorage.getItem('smc_risk')); if (r && Number.isFinite(+r.dailyMaxPct) && +r.dailyMaxPct > 0) dailyMaxPct = +r.dailyMaxPct; } catch (e) { }
+        const dailyLimit = daily.balance * dailyMaxPct / 100;
+        if (daily.pnl < 0 && -daily.pnl >= dailyLimit) {
+          out.blocks.push({ code: 'daily_loss', why: 'perte du jour ' + daily.pnl.toFixed(2) + ' ≥ limite ' + dailyMaxPct + '% (' + dailyLimit.toFixed(2) + ')' });
+        }
+        /* NOMBRE DE TRADES DU JOUR */
+        const maxTrades = Number.isFinite(+c.maxTradesPerDay) && +c.maxTradesPerDay > 0 ? +c.maxTradesPerDay : DEFAULTS.maxTradesPerDay;
+        const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+        let nToday = 0;
+        try {
+          const list = JSON.parse(localStorage.getItem('smc_trades')) || [];
+          for (const t of list) if ((t.openedAt || 0) >= dayStart.getTime()) nToday++;
+        } catch (e) { }
+        if (nToday >= maxTrades) {
+          out.blocks.push({ code: 'max_trades', why: nToday + ' trades déjà ouverts aujourd\'hui ≥ limite ' + maxTrades });
+        }
+      } else {
+        out.warns.push({ code: 'no_account', why: 'journal vide : solde indisponible — limites du jour non vérifiées' });
+      }
+    }
+    if (c.blockCorrelated && W.SMC_CORR && typeof W.SMC_CORR.exposureCheck === 'function'
+        && signal && signal.sym && signal.signal) {
+      try {
+        const ex = await W.SMC_CORR.exposureCheck(signal, W.SMC_CORR.cfg());
+        if (ex && ex.conflicts && ex.conflicts.length) {
+          out.blocks.push({ code: 'correlated', why: 'double une exposition corrélée ouverte (' +
+            ex.conflicts.map((k) => k.s + ' ' + k.dir + (k.same ? ' [même instrument]' : ' ρ=' + (+k.r).toFixed(2))).join(', ') + ')' });
+        }
+      } catch (e) { /* corrélation non calculable : les autres garde-fous s'appliquent */ }
+    }
+    out.ok = out.blocks.length === 0;
+    return out;
+  }
+
   /* Enrobe l'envoi Telegram des signaux : appelé après smc-fixes.js et
      smc-correlation.js, donc voit les signaux qui ont passé leurs filtres. */
   function wrapTgSendSignal() {
@@ -112,24 +178,14 @@
     W.tgSendSignal = async function (s) {
       const c = cfg();
       if (c.enabled) {
-        const dd = await checkDrawdown();
-        if (!dd.ok) {
-          if (typeof W.notify === 'function') W.notify('Garde-fou', dd.why);
-          if (typeof W.toast === 'function') W.toast(dd.why, 'err', 8000);
-          if (W.SMC_JOURNAL) W.SMC_JOURNAL.record(s, { source: 'analyse', sendResult: { ok: false, ambiguous: false, why: dd.why } });
+        const a = await audit(s);
+        if (a.shouldHalt) ls.set(HALT_KEY, true);
+        if (!a.ok) {
+          const why = 'Risque refusé : ' + a.blocks.map((b) => b.why).join(' · ') + '.';
+          if (typeof W.notify === 'function') W.notify('Garde-fou', why);
+          if (typeof W.toast === 'function') W.toast(why, 'err', 8000);
+          if (W.SMC_JOURNAL) W.SMC_JOURNAL.record(s, { source: 'analyse', sendResult: { ok: false, ambiguous: false, why } });
           return false;
-        }
-        if (c.blockCorrelated && W.SMC_CORR && typeof W.SMC_CORR.exposureCheck === 'function' && s && s.sym && s.signal) {
-          try {
-            const ex = await W.SMC_CORR.exposureCheck(s, W.SMC_CORR.cfg());
-            if (ex && ex.conflicts && ex.conflicts.length) {
-              const why = 'Risque refusé : ce signal double une exposition corrélée ouverte (' +
-                ex.conflicts.map((k) => k.s + ' ' + k.dir + (k.same ? ' [même instrument]' : ' ρ=' + (+k.r).toFixed(2))).join(', ') + ').';
-              if (typeof W.toast === 'function') W.toast(why, 'warn', 8000);
-              if (W.SMC_JOURNAL) W.SMC_JOURNAL.record(s, { source: 'analyse', sendResult: { ok: false, ambiguous: false, why } });
-              return false;
-            }
-          } catch (e) { /* corrélation non calculable : les autres garde-fous s'appliquent */ }
         }
       }
       return legacy.apply(this, arguments);
@@ -152,6 +208,7 @@
         <div class="field"><label><input type="checkbox" id="rg-on" ${st.cfg.enabled ? 'checked' : ''}> Activer les garde-fous durs</label></div>
         <div class="field"><label><input type="checkbox" id="rg-corr" ${st.cfg.blockCorrelated ? 'checked' : ''}> Refuser les signaux qui doublent une exposition corrélée</label></div>
         <div class="field"><label for="rg-dd">Drawdown total max (%)</label><input id="rg-dd" type="number" min="1" max="90" step="1" value="${st.cfg.maxDDPct}"></div>
+        <div class="field"><label for="rg-trades">Trades max / jour</label><input id="rg-trades" type="number" min="1" max="50" step="1" value="${st.cfg.maxTradesPerDay}"></div>
         <div class="field"><label>Haut de compte suivi</label><input id="rg-hwm" type="text" readonly value="${st.hwm != null ? Number(st.hwm).toFixed(2) : '— (fixé au premier envoi)'}"></div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
@@ -165,13 +222,15 @@
       const s = status();
       $('rg-state').textContent = s.halted
         ? '⛔ ARRÊT ACTIF : drawdown total maximal atteint. Vérifie ton journal avant de débloquer — déblocage manuel uniquement.'
-        : '✅ Surveil actif — drawdown total depuis le haut de compte bloquera tout envoi automatique au-delà de ' + s.cfg.maxDDPct + '%.';
+        : '✅ Surveil actif — drawdown total au-delà de ' + s.cfg.maxDDPct + '%, perte du jour au-delà de la limite (Réglages SMC) et plus de ' + s.cfg.maxTradesPerDay + ' trades/jour bloquent tout envoi automatique.';
     }
     renderState();
     $('rg-save').addEventListener('click', () => {
       const dd = Number($('rg-dd').value);
       if (!(dd > 0 && dd <= 90)) { if (W.toast) W.toast('Drawdown max : valeur entre 1 et 90', 'err', 4000); return; }
-      saveCfg({ enabled: $('rg-on').checked, blockCorrelated: $('rg-corr').checked, maxDDPct: dd });
+      const tr = Number($('rg-trades').value);
+      if (!(tr > 0 && tr <= 50)) { if (W.toast) W.toast('Trades max / jour : valeur entre 1 et 50', 'err', 4000); return; }
+      saveCfg({ enabled: $('rg-on').checked, blockCorrelated: $('rg-corr').checked, maxDDPct: dd, maxTradesPerDay: tr });
       renderState();
       if (W.toast) W.toast('Garde-fous enregistrés ✓');
     });
@@ -197,6 +256,6 @@
   }
   boot();
 
-  W.SMC_RISKGUARD = { DEFAULTS, cfg, saveCfg, status, resetHalt, resetHwm, checkDrawdown };
+  W.SMC_RISKGUARD = { DEFAULTS, cfg, saveCfg, status, resetHalt, resetHwm, checkDrawdown, audit };
   console.info('[SMC] garde-fous durs : drawdown total ' + cfg().maxDDPct + '% + exposition corrélée ' + (cfg().blockCorrelated ? 'bloquante' : 'en avertissement'));
 })();
