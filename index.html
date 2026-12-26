@@ -318,6 +318,8 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
   <div id="bt-results" hidden></div>
 </section>
 
+<!-- ════════ TIME MACHINE (carte injectée par smc-timemachine.js) ════════ -->
+
 <!-- ════════ JOURNAL ════════ -->
 <section class="panel" id="p-journal">
   <div style="margin-bottom:10px"><button class="btn" id="new-trade">➕ Nouvelle position</button><button class="btn" id="cloud-sync">☁️ Cloud</button>
@@ -2002,7 +2004,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v13';
+const APP_SW_CACHE='v14';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -3121,6 +3123,7 @@ init();
   <script src="smc-dataset.js"></script>
   <script src="smc-backup.js"></script>
   <script src="smc-walkforward.js"></script>
+<script src="smc-timemachine.js"></script>
   <script src="smc-autodl.js"></script>
   <script src="smc-wf-report.js"></script>
   <script src="smc-riskguard.js"></script>
