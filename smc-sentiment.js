@@ -168,6 +168,7 @@
 
   function boot() {
     if (typeof document === 'undefined') return;
+    try { if ((localStorage.getItem('smc_bg_confirm') || 'on') !== 'off') return; } catch (e) { return; }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectCard);
     else injectCard();
   }

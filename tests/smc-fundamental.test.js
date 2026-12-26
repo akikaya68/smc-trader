@@ -76,11 +76,11 @@ test('honnêteté : données périmées neutralisées, < 2 facteurs → INSUFFIC
   assert.equal(b.confidence, 33);
 });
 
-test('honnêteté : EURUSD → non calculé avec raison explicite (taux BCE au lot suivant)', () => {
+test('biais forex : EURUSD calculé (conviction USD 2/3 facteurs du payload métaux → NEUTRAL)', () => {
   const F = makeFund({});
   const b = F.biasOf('EUR/USD', payload());
-  assert.equal(b.bias, 'INSUFFICIENT_DATA');
-  assert.ok(b.reason.includes('BCE'));
+  assert.equal(b.bias, 'NEUTRAL');
+  assert.equal(b.confidence, 67, '2 facteurs FRED disponibles sur 3 (pas de FEDFUNDS)');
 });
 
 test('loadData : passe par le pont configuré et met en cache ; sans pont → erreur claire', async () => {
@@ -102,7 +102,7 @@ test('loadData : passe par le pont configuré et met en cache ; sans pont → er
 
 test('carte UI : injectée dans p-analyze, refresh rend les faits et le biais', async () => {
   const app = require('./helpers/app.js');
-  const a = app.buildApp();
+  const a = app.buildApp({ storage: { smc_bg_confirm: 'off' } });
   const card = a.doc.getElementById('fund-card');
   assert.ok(card, 'carte FIE présente');
   assert.ok(a.doc.getElementById('fund-run'));

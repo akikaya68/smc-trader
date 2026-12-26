@@ -102,7 +102,7 @@ test('loadData : pont puis cache ; sans pont → erreur claire', async () => {
 
 test('carte UI : injectée après la carte FIE, refresh rend régime + explications', async () => {
   const app = require('./helpers/app.js');
-  const a = app.buildApp();
+  const a = app.buildApp({ storage: { smc_bg_confirm: 'off' } });
   await a.flush();
   assert.deepEqual(a.bootErrors, []);
   assert.ok(a.doc.getElementById('sent-card'), 'carte MSIE présente');
