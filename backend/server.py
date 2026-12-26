@@ -6,11 +6,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from bridge import BridgeError
+import news as news_mod
 
 MAX_BODY = 0  # aucun corps attendu : GET uniquement
 
 
-def make_handler(bridge, origins=()):
+def make_handler(bridge, origins=(), news=None):
     allowed = {str(o).strip().rstrip('/') for o in origins if str(o).strip()}
 
     class BridgeHandler(BaseHTTPRequestHandler):
@@ -44,7 +45,21 @@ def make_handler(bridge, origins=()):
             u = urlparse(self.path)
             if u.path == '/api/health':
                 self._json(200, {'ok': True, 'source': 'welltrade-mt5',
-                                 'read_only': True, 'endpoints': ['/api/health', '/api/candles']})
+                                 'read_only': True,
+                                 'endpoints': ['/api/health', '/api/candles', '/api/news']})
+                return
+            if u.path == '/api/news':
+                q = parse_qs(u.query)
+                currencies = (q.get('currencies') or [''])[0].split(',')
+                impacts = (q.get('impact') or [''])[0].split(',')
+                limit = (q.get('limit') or ['60'])[0]
+                try:
+                    evs = (news or news_mod).events()
+                except Exception as e:
+                    self._json(502, {'error': 'calendrier indisponible : %s' % e})
+                    return
+                self._json(200, {'count': len(evs),
+                                 'events': news_mod.filter_events(evs, currencies, impacts, limit)})
                 return
             if u.path == '/api/candles':
                 q = parse_qs(u.query)
@@ -62,7 +77,7 @@ def make_handler(bridge, origins=()):
                 self._json(200, {'symbol': symbol, 'tf': tf.upper(),
                                  'count': len(candles), 'candles': candles})
                 return
-            self._json(404, {'error': 'endpoint inconnu (endpoints : /api/health, /api/candles)'})
+            self._json(404, {'error': 'endpoint inconnu (endpoints : /api/health, /api/candles, /api/news)'})
 
         def log_message(self, fmt, *args):
             pass
@@ -70,5 +85,5 @@ def make_handler(bridge, origins=()):
     return BridgeHandler
 
 
-def make_server(bridge, host, port, origins=()):
-    return ThreadingHTTPServer((host, port), make_handler(bridge, origins))
+def make_server(bridge, host, port, origins=(), news=None):
+    return ThreadingHTTPServer((host, port), make_handler(bridge, origins, news))
