@@ -313,7 +313,7 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
       <div class="field"><label for="bt-rr">R/R minimum (1:x)</label><input id="bt-rr" type="number" value="2" min="1" step="0.5"></div>
     </div>
     <button class="btn primary" id="bt-run">▶️ Lancer le backtest</button>
-    <p class="hint">Source : Deriv (public). Warm-up de 50 bougies, un seul trade ouvert à la fois, entrée à l'open de la bougie suivante. Si SL et TP sont touchés dans la même bougie, le SL est compté en premier (hypothèse prudente). Clôture forcée à la dernière bougie. En mode Famille ou Groupe, chaque instrument part avec sa propre balance, et la courbe combinée additionne les P&L.</p>
+    <p class="hint">Source : routage automatique selon les Réglages — en mode Mix, chaque instrument est servi par SA source (les synthétiques Welltrade par le pont MT5, tout le reste par Deriv public). Warm-up de 60 bougies, un seul trade ouvert à la fois. Entrée : ordre limite au retest de la zone SMC (Order Block), posée seulement si le prix est encore du bon côté — annulée après 24 bougies sans retest, ou si le SL de zone est touché avant remplissage. Si SL et TP sont touchés dans la même bougie, le SL est compté en premier (hypothèse prudente). Clôture forcée à la dernière bougie. En mode Famille ou Groupe, chaque instrument part avec sa propre balance, et la courbe combinée additionne les P&L.</p>
   </div>
   <div id="bt-results" hidden></div>
 </section>
@@ -2043,7 +2043,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v30';
+const APP_SW_CACHE='v31';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
