@@ -214,6 +214,8 @@
       let names = [];
       if (src && src.options && src.options.length) {
         names = Array.from(src.options).map((o) => o.value || o.textContent).filter(Boolean);
+      } else if (typeof SYMBOLS !== 'undefined' && SYMBOLS) {
+        names = Object.values(SYMBOLS).flat();
       } else if (W.SYMBOLS && typeof W.SYMBOLS === 'object') {
         names = Object.values(W.SYMBOLS).flat();
       }
