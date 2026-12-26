@@ -1633,6 +1633,7 @@ function saveForm(){
  if(!inst||!en||!sl||!tp)return toast('Remplis tous les champs','warn');
  if(dir==='buy'&&!(sl<en&&en<tp))return toast('Achat : SL < Entrée < TP','err');
  if(dir==='sell'&&!(tp<en&&en<sl))return toast('Vente : TP < Entrée < SL','err');
+ if(window.SMC_CHECKLIST&&!window.SMC_CHECKLIST.gate().ok)return toast('Check-list incomplète : '+window.SMC_CHECKLIST.gate().remaining+' règle(s) non cochée(s) — tu peux désactiver l\'obligation dans le formulaire si tu veux passer outre','warn',7000);
  let size;
  if(window.SMC_SIZING){
   const r=window.SMC_SIZING.size({balance:cap,riskPct:rk,entry:en,sl,tp,contractSize:contractSize(inst)});
@@ -1642,7 +1643,7 @@ function saveForm(){
   size=(cap*rk/100/(Math.abs(en-sl)*contractSize(inst))).toFixed(4);
  }
  const j=trades();j.unshift({id:Date.now()+Math.random(),instrument:inst,direction:dir,entry:en,sl,tp,size,capital:cap,risk:rk,status:'open',beMoved:false,openedAt:Date.now()});
- saveTrades(j);$('form').hidden=true;['f-inst','f-en','f-sl','f-tp'].forEach(i=>$(i).value='');
+ saveTrades(j);$('form').hidden=true;['f-inst','f-en','f-sl','f-tp'].forEach(i=>$(i).value='');if(window.SMC_CHECKLIST)window.SMC_CHECKLIST.reset();
  renderJournal();toast('Position enregistrée ✓');
 }
 
@@ -2018,7 +2019,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v17';
+const APP_SW_CACHE='v18';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -3142,6 +3143,7 @@ init();
 <script src="smc-news.js"></script>
 <script src="smc-strength.js"></script>
 <script src="smc-pivots.js"></script>
+<script src="smc-checklist.js"></script>
   <script src="smc-autodl.js"></script>
   <script src="smc-wf-report.js"></script>
   <script src="smc-riskguard.js"></script>
