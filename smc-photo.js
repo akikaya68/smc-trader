@@ -204,17 +204,29 @@
   function applyResult(i) {
     const r = lastResults[i];
     if (!r || !r.symbol) return null;
-    const wt = document.getElementById('an-wt-symbol');
-    const ph = document.getElementById('ph-symbol');
-    if (wt) wt.value = r.symbol.symbol;
-    if (ph) ph.value = r.symbol.symbol;
+    const sym = r.symbol.symbol;
+    const isWt = typeof WT_SYMBOLS !== 'undefined' && WT_SYMBOLS && WT_SYMBOLS.indexOf(sym) >= 0;
+    if (isWt) {
+      const wt = document.getElementById('an-wt-symbol');
+      if (wt) wt.value = sym;
+    } else {
+      const sel = document.getElementById('symbol');
+      if (sel && sel.options) {
+        const opt = Array.prototype.find.call(sel.options, (o) => (o.value || o.textContent) === sym);
+        if (opt) sel.value = opt.value || opt.textContent;
+      }
+    }
     const mtf = r.tf ? tfToMtf(r.tf) : null;
     if (mtf) { const sel = document.getElementById('mtf'); if (sel) sel.value = mtf; }
+    try {
+      const btn = document.querySelector('nav button[data-p="analyze"]');
+      if (btn && btn.click) btn.click();
+    } catch (e) { }
     const out = document.getElementById('phl-out');
     if (out) out.insertAdjacentHTML('afterbegin',
-      '<div class="hint">✅ « ' + esc(r.symbol.symbol) + ' »' + (r.tf ? ' (' + esc(r.tf) + ')' : '')
+      '<div class="hint">✅ « ' + esc(sym) + ' »' + (r.tf ? ' (' + esc(r.tf) + ')' : '')
       + ' prérempli — le moteur SMC local calcule maintenant sur les bougies réelles dans l\'onglet Analyse.</div>');
-    return { symbol: r.symbol.symbol, tf: r.tf, mtf };
+    return { symbol: sym, tf: r.tf, mtf };
   }
 
   let lastResults = [];
@@ -234,5 +246,6 @@
     else boot();
   }
 
-  W.SMC_PHOTO = { norm, extractTf, levenshtein, matchSymbol, readMeta, tfToMtf, readImage, identify, applyResult, COMMON };
+  W.SMC_PHOTO = { norm, extractTf, levenshtein, matchSymbol, readMeta, tfToMtf, readImage, identify, applyResult, COMMON,
+    __setLastResults: (rs) => { lastResults = rs || []; } };
 })();
