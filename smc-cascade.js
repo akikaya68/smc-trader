@@ -170,6 +170,9 @@
       }
     } catch (e) { /* corrélation indisponible : les autres filtres s'appliquent */ }
     const CFG = W.AGNES_CONFIG, E = W.AGNES_ENGINE;
+    if (E && typeof E.riskPreCheck === 'function') {
+      try { if (await E.riskPreCheck(sig, src)) { out.validated = false; out.why = 'risque refusé (RiskGuard)'; return out; } } catch (e) { /* garde-fou indisponible : les autres filtres s'appliquent */ }
+    }
     const gateOn = CFG && CFG.cfg().gateTelegram !== false;
     if (gateOn && CFG.hasKey() && CFG.canCall().ok && E) {
       let rec = null;

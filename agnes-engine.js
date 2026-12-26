@@ -224,6 +224,30 @@
     return { blocked: false, rec };
   }
 
+  /* M4 (audit 26/12) : le garde-fou risque (SMC_RISKGUARD) passe AVANT l'appel
+     Agnes — un signal que les limites du jour refusent ne dépense pas de quota.
+     Renvoie true si l'envoi est refusé (toast + notification + journal faits ici).
+     Sans effet de bord sinon : l'enrobage tgSendSignal re-vérifie (idempotent). */
+  async function riskPreCheck(s, source) {
+    const RG = W.SMC_RISKGUARD;
+    if (!RG || typeof RG.audit !== 'function' || !s) return false;
+    let ra = null;
+    try { ra = await RG.audit(s); } catch (e) { return false; }
+    if (ra && ra.shouldHalt && typeof RG.checkDrawdown === 'function') {
+      try { await RG.checkDrawdown(); } catch (e) { /* persistance du halt */ }
+    }
+    if (ra && !ra.ok) {
+      const why = 'Risque refusé : ' + ra.blocks.map((b) => b.why).join(' · ') + '.';
+      if (typeof W.toast === 'function') W.toast('⛔ ' + why, 'err', 8000);
+      if (typeof W.notify === 'function') W.notify('Garde-fou', why);
+      if (W.SMC_JOURNAL && typeof W.SMC_JOURNAL.record === 'function') {
+        try { W.SMC_JOURNAL.record(s, { source: source || 'analyse', sendResult: { ok: false, ambiguous: false, why } }); } catch (e) { }
+      }
+      return true;
+    }
+    return false;
+  }
+
   function blockSignal(s, source, why) {
     const msg = '⛔ ' + why;
     if (typeof W.toast === 'function') W.toast(msg, 'warn', 8000);
@@ -299,6 +323,7 @@
         blockSignal(s, source, 'Corrélation : confirmation contredite — signal non envoyé');
         return;
       }
+      if (await riskPreCheck(s, source)) return;
       if (gating && CFG && CFG.hasKey() && CFG.canCall().ok) {
         const g = await gateSend(s, ctx, source);
         if (g.blocked) return;
@@ -316,6 +341,6 @@
   }
   boot();
 
-  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, buildWFPayload, auditSignal, auditCorrelation, auditWalkForward, request, verdictAllows, gateSend, blockSignal, analyses, stats, tgBlock, clearHistory };
+  W.AGNES_ENGINE = { STORE, CAP, buildSignalPayload, buildWFPayload, auditSignal, auditCorrelation, auditWalkForward, request, verdictAllows, gateSend, riskPreCheck, blockSignal, analyses, stats, tgBlock, clearHistory };
   console.info('[AGNES] moteur consultatif prêt — aucun accès aux ordres, jamais bloquant, garde-fou d\'envoi Telegram : ' + (W.AGNES_CONFIG && W.AGNES_CONFIG.cfg().gateTelegram !== false ? 'actif' : 'désactivé'));
 })();
