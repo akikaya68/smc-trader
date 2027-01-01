@@ -121,6 +121,22 @@ test('market ticks update the active candle and start a new timeframe candle', (
   assert.equal(chart.updateMarketPrice(101, 899), false, 'ignore les ticks antérieurs à la bougie active');
 });
 
+test('live ticks update the displayed price and connection status without rerunning SMC analysis', () => {
+  const meta = { textContent: '' };
+  const document = { getElementById: (id) => id === 'smc-chart-meta' ? meta : null };
+  const window = {};
+  const chart = loadChart({ document, window });
+  const entry = { _c: [{ time: 300, open: 10, high: 11, low: 9, close: 10 }] };
+  const analysis = { res: { M5: entry }, levels: {}, price: 10, symbol: 'Step Index' };
+  chart.render(analysis);
+
+  chart.setMarketStatus('Flux Deriv en direct');
+  assert.equal(chart.updateMarketPrice(10.25, 601), true);
+  assert.match(meta.textContent, /Cours 10\.25/);
+  assert.match(meta.textContent, /Flux Deriv en direct/);
+  assert.equal(analysis.syn, undefined, 'tick update does not create or recalculate a signal');
+});
+
 test('timeframe selection loads and displays candles from the chart market source', async () => {
   const meta = { textContent: '' };
   const document = { getElementById: (id) => id === 'smc-chart-meta' ? meta : null };

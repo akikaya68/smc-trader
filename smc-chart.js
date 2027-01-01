@@ -550,7 +550,9 @@
     const tbody = W.document && W.document.getElementById('smc-concept-rows');
     if (rows) renderConcepts(rows, tbody);
     const meta = W.document && W.document.getElementById('smc-chart-meta');
-    if (meta) meta.textContent = (data.symbol || '—') + ' · ' + chartTf + ' · ' + candlesFor(chartEntry()).length + ' bougies · ' + (data.syn && data.syn.signal || '—') + (marketStatus ? ' · ' + marketStatus : '');
+    if (meta) meta.textContent = (data.symbol || '—') + ' · ' + chartTf + ' · ' + candlesFor(chartEntry()).length
+      + ' bougies · Cours ' + price(data.price) + ' · ' + (data.syn && data.syn.signal || '—')
+      + (marketStatus ? ' · ' + marketStatus : '');
     const timeframe = W.document && W.document.getElementById('smc-chart-timeframe');
     if (timeframe && timeframe.value !== chartTf) timeframe.value = chartTf;
     bindControls();

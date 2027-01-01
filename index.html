@@ -272,7 +272,7 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
         <button type="button" class="btn" data-chart-action="clear">Effacer dessins</button>
       </div>
       <div class="chart" style="height:320px"><canvas id="smc-analysis-chart" aria-label="Graphique en chandeliers avec concepts SMC"></canvas></div>
-      <p class="hint">Molette : zoom · glisser : déplacer ou tracer · survol : OHLC. IFVG et BB sont confirmés par clôture au-delà de la zone, pas par une simple mèche. Les dessins sont sauvegardés sur cet appareil.</p>
+      <p class="hint">Cours et bougie en cours actualisés automatiquement. L’analyse SMC et les niveaux restent ceux de la dernière analyse manuelle; aucun nouveau signal n’est créé automatiquement. Molette : zoom · glisser : déplacer ou tracer · survol : OHLC. IFVG et BB sont confirmés par clôture au-delà de la zone, pas par une simple mèche. Les dessins sont sauvegardés sur cet appareil.</p>
     </div>
     <div class="card"><h2>Tableau des concepts SMC détectés</h2>
       <div class="scroll"><table class="tbl"><thead><tr><th>Timeframe</th><th>Concept</th><th>Nom affiché</th><th>Détail / niveau</th></tr></thead>
@@ -739,7 +739,7 @@ function derivConnect(){
   let ws;
   try{ws=new WebSocket(DERIV_WS);}catch(e){D.connecting=false;conn('err','Erreur Deriv');return resolve(false);}
   D.ws=ws;
-  ws.onopen=()=>{if(D.ws!==ws)return;D.open=true;D.connecting=false;conn('ok','Deriv · prêt');if(D.chartTicks.size&&window.SMC_CHART)window.SMC_CHART.setMarketStatus('Flux Deriv reconnecté');resolve(true);loadDerivSymbols();subscribeDerivTicks();};
+  ws.onopen=()=>{if(D.ws!==ws)return;D.open=true;D.connecting=false;conn('ok','Deriv · prêt');if(D.chartTicks.size&&window.SMC_CHART){chartMarketHasTick=false;window.SMC_CHART.setMarketStatus('Deriv · attente du premier cours');}resolve(true);loadDerivSymbols();subscribeDerivTicks();};
   ws.onmessage=ev=>{
    let m;try{m=JSON.parse(ev.data);}catch(e){return;}
    if(m.req_id&&D.pending.has(m.req_id)){const p=D.pending.get(m.req_id);D.pending.delete(m.req_id);m.error?p.rej(new Error(m.error.message)):p.res(m);}
@@ -749,8 +749,8 @@ function derivConnect(){
     if(D.chartTicks.has(m.tick.symbol))D.chartTicks.get(m.tick.symbol)(quote,m.tick.epoch);
    }
   };
-  ws.onerror=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();rejectDerivRequests('Connexion Deriv interrompue');conn('err','Erreur Deriv');if(D.chartTicks.size&&window.SMC_CHART)window.SMC_CHART.setMarketStatus('Flux Deriv interrompu · reconnexion…');resolve(false);};
-  ws.onclose=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();rejectDerivRequests('Connexion Deriv interrompue');conn('err','Deriv déconnecté');if(D.chartTicks.size&&window.SMC_CHART)window.SMC_CHART.setMarketStatus('Flux Deriv interrompu · reconnexion…');clearTimeout(D.timer);D.timer=setTimeout(()=>derivConnect(),5000);resolve(false);};
+  ws.onerror=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();chartMarketHasTick=false;rejectDerivRequests('Connexion Deriv interrompue');conn('err','Erreur Deriv');if(D.chartTicks.size&&window.SMC_CHART)window.SMC_CHART.setMarketStatus('Flux Deriv interrompu · reconnexion…');resolve(false);};
+  ws.onclose=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();chartMarketHasTick=false;rejectDerivRequests('Connexion Deriv interrompue');conn('err','Deriv déconnecté');if(D.chartTicks.size&&window.SMC_CHART)window.SMC_CHART.setMarketStatus('Flux Deriv interrompu · reconnexion…');clearTimeout(D.timer);D.timer=setTimeout(()=>derivConnect(),5000);resolve(false);};
  });
 }
 function rejectDerivRequests(message){
@@ -998,9 +998,10 @@ async function ensureSource(src){
  if(src==='mix'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
  if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
 }
-let chartMarketGeneration=0,chartMarketTimer=null,chartTickSymbol=null;
+let chartMarketGeneration=0,chartMarketTimer=null,chartTickSymbol=null,chartMarketHasTick=false;
 function stopChartMarket(){
  chartMarketGeneration++;
+ chartMarketHasTick=false;
  if(chartMarketTimer){clearInterval(chartMarketTimer);chartMarketTimer=null;}
  if(chartTickSymbol){
   const code=chartTickSymbol;chartTickSymbol=null;D.chartTicks.delete(code);
@@ -1021,11 +1022,12 @@ function startChartMarket(source,symbol){
   chartTickSymbol=code;
   D.chartTicks.set(code,(price,epoch)=>{
    if(generation!==chartMarketGeneration)return;
+   if(!chartMarketHasTick){chartMarketHasTick=true;window.SMC_CHART.setMarketStatus('Flux Deriv en direct');}
    window.SMC_CHART.updateMarketPrice(price,epoch);
   });
   derivConnect().then(ok=>{
    if(generation!==chartMarketGeneration)return;
-   if(ok){subscribeDerivTick(code);window.SMC_CHART.setMarketStatus('Flux Deriv en direct');}
+   if(ok){subscribeDerivTick(code);window.SMC_CHART.setMarketStatus('Deriv · attente du premier cours');}
    else window.SMC_CHART.setMarketStatus('Flux Deriv indisponible · reconnexion…');
   });
   return;
@@ -2139,7 +2141,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v38';
+const APP_SW_CACHE='v39';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
