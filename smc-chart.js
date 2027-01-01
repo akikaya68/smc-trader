@@ -338,20 +338,45 @@
       g.fillStyle = colors.text; g.fillText(price(val), width - 5, py);
     }
 
-    function band(items, fill, label, startAt) {
-      for (const item of (items || []).slice(-3)) {
+    const zoneLabels = [];
+    function band(items, fill, label) {
+      const sourceCandles = entry && Array.isArray(entry._c) ? entry._c : [];
+      const closedCount = candles.length - (entry && entry._liveCandle ? 1 : 0);
+      const indexOffset = Math.max(0, sourceCandles.length - closedCount);
+      for (const item of (items || []).slice(-2)) {
         const low = num(item.bottom), high = num(item.top);
         if (low == null || high == null || low < min || high > max || high <= low) continue;
         const py = y(high), ph = Math.max(1, y(low) - py);
-        g.fillStyle = fill; g.fillRect(startAt, py, margin.left + plotW - startAt, ph);
-        g.fillStyle = colors.text; g.textAlign = 'left'; g.textBaseline = 'top';
-        g.fillText(label, startAt + 3, py + 2);
+        const rawIndex = num(item.brokenIndex != null ? item.brokenIndex : item.index);
+        const zoneIndex = rawIndex == null ? null : rawIndex - indexOffset;
+        const zoneX = zoneIndex == null ? margin.left + plotW * 0.68
+          : zoneIndex < start ? margin.left : zoneIndex > end ? null : x(zoneIndex);
+        if (zoneX == null) continue;
+        g.fillStyle = fill; g.fillRect(zoneX, py, margin.left + plotW - zoneX, ph);
+        zoneLabels.push({ label, x: zoneX + 3, py, ph, fill });
       }
     }
-    band(entry && entry.obs, colors.ob, 'OB', margin.left + plotW * 0.72);
-    band(entry && entry.fvgs, colors.fvg, 'FVG', margin.left + plotW * 0.78);
-    band(entry && entry.breakers, colors.bb, 'BB', margin.left + plotW * 0.68);
-    band(entry && entry.ifvgs, colors.ifvg, 'IFVG', margin.left + plotW * 0.74);
+    band(entry && entry.obs, colors.ob, 'OB');
+    band(entry && entry.fvgs, colors.fvg, 'FVG');
+    band(entry && entry.breakers, colors.bb, 'BB');
+    band(entry && entry.ifvgs, colors.ifvg, 'IFVG');
+    zoneLabels.sort((a, b) => a.py - b.py || a.x - b.x);
+    const placedZoneLabels = [];
+    for (const item of zoneLabels) {
+      g.font = '10px sans-serif';
+      const textWidth = g.measureText(item.label).width;
+      const labelX = Math.min(item.x, margin.left + plotW - textWidth - 4);
+      const candidates = [item.py + 2, item.py - 12, item.py + 14, item.py - 24, item.py + 26];
+      const labelY = candidates.find((candidate) => candidate >= margin.top && candidate + 11 <= margin.top + plotH
+        && !placedZoneLabels.some((placed) => labelX < placed.x + placed.width + 3
+          && labelX + textWidth + 3 > placed.x && candidate < placed.y + 12 && candidate + 11 > placed.y));
+      if (labelY == null) continue;
+      placedZoneLabels.push({ x: labelX, y: labelY, width: textWidth });
+      g.fillStyle = dark ? '#11141a' : '#ffffff';
+      g.fillRect(labelX - 2, labelY - 1, textWidth + 5, 12);
+      g.fillStyle = colors.text; g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillText(item.label, labelX, labelY);
+    }
 
     const bodyW = Math.max(1, Math.min(12, step * 0.68));
     visible.forEach((c, relativeIndex) => {
@@ -382,7 +407,7 @@
       labels.push({ label, py, color });
     }
     labels.sort((a, b) => a.py - b.py);
-    const labelGap = 12;
+    const labelGap = 16;
     labels.forEach((item, i) => {
       item.labelY = i ? Math.max(item.py, labels[i - 1].labelY + labelGap) : item.py;
     });
@@ -398,6 +423,10 @@
       g.fillStyle = dark ? '#11141a' : '#ffffff';
       g.fillRect(textX - textWidth - 3, item.labelY - 6, textWidth + 6, 12);
       g.fillStyle = item.color;
+      if (Math.abs(item.labelY - item.py) > 2) {
+        g.beginPath(); g.moveTo(margin.left + plotW - 1, item.py);
+        g.lineTo(margin.left + plotW - 1, item.labelY); g.stroke();
+      }
       g.fillText(item.label, textX, item.labelY);
     }
 
@@ -447,12 +476,31 @@
     if (draft) drawAnnotation(draft, true);
 
     const events = entry && entry.st && Array.isArray(entry.st.events) ? entry.st.events.slice(-4) : [];
+    const closedVisibleCount = candles.length - (entry && entry._liveCandle ? 1 : 0);
+    const eventOffset = Math.max(0, (entry && entry._c ? entry._c.length : closedVisibleCount) - closedVisibleCount);
+    const eventLabels = [];
     for (const ev of events) {
-      const idx = Number(ev.index) - Math.max(0, (entry._c || []).length - visible.length) + start;
+      const idx = Number(ev.index) - eventOffset;
       if (!Number.isFinite(idx) || idx < start || idx > end || num(ev.price) == null || ev.price < min || ev.price > max) continue;
-      g.fillStyle = ev.dir === 'bull' ? colors.bull : colors.bear;
-      g.textAlign = 'center'; g.textBaseline = 'bottom';
-      g.fillText(ev.type, x(idx), y(ev.price) - 4);
+      const label = String(ev.type || '');
+      const labelX = x(idx), targetY = y(ev.price) - 8;
+      g.font = '10px sans-serif';
+      const textWidth = g.measureText(label).width;
+      const candidates = [targetY, targetY - 14, targetY + 14, targetY - 28, targetY + 28];
+      const labelY = candidates.find((candidate) => candidate >= margin.top + 6 && candidate <= margin.top + plotH - 6
+        && !eventLabels.some((placed) => Math.abs(labelX - placed.x) < (textWidth + placed.width) / 2 + 4
+          && Math.abs(candidate - placed.y) < 14));
+      if (labelY == null) continue;
+      eventLabels.push({ x: labelX, y: labelY, width: textWidth });
+      const eventColor = ev.dir === 'bull' ? colors.bull : colors.bear;
+      if (Math.abs(labelY - targetY) > 2) {
+        g.strokeStyle = eventColor; g.beginPath();
+        g.moveTo(labelX, y(ev.price)); g.lineTo(labelX, labelY); g.stroke();
+      }
+      g.fillStyle = dark ? '#11141a' : '#ffffff';
+      g.fillRect(labelX - textWidth / 2 - 3, labelY - 6, textWidth + 6, 12);
+      g.fillStyle = eventColor; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(label, labelX, labelY);
     }
 
     if (crosshair && crosshair.x >= margin.left && crosshair.x <= margin.left + plotW
@@ -473,7 +521,10 @@
     [0.05, 0.5, 0.95].forEach((p) => {
       const c = visible[Math.min(visible.length - 1, Math.floor((visible.length - 1) * p))];
       const date = c.time ? new Date(+c.time * 1000) : null;
-      g.fillText(date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : '', margin.left + plotW * p, height - margin.bottom + 7);
+      const label = !date || Number.isNaN(date.getTime()) ? '' : timeframe === 'D1'
+        ? date.toLocaleDateString('fr-FR')
+        : date.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      g.fillText(label, margin.left + plotW * p, height - margin.bottom + 7);
     });
   }
 

@@ -68,6 +68,44 @@ test('draw renders candle wicks, bodies and levels on a canvas', () => {
   assert.ok(calls.some((c) => c[0] === 'text' && c[1] === 'Entrée'), 'niveau d’entrée identifié');
 });
 
+test('SMC zones start at their source candle and M15 axis labels include time', () => {
+  const calls = [];
+  const g = new Proxy({}, {
+    get(_target, key) {
+      if (key === 'setLineDash') return () => {};
+      if (key === 'measureText') return (text) => ({ width: String(text).length * 6 });
+      if (key === 'fillText' || key === 'fillRect') return (...args) => calls.push([key, ...args]);
+      return () => {};
+    },
+    set() { return true; },
+  });
+  const canvas = {
+    width: 0, height: 0, getBoundingClientRect: () => ({ width: 500, height: 300 }),
+    getContext: () => g,
+  };
+  const chart = loadChart({ window: { devicePixelRatio: 1, document: { body: { classList: { contains: () => true } } } } });
+  const candles = Array.from({ length: 10 }, (_, i) => ({
+    time: 1704067200 + i * 900, open: 10, high: 11, low: 9, close: 10,
+  }));
+  chart.draw(canvas, candles, {
+    _c: candles, obs: [{ type: 'bull', bottom: 9.5, top: 9.8, index: 2 }],
+    pd: { low: 9, high: 11, eq: 10 }, st: { events: [{ type: 'BOS', dir: 'bull', price: 10, index: 2 }] },
+  }, { en: 10, sl: 9.99, tp: 10.01 }, 10, 'M15');
+
+  const expectedZoneX = 8 + (422 / 10) * 2.5;
+  assert.ok(calls.some((call) => call[0] === 'fillRect' && Math.abs(call[1] - expectedZoneX) < 0.01),
+    'OB starts at its source candle, not in a fixed right-side strip');
+  assert.ok(calls.some((call) => call[0] === 'fillText' && call[1] === 'BOS'
+    && Math.abs(call[2] - expectedZoneX) < 0.01), 'structure label aligns with its source candle');
+  assert.ok(calls.some((call) => call[0] === 'fillText' && /\d{2}:\d{2}/.test(call[1])),
+    'intraday axis labels include time');
+  const levelYs = calls.filter((call) => call[0] === 'fillText'
+    && ['Entrée', 'Stop Loss', 'Take Profit', 'Équilibre', 'Prix actuel'].includes(call[1]))
+    .map((call) => call[3]).sort((a, b) => a - b);
+  assert.ok(levelYs.every((value, index) => index === 0 || value - levelYs[index - 1] >= 15),
+    'nearby price labels are vertically separated');
+});
+
 test('market ticks update the active candle and start a new timeframe candle', () => {
   const chart = loadChart({ document: { getElementById: () => null }, window: {} });
   const entry = {

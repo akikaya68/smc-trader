@@ -851,7 +851,7 @@ async function derivCandles(symbol,tf,count){
    if(seen.size===before)break;
    if(seen.size>=count)break;
    end=String(Math.min(...r.candles.map(c=>c.epoch))-gran);
-   status('Chargement '+symbol+' '+tf+' : '+seen.size+' bougies…');
+   status('Téléchargement des bougies marché · '+symbol+' '+tf+' : '+seen.size+'…');
   }
   if(seen.size<2)throw new Error('Pas de bougies pour '+symbol);
   const out=[...seen.values()].sort((a,b)=>a.time-b.time).slice(-count);
@@ -2139,7 +2139,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v37';
+const APP_SW_CACHE='v38';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
