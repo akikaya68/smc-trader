@@ -95,24 +95,24 @@ test('openFvg : un FVG comblé (prix retombé en dessous) n\'est plus jamais sé
   assert.equal(L.openFvg(c, 'buy'), null, 'FVG haussier traversé vers le bas = mitigé = invalide');
 });
 
-test('fvgs() inline : garde les FVG actifs (prix au-dessus du gap haussier) et jette les comblés', () => {
-  const fvgs = new Function('return (' + extractInlineFn('fvgs') + ')')();
+test('fvgState() inline : garde les FVG actifs et exclut ceux traversés', () => {
+  const fvgState = new Function('return (' + extractInlineFn('fvgState') + ')')();
   const actif = [
     { time: 0, open: 99.5, high: 100, low: 99, close: 100 },
     { time: 1, open: 100, high: 103, low: 100, close: 103 },
     { time: 2, open: 103, high: 104, low: 101, close: 104 },
   ];
-  assert.equal(fvgs(actif).length, 1, 'FVG haussier avec prix au-dessus = actif');
+  assert.equal(fvgState(actif).active.length, 1, 'FVG haussier avec prix au-dessus = actif');
 
   const comble = actif.concat([{ time: 3, open: 100.5, high: 100.8, low: 98, close: 98 }]);
-  assert.equal(fvgs(comble).length, 0, 'FVG traversé vers le bas = mitigé = exclu');
+  assert.equal(fvgState(comble).active.length, 0, 'FVG traversé vers le bas = retiré des zones actives');
 
   const bearActif = [
     { time: 0, open: 104.5, high: 105, low: 104, close: 104 },
     { time: 1, open: 104, high: 104, low: 101, close: 101 },
     { time: 2, open: 101, high: 100, low: 99, close: 99.5 },
   ];
-  assert.equal(fvgs(bearActif).length, 1, 'FVG baissier avec prix en dessous = actif');
+  assert.equal(fvgState(bearActif).active.length, 1, 'FVG baissier avec prix en dessous = actif');
 });
 
 test('recentSweep : extrême = mèche de la bougie qui a balayé le niveau', () => {

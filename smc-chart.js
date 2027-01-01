@@ -63,11 +63,23 @@
           price(o.bottom) + ' → ' + price(o.top)]);
       } else rows.push([tf, 'Order Blocks', 'Aucun Order Block', '0 détecté(s)']);
 
+      const breakers = Array.isArray(r.breakers) ? r.breakers : [];
+      if (breakers.length) {
+        for (const b of breakers) rows.push([tf, 'Breaker Blocks', b.type === 'bull' ? 'BB Bullish' : 'BB Bearish',
+          price(b.bottom) + ' → ' + price(b.top)]);
+      } else rows.push([tf, 'Breaker Blocks', 'Aucun BB actif', '0 détecté(s)']);
+
       const fvgs = Array.isArray(r.fvgs) ? r.fvgs : [];
       if (fvgs.length) {
         for (const f of fvgs) rows.push([tf, 'Fair Value Gaps', 'FVG ' + (f.type === 'bull' ? 'Bullish' : 'Bearish'),
           price(f.bottom) + ' → ' + price(f.top)]);
       } else rows.push([tf, 'Fair Value Gaps', 'Aucun FVG actif', '0 actif(s)']);
+
+      const ifvgs = Array.isArray(r.ifvgs) ? r.ifvgs : [];
+      if (ifvgs.length) {
+        for (const f of ifvgs) rows.push([tf, 'Inverse Fair Value Gaps', 'IFVG ' + (f.type === 'bull' ? 'Bullish' : 'Bearish'),
+          price(f.bottom) + ' → ' + price(f.top)]);
+      } else rows.push([tf, 'Inverse Fair Value Gaps', 'Aucun IFVG actif', '0 détecté(s)']);
 
       const sweeps = Array.isArray(r.sweeps) ? r.sweeps : [];
       rows.push([tf, 'Sweep', sweeps.length ? sweeps.map((s) => s.type === 'bull' ? 'Bull' : 'Bear').join(' · ') : 'Aucun Sweep',
@@ -288,8 +300,8 @@
 
     const dark = W.document && W.document.body && W.document.body.classList.contains('dark');
     const colors = dark
-      ? { grid: '#262d3a', text: '#8a94a6', bull: '#2fd57f', bear: '#ff5d6c', entry: '#6ea8fe', ob: 'rgba(110,168,254,.12)', fvg: 'rgba(255,178,36,.14)', pd: 'rgba(138,148,166,.06)' }
-      : { grid: '#e2e0d8', text: '#6b6f76', bull: '#1f9d63', bear: '#d64545', entry: '#3978c5', ob: 'rgba(57,120,197,.12)', fvg: 'rgba(217,162,27,.14)', pd: 'rgba(107,111,118,.06)' };
+      ? { grid: '#262d3a', text: '#8a94a6', bull: '#2fd57f', bear: '#ff5d6c', entry: '#6ea8fe', ob: 'rgba(110,168,254,.12)', fvg: 'rgba(255,178,36,.14)', bb: 'rgba(255,93,108,.16)', ifvg: 'rgba(255,178,36,.20)', pd: 'rgba(138,148,166,.06)' }
+      : { grid: '#e2e0d8', text: '#6b6f76', bull: '#1f9d63', bear: '#d64545', entry: '#3978c5', ob: 'rgba(57,120,197,.12)', fvg: 'rgba(217,162,27,.14)', bb: 'rgba(214,69,69,.15)', ifvg: 'rgba(217,162,27,.20)', pd: 'rgba(107,111,118,.06)' };
     const margin = { top: 18, right: 70, bottom: 28, left: 8 };
     const plotW = Math.max(1, width - margin.left - margin.right);
     const plotH = Math.max(1, height - margin.top - margin.bottom);
@@ -338,6 +350,8 @@
     }
     band(entry && entry.obs, colors.ob, 'OB', margin.left + plotW * 0.72);
     band(entry && entry.fvgs, colors.fvg, 'FVG', margin.left + plotW * 0.78);
+    band(entry && entry.breakers, colors.bb, 'BB', margin.left + plotW * 0.68);
+    band(entry && entry.ifvgs, colors.ifvg, 'IFVG', margin.left + plotW * 0.74);
 
     const bodyW = Math.max(1, Math.min(12, step * 0.68));
     visible.forEach((c, relativeIndex) => {

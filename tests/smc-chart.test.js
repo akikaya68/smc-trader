@@ -29,13 +29,15 @@ test('conceptRows lists the existing SMC names and key trade levels per timefram
   }, { en: 1.15, sl: 1.1, tp: 1.25, rr: '1:2.00' });
   const names = rows.map((row) => row[1]);
   for (const name of ['Structure SMC', 'Dernier événement', 'Dernier high', 'Dernier low',
-    'Order Blocks', 'Fair Value Gaps', 'Sweep', 'Premium / Discount',
+    'Order Blocks', 'Breaker Blocks', 'Fair Value Gaps', 'Inverse Fair Value Gaps', 'Sweep', 'Premium / Discount',
     'Entrée', 'Stop Loss', 'Take Profit', 'Ratio R/R']) {
     assert.ok(names.includes(name), name + ' présent');
   }
   assert.ok(rows.some((row) => row[1] === 'Dernier événement' && row[2] === 'BOS'));
   assert.ok(rows.some((row) => row[1] === 'Order Blocks' && row[2] === 'OB Bullish' && row[3] === '1.10000 → 1.15000'));
   assert.ok(rows.some((row) => row[1] === 'Fair Value Gaps' && row[2] === 'FVG Bullish' && row[3] === '1.16000 → 1.18000'));
+  assert.ok(rows.some((row) => row[1] === 'Breaker Blocks' && row[2] === 'Aucun BB actif'));
+  assert.ok(rows.some((row) => row[1] === 'Inverse Fair Value Gaps' && row[2] === 'Aucun IFVG actif'));
 });
 
 test('renderConcepts escapes concept data before inserting table markup', () => {

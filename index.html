@@ -272,7 +272,7 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
         <button type="button" class="btn" data-chart-action="clear">Effacer dessins</button>
       </div>
       <div class="chart" style="height:320px"><canvas id="smc-analysis-chart" aria-label="Graphique en chandeliers avec concepts SMC"></canvas></div>
-      <p class="hint">Molette : zoom · glisser : déplacer ou tracer · survol : OHLC. Les dessins sont sauvegardés sur cet appareil.</p>
+      <p class="hint">Molette : zoom · glisser : déplacer ou tracer · survol : OHLC. IFVG et BB sont confirmés par clôture au-delà de la zone, pas par une simple mèche. Les dessins sont sauvegardés sur cet appareil.</p>
     </div>
     <div class="card"><h2>Tableau des concepts SMC détectés</h2>
       <div class="scroll"><table class="tbl"><thead><tr><th>Timeframe</th><th>Concept</th><th>Nom affiché</th><th>Détail / niveau</th></tr></thead>
@@ -1078,28 +1078,54 @@ function structure(c){
  return{trend,events,swings:sw,lastHigh:lh,lastLow:ll};
 }
 function orderBlocks(c,st){
- const obs=[];
+ const obs=[],breakers=[],seen=new Set();
  for(const ev of st.events){
   for(let i=ev.index-1;i>=Math.max(0,ev.index-10);i--){
    const b=c[i];
-   if(ev.dir==='bull'&&b.close<b.open){obs.push({type:'bull',top:Math.max(b.open,b.close),bottom:b.low});break;}
-   if(ev.dir==='bear'&&b.close>b.open){obs.push({type:'bear',top:b.high,bottom:Math.min(b.open,b.close)});break;}
+   if(ev.dir==='bull'&&b.close<b.open){
+    const key='bull:'+i;if(seen.has(key))break;seen.add(key);
+    const zone={type:'bull',top:Math.max(b.open,b.close),bottom:b.low,index:i,eventIndex:ev.index};
+    const brokenAt=c.findIndex((x,j)=>j>ev.index&&x.close<zone.bottom);
+    if(brokenAt<0)obs.push(zone);
+    else if(!c.slice(brokenAt+1).some(x=>x.close>zone.top))
+     breakers.push({...zone,type:'bear',sourceType:'bull',brokenIndex:brokenAt});
+    break;
+   }
+   if(ev.dir==='bear'&&b.close>b.open){
+    const key='bear:'+i;if(seen.has(key))break;seen.add(key);
+    const zone={type:'bear',top:b.high,bottom:Math.min(b.open,b.close),index:i,eventIndex:ev.index};
+    const brokenAt=c.findIndex((x,j)=>j>ev.index&&x.close>zone.top);
+    if(brokenAt<0)obs.push(zone);
+    else if(!c.slice(brokenAt+1).some(x=>x.close<zone.bottom))
+     breakers.push({...zone,type:'bull',sourceType:'bear',brokenIndex:brokenAt});
+    break;
+    }
   }
  }
- return obs.slice(-6);
+ return {active:obs.slice(-6),breakers:breakers.slice(-6)};
 }
-function fvgs(c){
- const f=[];
+function fvgState(c){
+ const active=[],inverse=[];
  for(let i=2;i<c.length;i++){
   const a=c[i-2],b=c[i];
-  if(b.low>a.high)f.push({type:'bull',top:b.low,bottom:a.high});
-  if(b.high<a.low)f.push({type:'bear',top:a.low,bottom:b.high});
+  const zones=[];
+  if(b.low>a.high)zones.push({type:'bull',top:b.low,bottom:a.high,index:i});
+  if(b.high<a.low)zones.push({type:'bear',top:a.low,bottom:b.high,index:i});
+  for(const zone of zones){
+   const brokenAt=c.findIndex((x,j)=>j>i&&(zone.type==='bull'?x.close<zone.bottom:x.close>zone.top));
+   if(brokenAt<0){
+    const last=c[c.length-1].close;
+    if(zone.type==='bull'?last>zone.top:last<zone.bottom)active.push(zone);
+    continue;
+   }
+   const reversed=c.slice(brokenAt+1).some(x=>zone.type==='bull'?x.close>zone.top:x.close<zone.bottom);
+   if(!reversed)inverse.push({...zone,type:zone.type==='bull'?'bear':'bull',sourceType:zone.type,brokenIndex:brokenAt});
+  }
  }
- const last=c[c.length-1].close;
- /* FVG ACTIF = non mitigé : haussier avec le prix AU-DESSUS du gap (demande intacte),
-    baissier avec le prix EN DESSOUS (offre intacte). L'ancien filtre gardait l'inverse
-    (des gaps déjà traversés = comblés). */
- return f.filter(x=>x.type==='bull'?last>x.top:last<x.bottom).slice(-5);
+ return {active:active.slice(-5),inverse:inverse.slice(-5)};
+}
+function fvgs(c){
+ return fvgState(c).active;
 }
 function premiumDiscount(c){
  const r=c.slice(-50);const hi=Math.max(...r.map(x=>x.high)),lo=Math.min(...r.map(x=>x.low));
@@ -1116,7 +1142,7 @@ function sweeps(c,st){
 }
 function analyzeTF(c){
  if(!c||c.length<30)return null;
- const st=structure(c),obs=orderBlocks(c,st),fv=fvgs(c),pd=premiumDiscount(c),sw=sweeps(c,st);
+ const st=structure(c),obState=orderBlocks(c,st),fvg=fvgState(c),obs=obState.active,fv=fvg.active,pd=premiumDiscount(c),sw=sweeps(c,st);
  let bull=0,bear=0;
  if(st.trend==='bullish')bull+=3;else if(st.trend==='bearish')bear+=3;
  const le=st.events[st.events.length-1];
@@ -1125,7 +1151,7 @@ function analyzeTF(c){
  for(const s of sw)s.type==='bull'?bull+=2:bear+=2;
  const tot=bull+bear;let dir='range',strength=50;
  if(tot>0){if(bull>bear*1.3){dir='bullish';strength=Math.round(bull/tot*100);}else if(bear>bull*1.3){dir='bearish';strength=Math.round(bear/tot*100);}}
- return{st,obs,fvgs:fv,pd,sweeps:sw,dir,strength};
+ return{st,obs,breakers:obState.breakers,fvgs:fv,ifvgs:fvg.inverse,pd,sweeps:sw,dir,strength};
 }
 function synthesize(res,mode){
  const tfs=Object.keys(res);if(!tfs.length)return null;
@@ -1276,7 +1302,7 @@ function renderReport(res,syn,lv,price,sym,market){
  const tfs=Object.keys(res),entryTF=tfs[tfs.length-1],e=res[entryTF];
  const sig=$('sig');sig.className='signal '+syn.cls;
  $('sig-val').textContent=syn.signal;
- const parts=[];if(e.obs.length)parts.push('OB '+entryTF);if(e.fvgs.length)parts.push('FVG '+entryTF);if(e.sweeps.length)parts.push('Sweep');
+ const parts=[];if(e.obs.length)parts.push('OB '+entryTF);if(e.breakers&&e.breakers.length)parts.push('BB '+entryTF);if(e.fvgs.length)parts.push('FVG '+entryTF);if(e.ifvgs&&e.ifvgs.length)parts.push('IFVG '+entryTF);if(e.sweeps.length)parts.push('Sweep');
  $('sig-setup').textContent='Setup : '+(parts.join(' + ')||'structure '+entryTF);
  $('sig-conf').textContent='Confiance : '+syn.conf+'%';
  $('sig-bar').style.width=syn.conf+'%';
@@ -2113,7 +2139,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v36';
+const APP_SW_CACHE='v37';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}

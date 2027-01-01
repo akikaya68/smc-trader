@@ -5,7 +5,7 @@ Application web (PWA) d'analyse multi-timeframe **Smart Money Concepts (SMC)** a
 ## Fonctionnalités
 
 - Analyse SMC multi-timeframe (H1 + M15) avec seuil de confiance réglable
-- Graphique en chandeliers après analyse, avec zones Order Blocks/Fair Value Gaps et niveaux clés; tableau récapitulatif des concepts détectés par timeframe
+- Graphique en chandeliers après analyse, avec Order Blocks/Fair Value Gaps actifs et détection des Breaker Blocks (BB) / Inverse Fair Value Gaps (IFVG) après clôture au-delà de leur zone; tableau récapitulatif des concepts détectés par timeframe
 - Scan du marché et backtest multi-timeframe (`smc-backtest-mtf.js`, `smc-mtf-engine.js`)
 - Confirmation par corrélation (`smc-correlation.js`) : verdict « confirmé / contredit » mesuré sur les données, modes `off`, `info`, `filter`
 - Niveaux et décisions (`smc-levels.js`, `smc-decide.js`)
