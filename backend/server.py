@@ -1,7 +1,9 @@
 # Serveur HTTP du pont WellTrade — expose les bougies MT5 à l'interface.
 # Lecture seule par construction : deux endpoints GET, aucun ordre, aucune écriture.
 # CORS restreint à une liste d'origines explicite (MT5_BRIDGE_ORIGINS).
+import ipaddress
 import json
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -107,5 +109,27 @@ def make_handler(bridge, origins=(), news=None, fundamental=None, sentiment=None
     return BridgeHandler
 
 
-def make_server(bridge, host, port, origins=(), news=None, fundamental=None, sentiment=None):
-    return ThreadingHTTPServer((host, port), make_handler(bridge, origins, news, fundamental, sentiment))
+def make_server(bridge, host, port, origins=(), news=None, fundamental=None,
+                sentiment=None, allow_private=False):
+    address = None
+    if host.lower() != 'localhost':
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            raise ValueError('le pont HTTP ne peut écouter que sur loopback ou une IP privée')
+        private = (address.is_private and not address.is_unspecified
+                   and not address.is_multicast and not address.is_link_local
+                   and not address.is_reserved)
+        if not address.is_loopback and not private:
+            raise ValueError('le pont HTTP refuse les adresses publiques et wildcard')
+        if private and not address.is_loopback and not allow_private:
+            raise ValueError('une IP privée exige MT5_BRIDGE_ALLOW_REMOTE=1')
+    server_class = ThreadingHTTPServer
+    bind_address = (host, port)
+    if address and address.version == 6:
+        class IPv6ThreadingHTTPServer(ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+        server_class = IPv6ThreadingHTTPServer
+        bind_address = (host, port, 0, 0)
+    return server_class(bind_address,
+                        make_handler(bridge, origins, news, fundamental, sentiment))

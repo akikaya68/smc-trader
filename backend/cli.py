@@ -134,7 +134,8 @@ def main(argv):
         tr = StdioTransport(m.command) if m.transport == 'stdio' else HttpTransport(m.url)
         from mt5.mcp_client import Mt5Market, TOOLS_PRESETS
         bridge = WelltradeBridge(Mt5Market(McpClient(tr), tools=TOOLS_PRESETS[m.preset]))
-        httpd = make_server(bridge, b.host, b.port, b.origins)
+        httpd = make_server(bridge, b.host, b.port, b.origins,
+                            allow_private=b.allow_private)
         print('Pont WellTrade-MT5 en écoute sur http://%s:%d (lecture seule, CORS : %s)'
               % (b.host, b.port, ', '.join(b.origins) or '(aucune origine)'))
         print('Endpoints : /api/health · /api/candles?symbol=…&tf=M5&count=300')

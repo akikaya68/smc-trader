@@ -250,10 +250,15 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
       <div class="hint" style="text-align:center">Ratio R/R : <b id="l-rr">—</b></div>
       <div class="ladder" id="price-ladder" hidden></div>
     </div>
-    <div class="card"><h2>Structure SMC</h2><div id="structure"></div></div>
-    <div class="card"><h2>Order Blocks</h2><div id="obs"></div></div>
-    <div class="card"><h2>Fair Value Gaps</h2><div id="fvgs"></div></div>
-    <div class="card"><h2>Premium / Discount</h2><div id="pd"></div></div>
+    <div class="card"><h2>Graphique SMC</h2>
+      <p class="hint" id="smc-chart-meta" style="margin-bottom:6px"></p>
+      <div class="chart" style="height:320px"><canvas id="smc-analysis-chart" aria-label="Graphique en chandeliers avec concepts SMC"></canvas></div>
+      <p class="hint">Prix et bougie en cours actualisés depuis la source de marché choisie. Les concepts SMC et niveaux restent ceux de la dernière analyse sur bougies clôturées.</p>
+    </div>
+    <div class="card"><h2>Tableau des concepts SMC détectés</h2>
+      <div class="scroll"><table class="tbl"><thead><tr><th>Timeframe</th><th>Concept</th><th>Nom affiché</th><th>Détail / niveau</th></tr></thead>
+      <tbody id="smc-concept-rows"><tr><td colspan="4" class="empty">Lance une analyse pour afficher les concepts.</td></tr></tbody></table></div>
+    </div>
     <div class="card"><h2>Scénarios</h2><div id="scen"></div></div>
     <button class="btn" id="save-an">💾 Sauvegarder</button>
     <button class="btn" id="tg-an">📤 Envoyer sur Telegram</button>
@@ -706,7 +711,7 @@ async function tgPoll(){
 }
 function tgStartPolling(){if(tgPollTimer)clearInterval(tgPollTimer);if(!tgCfg().token||!tgCfg().chatId)return;tgPoll();tgPollTimer=setInterval(()=>{if(document.visibilityState==='visible')tgPoll();},10000);}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tgPoll();});/* ═══════════════ DERIV WS ═══════════════ */
-const D={ws:null,open:false,connecting:false,seq:0,pending:new Map(),ticks:new Map(),subscribed:new Set(),subscribing:new Set(),timer:null};
+const D={ws:null,open:false,connecting:false,seq:0,pending:new Map(),ticks:new Map(),chartTicks:new Map(),subscribed:new Set(),subscribing:new Set(),timer:null};
 function derivConnect(){
  if(D.open)return Promise.resolve(true);
  if(D.connecting)return new Promise(r=>{const i=setInterval(()=>{if(!D.connecting){clearInterval(i);r(D.open);}},200);});
@@ -715,14 +720,18 @@ function derivConnect(){
   let ws;
   try{ws=new WebSocket(DERIV_WS);}catch(e){D.connecting=false;conn('err','Erreur Deriv');return resolve(false);}
   D.ws=ws;
-  ws.onopen=()=>{if(D.ws!==ws)return;D.open=true;D.connecting=false;conn('ok','Deriv · prêt');resolve(true);loadDerivSymbols();subscribeDerivTicks();};
+  ws.onopen=()=>{if(D.ws!==ws)return;D.open=true;D.connecting=false;conn('ok','Deriv · prêt');if(D.chartTicks.size&&window.SMC_CHART)window.SMC_CHART.setMarketStatus('Flux Deriv reconnecté');resolve(true);loadDerivSymbols();subscribeDerivTicks();};
   ws.onmessage=ev=>{
    let m;try{m=JSON.parse(ev.data);}catch(e){return;}
    if(m.req_id&&D.pending.has(m.req_id)){const p=D.pending.get(m.req_id);D.pending.delete(m.req_id);m.error?p.rej(new Error(m.error.message)):p.res(m);}
-   if(m.msg_type==='tick'&&m.tick&&D.ticks.has(m.tick.symbol))D.ticks.get(m.tick.symbol)(parseFloat(m.tick.quote));
+   if(m.msg_type==='tick'&&m.tick){
+    const quote=parseFloat(m.tick.quote);
+    if(D.ticks.has(m.tick.symbol))D.ticks.get(m.tick.symbol)(quote);
+    if(D.chartTicks.has(m.tick.symbol))D.chartTicks.get(m.tick.symbol)(quote,m.tick.epoch);
+   }
   };
-  ws.onerror=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();rejectDerivRequests('Connexion Deriv interrompue');conn('err','Erreur Deriv');resolve(false);};
-  ws.onclose=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();rejectDerivRequests('Connexion Deriv interrompue');conn('err','Deriv déconnecté');clearTimeout(D.timer);D.timer=setTimeout(()=>derivConnect(),5000);resolve(false);};
+  ws.onerror=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();rejectDerivRequests('Connexion Deriv interrompue');conn('err','Erreur Deriv');if(D.chartTicks.size&&window.SMC_CHART)window.SMC_CHART.setMarketStatus('Flux Deriv interrompu · reconnexion…');resolve(false);};
+  ws.onclose=()=>{if(D.ws!==ws)return;D.open=false;D.connecting=false;D.subscribed.clear();D.subscribing.clear();rejectDerivRequests('Connexion Deriv interrompue');conn('err','Deriv déconnecté');if(D.chartTicks.size&&window.SMC_CHART)window.SMC_CHART.setMarketStatus('Flux Deriv interrompu · reconnexion…');clearTimeout(D.timer);D.timer=setTimeout(()=>derivConnect(),5000);resolve(false);};
  });
 }
 function rejectDerivRequests(message){
@@ -750,7 +759,7 @@ function subscribeDerivTick(symbol){
   .finally(()=>D.subscribing.delete(symbol));
 }
 function subscribeDerivTicks(){
- for(const symbol of D.ticks.keys())subscribeDerivTick(symbol);
+ for(const symbol of new Set([...D.ticks.keys(),...D.chartTicks.keys()]))subscribeDerivTick(symbol);
 }
 /* ═══════════════ SMC_DERIV_GUARD : respect du débit Deriv ═══════════════
    Deriv limite le nombre d'appels ticks_history. Sans ce garde-fou, un
@@ -969,6 +978,55 @@ async function ensureSource(src){
  if(src==='mix'){if(!wtBase())throw new Error('URL du pont Welltrade manquante (Réglages)');if(!await derivConnect())throw new Error('Connexion Deriv impossible');return;}
  if(!await tdConnect())throw new Error('Clé Twelve Data invalide');
 }
+let chartMarketGeneration=0,chartMarketTimer=null,chartTickSymbol=null;
+function stopChartMarket(){
+ chartMarketGeneration++;
+ if(chartMarketTimer){clearInterval(chartMarketTimer);chartMarketTimer=null;}
+ if(chartTickSymbol){
+  const code=chartTickSymbol;chartTickSymbol=null;D.chartTicks.delete(code);
+  if(!D.ticks.has(code)&&D.subscribed.has(code)){
+   D.subscribed.delete(code);
+   if(D.open)derivReq({forget:code}).catch(e=>console.warn('Désabonnement Deriv '+code+' : '+e.message));
+  }
+ }
+}
+function startChartMarket(source,symbol){
+ stopChartMarket();
+ const generation=chartMarketGeneration;
+ if(!window.SMC_CHART||!source||!symbol)return;
+ const labels={deriv:'Deriv',welltrade:'Welltrade · MT5',twelvedata:'Twelve Data'};
+ window.SMC_CHART.setMarketStatus('Connexion marché · '+(labels[source]||source));
+ if(source==='deriv'){
+  const code=DERIV_MAP[symbol]||symbol;
+  chartTickSymbol=code;
+  D.chartTicks.set(code,(price,epoch)=>{
+   if(generation!==chartMarketGeneration)return;
+   window.SMC_CHART.updateMarketPrice(price,epoch);
+  });
+  derivConnect().then(ok=>{
+   if(generation!==chartMarketGeneration)return;
+   if(ok){subscribeDerivTick(code);window.SMC_CHART.setMarketStatus('Flux Deriv en direct');}
+   else window.SMC_CHART.setMarketStatus('Flux Deriv indisponible · reconnexion…');
+  });
+  return;
+ }
+ const getMarketPrice=source==='welltrade'?wtPrice:source==='twelvedata'?tdPrice:null;
+ if(!getMarketPrice)return;
+ const interval=source==='welltrade'?5000:60000;
+ const poll=async()=>{
+  if(generation!==chartMarketGeneration||document.visibilityState==='hidden')return;
+  try{
+   const price=await getMarketPrice(symbol);
+   if(generation!==chartMarketGeneration)return;
+   if(price!=null){
+    window.SMC_CHART.setMarketStatus(labels[source]+' · actualisé');
+    window.SMC_CHART.updateMarketPrice(price,Date.now()/1000);
+   }else window.SMC_CHART.setMarketStatus('En attente du prix · '+labels[source]);
+  }catch(e){console.warn('Prix du graphique '+labels[source]+' : '+e.message);}
+ };
+ poll();
+ chartMarketTimer=setInterval(poll,interval);
+}
 
 /* ═══════════════ MOTEUR SMC ═══════════════ */
 function swings(c,lb=3){
@@ -1131,7 +1189,8 @@ async function analyzeSingle(sym,mode,src){
  const res={};let lastC=null;
  for(const tf of tfs){
   status('Chargement '+sym+' '+tf+'…');
-  const c=(await candlesFrom(src,sym,tf,200)).slice(0,-1);const r=analyzeTF(c);if(r)res[tf]=r;lastC=c;
+  const series=await candlesFrom(src,sym,tf,200),c=series.slice(0,-1),r=analyzeTF(c);
+  if(r){r._liveCandle=series[series.length-1]||null;res[tf]=r;}lastC=c;
   await sleep(400);
  }
  const syn=synthesize(res,mode);if(!syn)throw new Error('Données insuffisantes');
@@ -1168,7 +1227,7 @@ async function runAnalysisBoth(){
  const agree=d.fin.signal!=='ATTENDRE'&&d.fin.signal===w.fin.signal;
  const fin=agree?{...d.fin,conf:Math.min(d.fin.conf,w.fin.conf)}:{...d.fin,signal:'ATTENDRE',cls:'wait'};
  const label=(dsym===wsym)?dsym:dsym+' (Deriv) + '+wsym+' (Welltrade)';
- renderReport(d.res,fin,d.lv,d.price,label);
+ renderReport(d.res,fin,d.lv,d.price,label,{marketSource:'deriv',marketSymbol:dsym});
  renderSrcCompare(d,w,agree);
  window.lastAnalysis={ts:Date.now(),sym:dsym,signal:fin.signal,conf:fin.conf,lv:d.lv};
  if(fin.signal!=='ATTENDRE'){const _s={sym:dsym,signal:fin.signal,en:d.lv.en,sl:d.lv.sl,tp:d.lv.tp,conf:fin.conf,rr:d.lv.rr,rrNum:d.lv.rrNum};await sigToJournal(_s,'deriv+welltrade');autoTrackValidated(_s,'deriv+welltrade');}
@@ -1185,14 +1244,14 @@ async function runAnalysis(){
   const a=await analyzeSingle(sym,mode,src==='mix'?routeSource(sym):src);
   const{res,syn,lv,price,fin,ok,why}=a;
   if(!ok)toast(why+' : signal annulé','warn',4500);
-  renderReport(res,fin,lv,price,sym);
+  renderReport(res,fin,lv,price,sym,{marketSource:src==='mix'?routeSource(sym):src,marketSymbol:sym});
   window.lastAnalysis={ts:Date.now(),sym,signal:fin.signal,conf:fin.conf,lv};
   if(fin.signal!=='ATTENDRE'){const _s={sym,signal:fin.signal,en:lv.en,sl:lv.sl,tp:lv.tp,conf:fin.conf,rr:lv.rr,rrNum:lv.rrNum};await sigToJournal(_s,'analyse');autoTrackValidated(_s,'analyse');}
   toast('Analyse complète ✓');
  }catch(e){toast('Erreur : '+e.message,'err',4500);}
  finally{status(null);btn.disabled=false;btn.textContent="Lancer l'analyse SMC";}
 }
-function renderReport(res,syn,lv,price,sym){
+function renderReport(res,syn,lv,price,sym,market){
  $('report').hidden=false;
  const tfs=Object.keys(res),entryTF=tfs[tfs.length-1],e=res[entryTF];
  const sig=$('sig');sig.className='signal '+syn.cls;
@@ -1206,17 +1265,10 @@ function renderReport(res,syn,lv,price,sym){
   const ev=r.st.events.at(-1);return `<div class="tf ${cls}"><b>${tf}</b>${lbl}<br><span>${r.strength}% · ${ev?esc(ev.type)+(ev.dir==='bull'?' ↑':' ↓'):'—'}</span></div>`;}).join('');
  $('l-en').textContent=fmt(lv.en);$('l-sl').textContent=fmt(lv.sl);$('l-tp').textContent=fmt(lv.tp);$('l-rr').textContent=lv.rr;
  renderLadder(lv);
- const ev=e.st.events.at(-1);
- $('structure').innerHTML=`<div class="row"><span>Timeframe d'entrée</span><b>${entryTF}</b></div>
- <div class="row"><span>Dernier événement</span>${ev?`<span class="tag ${ev.dir}">${ev.type} ${ev.dir==='bull'?'haussier':'baissier'} @ ${fmt(ev.price)}</span>`:'<b>Aucun</b>'}</div>
- <div class="row"><span>Dernier high</span><b class="mono">${e.st.lastHigh?fmt(e.st.lastHigh.price):'—'}</b></div>
- <div class="row"><span>Dernier low</span><b class="mono">${e.st.lastLow?fmt(e.st.lastLow.price):'—'}</b></div>`;
- $('obs').innerHTML=e.obs.length?e.obs.map(o=>`<div class="row"><span class="tag ${o.type}">${o.type==='bull'?'OB Bullish':'OB Bearish'}</span><span class="mono">${fmt(o.bottom)} → ${fmt(o.top)}</span></div>`).join(''):'<div class="empty">Aucun Order Block</div>';
- $('fvgs').innerHTML=e.fvgs.length?e.fvgs.map(f=>`<div class="row"><span class="tag ${f.type}">FVG ${f.type==='bull'?'Bullish':'Bearish'}</span><span class="mono">${fmt(f.bottom)} → ${fmt(f.top)}</span></div>`).join(''):'<div class="empty">Aucun FVG actif</div>';
- const pd=e.pd;
- $('pd').innerHTML=`<div class="row"><span>Range</span><b class="mono">${fmt(pd.low)} → ${fmt(pd.high)}</b></div>
- <div class="row"><span>Équilibre</span><b class="mono">${fmt(pd.eq)}</b></div>
- <div class="row"><span>Zone</span><span class="tag ${pd.zone==='discount'?'bull':'bear'}">${pd.zone==='discount'?'Discount':'Premium'} (${pd.pos}%)</span></div>`;
+ if(window.SMC_CHART){
+  window.SMC_CHART.render({res,syn,levels:lv,price,symbol:sym});
+  if(market)startChartMarket(market.marketSource,market.marketSymbol);
+ }
  const sc=[];
  if(syn.signal==='ACHAT'){
   sc.push({c:'bull',t:'🟢 Scénario principal — Achat',p:syn.conf+'%',x:`Attendre retour sur OB ${fmt(lv.en)}. SL ${fmt(lv.sl)} · TP ${fmt(lv.tp)}.`});
@@ -1511,24 +1563,20 @@ async function autoTrackValidated(s,source){
   const dir=s.signal==='ACHAT'?'buy':'sell',en=+s.en;
   if(!(en>0))return false;
   const list=(typeof trades==='function')?trades():[];
-  const dup=list.some(x=>(x.status==='pending'||x.status==='open')&&x.instrument===s.sym&&x.direction===dir
-    &&Math.abs((+x.entry||0)-en)<=Math.max(Math.abs(en),1)*0.002&&Date.now()-(+x.openedAt||0)<24*3600e3);
-  if(dup)return false;
-  const style=(window.SMC_JOURNAL&&typeof window.SMC_JOURNAL.typeOf==='function')?window.SMC_JOURNAL.typeOf(s):(s.style||null);
-  if(style){
-   const i=list.findIndex(x=>(x.status==='pending'||x.status==='open')&&x.instrument===s.sym&&(x.style||null)===style);
-   if(i>=0){
-    const old=list[i];
+  const active=list.filter(x=>(x.status==='pending'||x.status==='open')&&x.instrument===s.sym);
+  if(active.length){
+   for(const old of active){
     if(await setupStillPertinent(old)){
-     if(typeof toast==='function')try{toast('Setup écarté : '+s.sym+' '+(old.style||style)+' déjà suivi et encore pertinent','warn',4000);}catch(e){}
+     if(typeof toast==='function')try{toast('Position écartée : '+s.sym+' possède déjà une position/ordre actif dans un autre style/sens','warn',5000);}catch(e){}
      return false;
     }
     if(old.status==='pending'){
-     old.status='refused';old.reason='remplacé : setup '+(old.style||style)+' non pertinent (invalidé, périmé ou objectif manqué)';
-     if(typeof saveTrades==='function')saveTrades(list);
-     if(typeof toast==='function')try{toast('Ancien setup '+s.sym+' '+(old.style||style)+' non pertinent → retiré, remplacé par le nouveau','ok',4000);}catch(e){}
+     old.status='refused';
+     old.reason='remplacé : setup '+(old.style||'sans style')+' non pertinent (invalidé, périmé ou objectif manqué)';
     }
    }
+   if(typeof saveTrades==='function')saveTrades(list);
+   if(typeof toast==='function')try{toast('Anciens setups non pertinents sur '+s.sym+' retirés → remplacement autorisé','ok',4000);}catch(e){}
   }
   const row=window.SMC_TRACK.recordFromSignal(s,source||'auto');
   if(row&&typeof notify==='function')try{notify('Suivi auto',s.sym+' '+s.signal+' · position suivie (en attente d\'entrée)');}catch(e){}
@@ -2044,7 +2092,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v33';
+const APP_SW_CACHE='v35';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}
@@ -2055,7 +2103,7 @@ function smcVisReload(){if(document.hidden)location.reload();}
 async function swVersionCheck(){
  try{
   const t=await (await fetch('sw.js?chk='+Date.now(),{cache:'no-store'})).text();
-  const m=String(t).match(/smc-trader-v(\d+)/);
+  const m=String(t).match(/smc-trader-(v\d+)/);
   if(!m||m[1]===APP_SW_CACHE)return;
   if(smcSwReloadSeen===m[1])return;
   try{if((sessionStorage.getItem('smc_sw_reload')||'')===m[1]){smcSwReloadSeen=m[1];return;}}catch(e){}
@@ -3219,6 +3267,7 @@ init();
   <script src="smc-journal-report.js"></script>
   <script src="smc-mtf-bg.js"></script>
   <script src="smc-cascade.js"></script>
+  <script src="smc-chart.js"></script>
   <script src="smc-screener.js"></script>
 </body>
 </html>

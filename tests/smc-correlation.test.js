@@ -216,6 +216,16 @@ test('exposureCheck : doublon même instrument, conflit corrélé même sens, co
   assert.equal(JSON.stringify(none.conflicts), '[]', 'aucune position ouverte : aucun conflit');
 });
 
+test('exposureCheck : sens opposé sur le même instrument reste bloqué', async () => {
+  const M = loadCorr(exposureSandbox(
+    [{ status: 'pending', instrument: 'EUR/USD', direction: 'buy' }],
+    {},
+  ));
+  const sell = await M.exposureCheck({ sym: 'EUR/USD', signal: 'VENTE' }, C);
+  assert.equal(sell.conflicts.length, 1);
+  assert.equal(sell.conflicts[0].same, true);
+});
+
 test('exposureCheck : référence injoignable → non vérifié, jamais d exception', async () => {
   const M = loadCorr(exposureSandbox(
     [{ status: 'open', instrument: 'XAU/USD', direction: 'buy' }],

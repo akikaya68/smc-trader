@@ -145,12 +145,29 @@ class TestBridgeConfig(unittest.TestCase):
         self.assertEqual(cfg.host, '127.0.0.1')
         self.assertEqual(cfg.port, 8787)
 
-    def test_remote_requires_explicit_flag(self):
+    def test_remote_private_requires_explicit_flag(self):
         with self.assertRaises(ConfigError):
-            load_mt5_bridge_config({'MT5_BRIDGE_HOST': '0.0.0.0'})
-        cfg = load_mt5_bridge_config({'MT5_BRIDGE_HOST': '0.0.0.0',
+            load_mt5_bridge_config({'MT5_BRIDGE_HOST': '192.168.1.20'})
+        cfg = load_mt5_bridge_config({'MT5_BRIDGE_HOST': '192.168.1.20',
                                       'MT5_BRIDGE_ALLOW_REMOTE': '1'})
-        self.assertEqual(cfg.host, '0.0.0.0')
+        self.assertEqual(cfg.host, '192.168.1.20')
+        self.assertTrue(cfg.allow_private)
+
+    def test_public_and_wildcard_addresses_are_always_refused(self):
+        for host in ('0.0.0.0', '8.8.8.8', '::'):
+            with self.subTest(host=host), self.assertRaises(ConfigError):
+                load_mt5_bridge_config({'MT5_BRIDGE_HOST': host,
+                                        'MT5_BRIDGE_ALLOW_REMOTE': '1'})
+        for host in ('0.0.0.0', '8.8.8.8'):
+            with self.subTest(bind_host=host), self.assertRaises(ValueError):
+                make_server(None, host, 0)
+        with self.assertRaises(ValueError):
+            make_server(None, '192.168.1.20', 0)
+
+    def test_private_dns_name_is_refused(self):
+        with self.assertRaises(ConfigError):
+            load_mt5_bridge_config({'MT5_BRIDGE_HOST': 'bridge.internal',
+                                    'MT5_BRIDGE_ALLOW_REMOTE': '1'})
 
     def test_port_invalid(self):
         with self.assertRaises(ConfigError):

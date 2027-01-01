@@ -1,6 +1,7 @@
 # Configuration mono-utilisateur SMC TRADER PRO CFD.
 # Secrets LUS depuis l'environnement ou un fichier .env — JAMAIS dans le dépôt
 # ni dans GitHub Pages. Un seul cTrader ID : celui du propriétaire du VPS.
+import ipaddress
 import os
 from dataclasses import dataclass
 
@@ -115,13 +116,14 @@ def load_mt5_config(env=None, env_file=None):
 class Mt5BridgeConfig:
     """Serveur HTTP du pont WellTrade (lecture seule) exposant les bougies MT5 à l'UI.
 
-    Par défaut écoute uniquement sur 127.0.0.1 : l'UI locale y accède, Internet non.
-    Pour écouter sur une interface accessible (VPS joignable depuis GitHub Pages),
-    MT5_BRIDGE_ALLOW_REMOTE=1 est OBLIGATOIRE — et le VPS doit alors imposer HTTPS.
+    Par défaut écoute uniquement sur 127.0.0.1. Une adresse privée RFC1918/ULA
+    est permise uniquement avec MT5_BRIDGE_ALLOW_REMOTE=1; les adresses publiques
+    et les interfaces wildcard sont toujours refusées.
     """
     host: str = '127.0.0.1'
     port: int = 8787
     origins: tuple = ('https://akikaya68.github.io',)
+    allow_private: bool = False
 
 
 def load_mt5_bridge_config(env=None, env_file=None):
@@ -138,12 +140,24 @@ def load_mt5_bridge_config(env=None, env_file=None):
     if not (1 <= port <= 65535):
         raise ConfigError('MT5_BRIDGE_PORT hors bornes (1-65535).')
     remote = (e.get('MT5_BRIDGE_ALLOW_REMOTE') or '').strip() == '1'
-    loopback = host in ('127.0.0.1', 'localhost', '::1')
-    if not loopback and not remote:
+    loopback = host.lower() == 'localhost'
+    private = False
+    if not loopback:
+        try:
+            address = ipaddress.ip_address(host)
+            loopback = address.is_loopback
+            private = (address.is_private and not address.is_unspecified
+                       and not address.is_multicast and not address.is_link_local
+                       and not address.is_reserved)
+        except ValueError:
+            pass
+    if not loopback and (not private or not remote):
         raise ConfigError(
-            'MT5_BRIDGE_HOST non-local refusé : exposer le pont au-delà de 127.0.0.1 '
-            'exige MT5_BRIDGE_ALLOW_REMOTE=1 (et HTTPS côté VPS).')
+            'MT5_BRIDGE_HOST refusé : utilisez une adresse loopback, ou une adresse '
+            'IP privée avec MT5_BRIDGE_ALLOW_REMOTE=1. Les adresses publiques, '
+            'wildcard et noms DNS distants sont interdits.')
     origins = tuple(o.strip().rstrip('/')
                     for o in (e.get('MT5_BRIDGE_ORIGINS') or
                               'https://akikaya68.github.io').split(',') if o.strip())
-    return Mt5BridgeConfig(host=host, port=port, origins=origins)
+    return Mt5BridgeConfig(host=host, port=port, origins=origins,
+                           allow_private=remote and not loopback)

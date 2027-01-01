@@ -125,3 +125,18 @@ test('re-subscribes active tick streams after reconnecting', async () => {
     'active tick subscription is restored on the new socket',
   );
 });
+
+test('subscribes and dispatches market ticks for the analysis chart', async () => {
+  const harness = createHarness();
+  const ticks = [];
+  vm.runInContext('D.chartTicks.set("R_25", function (price, epoch) { window.chartTick = [price, epoch]; });', harness.context);
+  const socket = await connect(harness);
+  const subscription = socket.sent.find(message => message.ticks === 'R_25');
+  assert.ok(subscription, 'chart symbol is subscribed');
+
+  socket.message({ msg_type: 'tick', tick: { symbol: 'R_25', quote: '123.45', epoch: 1700000000 } });
+  assert.deepEqual(
+    Array.from(vm.runInContext('window.chartTick', harness.context)),
+    [123.45, 1700000000],
+  );
+});

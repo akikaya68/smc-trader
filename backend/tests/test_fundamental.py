@@ -144,6 +144,7 @@ class TestEndpoint(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
+        cls.srv.server_close()
 
     def test_fundamental_endpoint(self):
         with urllib.request.urlopen(self.base + '/api/fundamental?symbol=XAUUSD', timeout=10) as r:

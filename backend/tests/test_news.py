@@ -89,6 +89,7 @@ class TestEndpoint(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.httpd.shutdown()
+        cls.httpd.server_close()
 
     def _get(self, path, origin='https://akikaya68.github.io'):
         req = urllib.request.Request('http://127.0.0.1:%d%s' % (self.port, path), headers={'Origin': origin})
@@ -119,6 +120,7 @@ class TestEndpoint(unittest.TestCase):
             self.assertEqual(cm.exception.code, 502)
         finally:
             httpd.shutdown()
+            httpd.server_close()
 
     def test_unknown_endpoint_message_updated(self):
         try:

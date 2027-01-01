@@ -48,3 +48,11 @@ class TestServeurNodeReel(unittest.TestCase):
         c.initialize()
         names = [n for n, _ in c.list_tools()]
         self.assertEqual(names, ['mt5_query'])
+
+    def test_close_reaps_process_and_closes_pipes(self):
+        self._client()
+        proc = self.tr._proc
+        self.tr.close()
+        self.assertIsNotNone(proc.poll())
+        self.assertTrue(proc.stdout.closed)
+        self.assertIsNone(self.tr._proc)

@@ -209,6 +209,12 @@
     const list = trades();
     const dir = s.signal === 'ACHAT' ? 'buy' : 'sell';
     const en = num(s.en), sl = num(s.sl), tp = num(s.tp);
+    // Garde ultime contre les doublons : aucun chemin, y compris appel direct
+    // d'un style ou d'une intégration, ne doit créer une nouvelle position
+    // tant qu'une position/ordre existe sur le même instrument.
+    const active = list.find((x) => (x.status === 'pending' || x.status === 'open')
+      && x.instrument === s.sym);
+    if (active) return null;
     const idx = list.findIndex((x) => x.status === 'signal' && x.instrument === s.sym && x.direction === dir &&
       Math.abs(num(x.entry) - en) < 1e-9 && Date.now() - num(x.openedAt) < 48 * 3600e3);
     const fields = {

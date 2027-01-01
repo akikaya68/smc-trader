@@ -133,6 +133,7 @@ class TestEndpoint(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
+        cls.srv.server_close()
 
     def test_sentiment_endpoint(self):
         with urllib.request.urlopen(self.base + '/api/sentiment?symbol=EURUSD', timeout=10) as r:

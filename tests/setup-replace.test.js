@@ -67,12 +67,24 @@ test('remplacement : position déjà ouverte → pertinent, nouveau écarté', a
   assert.equal(j.filter((t) => t.status === 'pending').length, 0, 'aucun doublon créé');
 });
 
-test('remplacement : style différent → pas de conflit, les deux coexistent', async () => {
+test('remplacement : style différent → ancien actif bloquant, aucun doublon', async () => {
   const old = pendingTrade({ style: 'Scalping', currentPrice: 1.105 });
   const a = buildApp({ storage: { smc_trades: JSON.stringify([old]) } });
   await a.flush();
   const r = await a.sandbox.autoTrackValidated(NEW, 'analyse');
-  assert.equal(r, true, 'nouveau setup accepté');
+  assert.equal(r, false, 'nouveau setup écarté malgré un style différent');
   const j = JSON.parse(a.sandbox.localStorage.getItem('smc_trades'));
-  assert.equal(j.filter((t) => t.status === 'pending').length, 2, 'les deux setups coexistent');
+  assert.equal(j.filter((t) => t.status === 'pending').length, 1, 'une seule position reste active');
+  assert.equal(j.filter((t) => t.status === 'pending')[0].style, 'Scalping');
+});
+
+test('remplacement : sens opposé sur le même instrument → ancien actif bloquant', async () => {
+  const old = pendingTrade({ direction: 'sell', entry: 1.1, sl: 1.11, tp: 1.08, style: 'Intraday', currentPrice: 1.105 });
+  const a = buildApp({ storage: { smc_trades: JSON.stringify([old]) } });
+  await a.flush();
+  const opposite = { ...NEW, signal: 'ACHAT', en: 1.12, sl: 1.11, tp: 1.14, style: 'Scalping' };
+  const r = await a.sandbox.autoTrackValidated(opposite, 'analyse');
+  assert.equal(r, false);
+  const j = JSON.parse(a.sandbox.localStorage.getItem('smc_trades'));
+  assert.equal(j.filter((t) => t.status === 'pending').length, 1);
 });

@@ -414,9 +414,9 @@ drop policy if exists "frozen_series_select_own" on public.frozen_series;
 create policy "frozen_series_select_own" on public.frozen_series for select using (user_id = auth.uid());
 drop policy if exists "frozen_series_insert_own" on public.frozen_series;
 create policy "frozen_series_insert_own" on public.frozen_series for insert with check (user_id = auth.uid());
-drop policy if exists "frozen_series_update_own" on public.frozen_series for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "frozen_series_update_own" on public.frozen_series;
 create policy "frozen_series_update_own" on public.frozen_series for update using (user_id = auth.uid()) with check (user_id = auth.uid());
-drop policy if exists "frozen_series_delete_own" on public.frozen_series for delete using (user_id = auth.uid());
+drop policy if exists "frozen_series_delete_own" on public.frozen_series;
 create policy "frozen_series_delete_own" on public.frozen_series for delete using (user_id = auth.uid());
 
 -- ── device_settings (réglages synchronisés, point 2) ───────────────────────

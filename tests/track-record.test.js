@@ -79,3 +79,19 @@ test('recordFromSignal : transforme le signal d\'origine en position (pas de dou
   assert.equal(list.length, 1);
   assert.equal(list[0].status, 'pending');
 });
+
+test('recordFromSignal : bloque toute nouvelle position sur un instrument déjà actif', () => {
+  const { T, store } = loadTrack();
+  store.set('smc_trades', JSON.stringify([
+    { id: 'open1', instrument: 'EUR/USD', direction: 'buy', status: 'pending',
+      entry: 1.1, sl: 1.09, tp: 1.12, openedAt: Date.now(), style: 'Intraday' },
+  ]));
+  const row = T.recordFromSignal({
+    sym: 'EUR/USD', signal: 'ACHAT', en: 1.105, sl: 1.095, tp: 1.125,
+    conf: 70, rr: '1:3', style: 'Scalping',
+  }, 'cascade', null);
+  assert.equal(row, null);
+  const list = JSON.parse(store.get('smc_trades'));
+  assert.equal(list.length, 1);
+  assert.equal(list[0].status, 'pending');
+});

@@ -18,9 +18,10 @@ class TestCliMt5Commands(unittest.TestCase):
     def test_serve_needs_no_ctrader_credentials(self):
         code, out = self.run_main(['serve'], env={'MT5_MCP_COMMAND': 'noop',
                                                   'MT5_MCP_TRANSPORT': 'stdio',
-                                                  'MT5_BRIDGE_HOST': '0.0.0.0'})
+                                                  'MT5_BRIDGE_HOST': '8.8.8.8',
+                                                  'MT5_BRIDGE_ALLOW_REMOTE': '1'})
         self.assertEqual(code, 1)
-        self.assertIn('MT5_BRIDGE_HOST non-local', out)
+        self.assertIn('MT5_BRIDGE_HOST refusé', out)
         self.assertNotIn('CTRADER_CLIENT_ID', out)
 
     def test_serve_without_mt5_config_fails_cleanly(self):

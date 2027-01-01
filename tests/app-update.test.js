@@ -6,8 +6,13 @@
    se recharge dès que l'utilisateur quitte l'app. */
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const { buildApp } = require('./helpers/app.js');
+
+const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const APP_CACHE = index.match(/APP_SW_CACHE='(v\d+)'/)[1];
 
 function makeApp(content) {
   const state = { fail: true, reloads: 0 };
@@ -30,13 +35,15 @@ function makeApp(content) {
 }
 
 test('même version : aucun rechargement', async () => {
-  const { a, state } = makeApp("const CACHE_NAME = 'smc-trader-v10';");
+  const { a, state } = makeApp("const CACHE_NAME = 'smc-trader-" + APP_CACHE + "';");
   await a.flush();
   assert.deepEqual(a.bootErrors, [], 'aucune erreur de démarrage');
   state.fail = false;
   await a.sandbox.swVersionCheck();
   await a.flush();
   assert.equal(state.reloads, 0, 'pas de rechargement si la version publiée est la même');
+  const t = a.doc.getElementById('toast');
+  assert.ok(!t || !/Nouvelle version/.test(t.textContent || ''), 'pas de notification de mise à jour pour la même version');
 });
 
 test('nouvelle version + écran masqué : rechargement immédiat', async () => {

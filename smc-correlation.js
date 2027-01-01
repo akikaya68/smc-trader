@@ -274,7 +274,12 @@
     for (const it of uniq.values()) {
       const dirOpen = it.buy ? 1 : -1;
       if (it.symbol === sig.sym) {
-        if (dirOpen === dirNew) conflicts.push({ s: it.symbol, dir: it.buy ? 'buy' : 'sell', same: true, r: 1, n: 0 });
+        // Toute deuxième exposition sur le même instrument est dangereuse :
+        // doublon dans le même sens ou contradiction de sens sur une position
+        // déjà suivie. Elle reste bloquée jusqu'à clôture/annulation.
+        if (dirOpen === dirNew || dirOpen !== dirNew) {
+          conflicts.push({ s: it.symbol, dir: it.buy ? 'buy' : 'sell', same: true, r: 1, n: 0 });
+        }
         continue;
       }
       let A, R;
