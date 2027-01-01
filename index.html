@@ -78,7 +78,11 @@ select:focus,input:focus{outline:2px solid var(--blue);outline-offset:-1px}
 .trade .acts{margin-top:6px}
 .empty{text-align:center;color:var(--dim);padding:14px;font-size:13px}
 .chart{height:200px;background:var(--card2);border-radius:8px;position:relative;margin:6px 0}
-.chart canvas{width:100%;height:100%;display:block}
+.chart canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.smc-chart-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.smc-chart-tools label{display:inline-flex;align-items:center;gap:4px;color:var(--dim);font-size:12px}
+.smc-chart-tools select,.smc-chart-tools button{min-height:34px;padding:5px 9px}
+.smc-chart-tools button.active{border-color:var(--blue);color:var(--blue)}
 .tbl{width:100%;border-collapse:collapse;font-size:12px}
 .tbl th,.tbl td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 .tbl th{font-size:10px;text-transform:uppercase;color:var(--dim);background:var(--card2)}
@@ -252,8 +256,23 @@ details.hint-fold>summary{cursor:pointer;color:var(--dim);font-size:12px;user-se
     </div>
     <div class="card"><h2>Graphique SMC</h2>
       <p class="hint" id="smc-chart-meta" style="margin-bottom:6px"></p>
+      <div class="smc-chart-tools" aria-label="Outils du graphique">
+        <label>Unité <select id="smc-chart-timeframe" aria-label="Unité de temps du graphique">
+          <option value="M1">1m</option><option value="M5">5m</option><option value="M15">15m</option>
+          <option value="M30">30m</option><option value="H1">1h</option><option value="H4">4h</option><option value="D1">1D</option>
+        </select></label>
+        <button type="button" class="btn" data-chart-action="zoom-in" aria-label="Zoom avant">＋</button>
+        <button type="button" class="btn" data-chart-action="zoom-out" aria-label="Zoom arrière">－</button>
+        <button type="button" class="btn" data-chart-action="fit">Ajuster</button>
+        <label>Dessin <select id="smc-chart-tool" aria-label="Outil de dessin">
+          <option value="cursor">Curseur</option><option value="line">Ligne</option>
+          <option value="zone">Zone</option><option value="fib">Fibonacci</option>
+        </select></label>
+        <button type="button" class="btn" data-chart-action="undo">Annuler dessin</button>
+        <button type="button" class="btn" data-chart-action="clear">Effacer dessins</button>
+      </div>
       <div class="chart" style="height:320px"><canvas id="smc-analysis-chart" aria-label="Graphique en chandeliers avec concepts SMC"></canvas></div>
-      <p class="hint">Prix et bougie en cours actualisés depuis la source de marché choisie. Les concepts SMC et niveaux restent ceux de la dernière analyse sur bougies clôturées.</p>
+      <p class="hint">Molette : zoom · glisser : déplacer ou tracer · survol : OHLC. Les dessins sont sauvegardés sur cet appareil.</p>
     </div>
     <div class="card"><h2>Tableau des concepts SMC détectés</h2>
       <div class="scroll"><table class="tbl"><thead><tr><th>Timeframe</th><th>Concept</th><th>Nom affiché</th><th>Détail / niveau</th></tr></thead>
@@ -603,8 +622,8 @@ const DERIV_MAP={
  'Volatility 10 Index':'R_10','Volatility 25 Index':'R_25','Volatility 50 Index':'R_50','Volatility 75 Index':'R_75','Volatility 100 Index':'R_100','Volatility 10 (1s) Index':'1HZ10V','Volatility 25 (1s) Index':'1HZ25V','Volatility 50 (1s) Index':'1HZ50V','Volatility 75 (1s) Index':'1HZ75V','Volatility 100 (1s) Index':'1HZ100V',
  'Boom 300 Index':'BOOM300N','Boom 500 Index':'BOOM500','Boom 600 Index':'BOOM600','Boom 900 Index':'BOOM900','Boom 1000 Index':'BOOM1000','Crash 300 Index':'CRASH300N','Crash 500 Index':'CRASH500','Crash 600 Index':'CRASH600','Crash 900 Index':'CRASH900','Crash 1000 Index':'CRASH1000','Step Index':'stpRNG','Step 200 Index':'stpRNG2','Step 300 Index':'stpRNG3','Step 400 Index':'stpRNG4','Step 500 Index':'stpRNG5','Jump 10 Index':'JD10','Jump 25 Index':'JD25','Jump 50 Index':'JD50','Jump 75 Index':'JD75','Jump 100 Index':'JD100','Range Break 100 Index':'RB100','Range Break 200 Index':'RB200'
 };
-const TF_TD={H4:'4h',H1:'1h',M15:'15min',M5:'5min',D1:'1day'};
-const TF_SEC={M5:300,M15:900,H1:3600,H4:14400,D1:86400};
+const TF_TD={M1:'1min',M5:'5min',M15:'15min',M30:'30min',H1:'1h',H4:'4h',D1:'1day'};
+const TF_SEC={M1:60,M5:300,M15:900,M30:1800,H1:3600,H4:14400,D1:86400};
 const MAX_RR=5;
 
 /* ═══════════════ UTILS ═══════════════ */
@@ -968,6 +987,7 @@ const usesWelltradeSrc=()=>anSource()==='welltrade'||anSource()==='both'||anSour
 const analysisSymbol=()=>{const v=(($('an-wt-symbol')||{}).value||'').trim();return usesWelltradeSrc()&&v?v:$('symbol').value;};
 window.LOCAL_SRC_GROUPS=()=>anGroups();
 const candlesFrom=(src,s,tf,n)=>src==='deriv'?derivCandles(s,tf,n):(src==='welltrade'?wtCandles(s,tf,n):tdCandles(s,tf,n));
+window.loadChartCandles=(symbol,tf,source)=>candlesFrom(source||routeSource(symbol),symbol,tf,200);
 const getCandles=(s,tf,n)=>candlesFrom(routeSource(s),s,tf,n);
 window.getCandles=getCandles; /* const ≠ propriété window : exposition requise pour smc-cascade, smc-mtf-bg, smc-dataset */
 const getPrice=s=>{const src=routeSource(s);return src==='deriv'?derivPrice(s):(src==='welltrade'?wtPrice(s):tdPrice(s));};
@@ -1266,7 +1286,8 @@ function renderReport(res,syn,lv,price,sym,market){
  $('l-en').textContent=fmt(lv.en);$('l-sl').textContent=fmt(lv.sl);$('l-tp').textContent=fmt(lv.tp);$('l-rr').textContent=lv.rr;
  renderLadder(lv);
  if(window.SMC_CHART){
-  window.SMC_CHART.render({res,syn,levels:lv,price,symbol:sym});
+  window.SMC_CHART.render({res,syn,levels:lv,price,symbol:sym,
+   marketSource:market&&market.marketSource,marketSymbol:market&&market.marketSymbol});
   if(market)startChartMarket(market.marketSource,market.marketSymbol);
  }
  const sc=[];
@@ -2092,7 +2113,7 @@ function paintCfgFolds(){
    embarquée. Nouvelle version : rechargement immédiat si l'écran est
    inactif ou masqué, sinon toast + rechargement dès que l'utilisateur
    quitte l'app. Garde-fou : un seul rechargement par version et session. */
-const APP_SW_CACHE='v35';
+const APP_SW_CACHE='v36';
 let smcLastAct=Date.now();
 ['pointerdown','keydown','touchstart'].forEach(t=>{
  try{document.addEventListener(t,()=>{smcLastAct=Date.now();},{passive:true,capture:true});}catch(e){}

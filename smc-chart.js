@@ -4,11 +4,25 @@
   const W = typeof window !== 'undefined' ? window : globalThis;
   if (W.SMC_CHART) return;
 
-  const MAX_BARS = 100;
+  const MAX_BARS = 200;
+  const DEFAULT_BARS = 100;
   const TF_SECONDS = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400 };
   let last = null;
   let marketStatus = '';
   let resizeTimer = null;
+  let viewCount = DEFAULT_BARS;
+  let viewEnd = null;
+  let chartTf = '';
+  let tool = 'cursor';
+  let drag = null;
+  let crosshair = null;
+  let draft = null;
+  let annotations = [];
+  let annotationKey = '';
+  let frame = null;
+  let timeframeLoader = null;
+  let timeframeRequest = 0;
+  let controlsBound = false;
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
@@ -76,6 +90,179 @@
     target.innerHTML = rows.map((row) => '<tr>' + row.map((cell) => '<td>' + esc(cell) + '</td>').join('') + '</tr>').join('');
   }
 
+  function saveAnnotations() {
+    if (!annotationKey) return;
+    try { if (W.localStorage) W.localStorage.setItem(annotationKey, JSON.stringify(annotations)); }
+    catch (error) { console.warn('Impossible de sauvegarder les dessins du graphique :', error); }
+  }
+
+  function loadAnnotations(symbol, timeframe) {
+    annotationKey = 'smc_chart_drawings_v1:' + encodeURIComponent(symbol || '') + ':' + timeframe;
+    try {
+      const saved = W.localStorage && W.localStorage.getItem(annotationKey);
+      const parsed = saved ? JSON.parse(saved) : [];
+      annotations = Array.isArray(parsed) ? parsed.filter((a) => a && a.timeframe === timeframe
+        && ['line', 'zone', 'fib'].includes(a.type) && a.a && a.b
+        && num(a.a.time) != null && num(a.a.price) != null && num(a.b.time) != null && num(a.b.price) != null) : [];
+    } catch (error) {
+      annotations = [];
+      console.warn('Impossible de charger les dessins du graphique :', error);
+    }
+  }
+
+  function chartEntry() {
+    if (!last) return null;
+    return last.chartSeries || (last.res && last.res[chartTf]) || null;
+  }
+
+  function chartCandles() {
+    return candlesFor(chartEntry());
+  }
+
+  function redraw() {
+    if (!last) return;
+    const entry = chartEntry();
+    const canvas = W.document && W.document.getElementById('smc-analysis-chart');
+    const levels = chartTf === last.entryTf ? last.levels : null;
+    draw(canvas, chartCandles(), entry, levels, last.price, chartTf);
+  }
+
+  async function selectTimeframe(timeframe) {
+    if (!last || !TF_SECONDS[timeframe] || timeframe === chartTf) return;
+    const previous = chartTf;
+    if (last.res[timeframe]) {
+      timeframeRequest++;
+      chartTf = timeframe;
+      viewEnd = null;
+      viewCount = DEFAULT_BARS;
+      loadAnnotations(last.chartSymbol || last.symbol, chartTf);
+      last.chartSeries = last.res[timeframe];
+      redraw();
+      return;
+    }
+    const loader = timeframeLoader || (typeof W.loadChartCandles === 'function'
+      ? (tf, state) => W.loadChartCandles(state.chartSymbol || state.symbol, tf, state.marketSource) : null);
+    if (!loader) return;
+    const request = ++timeframeRequest;
+    const meta = W.document && W.document.getElementById('smc-chart-meta');
+    if (meta) meta.textContent = (last.symbol || '—') + ' · ' + timeframe + ' · Chargement…';
+    try {
+      const analysis = last;
+      const series = await loader(timeframe, analysis);
+      if (last !== analysis || request !== timeframeRequest) return;
+      if (!Array.isArray(series) || !series.length) throw new Error('Données du timeframe indisponibles');
+      const closed = series.slice(0, -1);
+      const tfAnalysis = typeof W.analyzeTF === 'function' ? W.analyzeTF(closed) : null;
+      chartTf = timeframe;
+      viewEnd = null;
+      viewCount = DEFAULT_BARS;
+      loadAnnotations(last.chartSymbol || last.symbol, chartTf);
+      last.chartSeries = Object.assign(tfAnalysis || {}, { _c: closed, _liveCandle: series[series.length - 1] || null });
+      redraw();
+    } catch (error) {
+      console.warn('Chargement timeframe ' + timeframe + ' :', error);
+      if (last && last === analysis && request === timeframeRequest) {
+        chartTf = previous;
+        const selector = W.document && W.document.getElementById('smc-chart-timeframe');
+        if (selector) selector.value = previous;
+      }
+      if (meta && last === analysis && request === timeframeRequest) meta.textContent = (last.symbol || '—') + ' · ' + timeframe + ' · Données indisponibles';
+    }
+  }
+
+  function pointFromEvent(event) {
+    if (!frame || !frame.canvas) return null;
+    const rect = frame.canvas.getBoundingClientRect();
+    const px = event.clientX - rect.left, py = event.clientY - rect.top;
+    const { margin, plotW, plotH, step, start, end, candles, min, max } = frame;
+    if (px < margin.left || px > margin.left + plotW || py < margin.top || py > margin.top + plotH) return null;
+    const index = Math.max(start, Math.min(end, start + Math.floor((px - margin.left) / step)));
+    const c = candles[index];
+    if (!c || !Number.isFinite(+c.time)) return null;
+    return { x: px, y: py, index, time: +c.time, price: max - (py - margin.top) / plotH * (max - min) };
+  }
+
+  function bindControls() {
+    if (controlsBound || !W.document) return;
+    const canvas = W.document.getElementById('smc-analysis-chart');
+    const toolbar = typeof W.document.querySelector === 'function'
+      ? W.document.querySelector('.smc-chart-tools') : null;
+    if (!canvas || !toolbar || typeof canvas.addEventListener !== 'function') return;
+    controlsBound = true;
+    const timeframe = W.document.getElementById('smc-chart-timeframe');
+    const toolSelect = W.document.getElementById('smc-chart-tool');
+    if (timeframe) timeframe.addEventListener('change', () => selectTimeframe(timeframe.value));
+    if (toolSelect) toolSelect.addEventListener('change', () => { tool = toolSelect.value; });
+    toolbar.addEventListener('click', (event) => {
+      const button = event.target && event.target.closest ? event.target.closest('[data-chart-action]') : null;
+      if (!button) return;
+      const action = button.dataset.chartAction;
+      if (action === 'zoom-in') zoom(0.8);
+      else if (action === 'zoom-out') zoom(1.25);
+      else if (action === 'fit') { viewCount = Math.min(MAX_BARS, chartCandles().length); viewEnd = null; redraw(); }
+      else if (action === 'undo') { annotations.pop(); saveAnnotations(); redraw(); }
+      else if (action === 'clear') { annotations = []; saveAnnotations(); redraw(); }
+    });
+    canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      zoom(event.deltaY < 0 ? 0.8 : 1.25, event);
+    }, { passive: false });
+    canvas.addEventListener('pointerdown', (event) => {
+      const point = pointFromEvent(event);
+      if (!point) return;
+      if (tool === 'cursor') drag = { x: point.x, end: viewEnd == null ? frame.end : viewEnd };
+      else {
+        draft = { type: tool, timeframe: chartTf, a: { time: point.time, price: point.price },
+          b: { time: point.time, price: point.price }, color: '#6ea8fe' };
+        drag = { drawing: true };
+      }
+      if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      if (!frame) return;
+      const point = pointFromEvent(event);
+      if (drag && drag.drawing && point && draft) {
+        draft.b = { time: point.time, price: point.price };
+      } else if (drag && !drag.drawing && point) {
+        const shift = Math.round((drag.x - point.x) / frame.step);
+        viewEnd = Math.max(viewCount - 1, Math.min(frame.candles.length - 1, drag.end + shift));
+      } else {
+        crosshair = point ? { x: point.x, y: point.y } : null;
+      }
+      redraw();
+    });
+    const finish = (event) => {
+      if (!drag) return;
+      if (drag.drawing && draft) {
+        const point = pointFromEvent(event);
+        if (point) draft.b = { time: point.time, price: point.price };
+        if (draft.a.time !== draft.b.time || draft.a.price !== draft.b.price) {
+          annotations.push(draft);
+          saveAnnotations();
+        }
+        draft = null;
+      }
+      drag = null;
+      redraw();
+    };
+    canvas.addEventListener('pointerup', finish);
+    canvas.addEventListener('pointercancel', finish);
+    canvas.addEventListener('pointerleave', () => { if (!drag) { crosshair = null; redraw(); } });
+  }
+
+  function zoom(factor, event) {
+    const candles = chartCandles();
+    if (!candles.length) return;
+    const oldCount = Math.max(2, Math.min(candles.length, viewCount));
+    const oldEnd = viewEnd == null ? candles.length - 1 : viewEnd;
+    const point = event && pointFromEvent(event);
+    const ratio = point && frame ? (point.index - (oldEnd - oldCount + 1)) / oldCount : 1;
+    const anchor = point ? point.index : oldEnd;
+    viewCount = Math.max(10, Math.min(candles.length, Math.round(oldCount * factor)));
+    viewEnd = Math.max(viewCount - 1, Math.min(candles.length - 1, Math.round(anchor + (viewCount - 1) * (1 - ratio))));
+    redraw();
+  }
+
   function candlesFor(entry) {
     const candles = entry && Array.isArray(entry._c) ? entry._c : [];
     const out = candles.filter((c) => c && [c.open, c.high, c.low, c.close].every((v) => num(v) != null)
@@ -86,7 +273,7 @@
     return out.slice(-MAX_BARS);
   }
 
-  function draw(canvas, candles, entry, levels, currentPrice) {
+  function draw(canvas, candles, entry, levels, currentPrice, timeframe) {
     if (!canvas || !candles.length || typeof canvas.getContext !== 'function') return;
     const rect = canvas.getBoundingClientRect();
     const width = rect.width, height = rect.height;
@@ -106,16 +293,20 @@
     const margin = { top: 18, right: 70, bottom: 28, left: 8 };
     const plotW = Math.max(1, width - margin.left - margin.right);
     const plotH = Math.max(1, height - margin.top - margin.bottom);
+    const end = viewEnd == null ? candles.length - 1 : Math.max(0, Math.min(candles.length - 1, viewEnd));
+    const start = Math.max(0, end - viewCount + 1);
+    const visible = candles.slice(start, end + 1);
     const pd = entry && entry.pd || {};
-    const values = candles.flatMap((c) => [+c.high, +c.low]);
+    const values = visible.flatMap((c) => [+c.high, +c.low]);
     if (num(pd.high) != null) values.push(+pd.high);
     if (num(pd.low) != null) values.push(+pd.low);
     const rangeMin = Math.min(...values), rangeMax = Math.max(...values);
     const pad = (rangeMax - rangeMin) * 0.05 || Math.abs(rangeMax) * 0.001 || 1;
     const min = rangeMin - pad, max = rangeMax + pad, span = max - min;
     const y = (v) => margin.top + (max - v) / span * plotH;
-    const step = plotW / candles.length;
-    const x = (i) => margin.left + step * (i + 0.5);
+    const step = plotW / Math.max(visible.length, 1);
+    const x = (i) => margin.left + step * (i - start + 0.5);
+    frame = { canvas, candles, visible, start, end, min, max, margin, plotW, plotH, step, width, height, timeframe };
 
     g.fillStyle = colors.pd;
     if (num(pd.eq) != null && num(pd.low) != null && num(pd.high) != null) {
@@ -149,7 +340,8 @@
     band(entry && entry.fvgs, colors.fvg, 'FVG', margin.left + plotW * 0.78);
 
     const bodyW = Math.max(1, Math.min(12, step * 0.68));
-    candles.forEach((c, i) => {
+    visible.forEach((c, relativeIndex) => {
+      const i = start + relativeIndex;
       const up = +c.close >= +c.open;
       const col = up ? colors.bull : colors.bear;
       const cx = x(i), yo = y(+c.open), yc = y(+c.close);
@@ -195,45 +387,118 @@
       g.fillText(item.label, textX, item.labelY);
     }
 
+    const candleIndex = (time) => {
+      let best = -1, delta = Infinity;
+      for (let i = start; i <= end; i++) {
+        const d = Math.abs(+candles[i].time - +time);
+        if (d < delta) { delta = d; best = i; }
+      }
+      return best;
+    };
+    const visibleAnnotation = (a) => a.timeframe === timeframe;
+    const point = (anchor) => {
+      const index = candleIndex(anchor.time);
+      return index < start || index > end ? null : { x: x(index), y: y(anchor.price) };
+    };
+    const drawAnnotation = (a, dashed) => {
+      if (!visibleAnnotation(a)) return;
+      const p1 = point(a.a), p2 = point(a.b);
+      if (!p1 || !p2) return;
+      g.strokeStyle = a.color || colors.entry;
+      g.fillStyle = a.fill || 'rgba(110,168,254,.12)';
+      g.lineWidth = 1.5;
+      g.setLineDash(dashed ? [4, 3] : []);
+      if (a.type === 'zone') {
+        g.fillRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y),
+          Math.max(1, Math.abs(p2.x - p1.x)), Math.max(1, Math.abs(p2.y - p1.y)));
+        g.strokeRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y),
+          Math.max(1, Math.abs(p2.x - p1.x)), Math.max(1, Math.abs(p2.y - p1.y)));
+      } else if (a.type === 'fib') {
+        const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+        for (const level of levels) {
+          const py = y(+a.a.price + (+a.b.price - +a.a.price) * level);
+          g.beginPath(); g.moveTo(Math.min(p1.x, p2.x), py); g.lineTo(margin.left + plotW, py); g.stroke();
+          g.setLineDash([]);
+          g.font = '10px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+          g.fillText((level * 100).toFixed(1) + '% ' + price(+a.a.price + (+a.b.price - +a.a.price) * level),
+            Math.min(p1.x, p2.x) + 3, py - 2);
+          g.setLineDash(dashed ? [4, 3] : []);
+        }
+      } else {
+        g.beginPath(); g.moveTo(p1.x, p1.y); g.lineTo(p2.x, p2.y); g.stroke();
+      }
+      g.setLineDash([]);
+    };
+    annotations.forEach((a) => drawAnnotation(a, false));
+    if (draft) drawAnnotation(draft, true);
+
     const events = entry && entry.st && Array.isArray(entry.st.events) ? entry.st.events.slice(-4) : [];
     for (const ev of events) {
-      const idx = Number(ev.index) - Math.max(0, (entry._c || []).length - candles.length);
-      if (!Number.isFinite(idx) || idx < 0 || idx >= candles.length || num(ev.price) == null || ev.price < min || ev.price > max) continue;
+      const idx = Number(ev.index) - Math.max(0, (entry._c || []).length - visible.length) + start;
+      if (!Number.isFinite(idx) || idx < start || idx > end || num(ev.price) == null || ev.price < min || ev.price > max) continue;
       g.fillStyle = ev.dir === 'bull' ? colors.bull : colors.bear;
       g.textAlign = 'center'; g.textBaseline = 'bottom';
       g.fillText(ev.type, x(idx), y(ev.price) - 4);
     }
 
+    if (crosshair && crosshair.x >= margin.left && crosshair.x <= margin.left + plotW
+      && crosshair.y >= margin.top && crosshair.y <= margin.top + plotH) {
+      g.strokeStyle = colors.text; g.lineWidth = 1; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(crosshair.x, margin.top); g.lineTo(crosshair.x, margin.top + plotH);
+      g.moveTo(margin.left, crosshair.y); g.lineTo(margin.left + plotW, crosshair.y); g.stroke(); g.setLineDash([]);
+      const index = Math.max(start, Math.min(end, start + Math.floor((crosshair.x - margin.left) / step)));
+      const candle = candles[index];
+      if (candle) {
+        g.fillStyle = colors.text; g.textAlign = 'left'; g.textBaseline = 'top'; g.font = '10px sans-serif';
+        g.fillText('O ' + price(candle.open) + '  H ' + price(candle.high) + '  L ' + price(candle.low) + '  C ' + price(candle.close),
+          margin.left + 4, margin.top + 3);
+      }
+    }
+
     g.fillStyle = colors.text; g.textAlign = 'center'; g.textBaseline = 'top';
     [0.05, 0.5, 0.95].forEach((p) => {
-      const c = candles[Math.min(candles.length - 1, Math.floor((candles.length - 1) * p))];
+      const c = visible[Math.min(visible.length - 1, Math.floor((visible.length - 1) * p))];
       const date = c.time ? new Date(+c.time * 1000) : null;
       g.fillText(date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : '', margin.left + plotW * p, height - margin.bottom + 7);
     });
   }
 
   function render(data) {
+    const newAnalysis = !last || last.res !== data.res || last.symbol !== data.symbol;
     last = data;
+    last.chartSymbol = data.marketSymbol || data.symbol;
     const res = data.res || {};
     const tfs = Object.keys(res);
     const entryTf = tfs[tfs.length - 1] || '—';
-    const entry = res[entryTf];
-    const rows = conceptRows(res, data.levels);
+    last.entryTf = entryTf;
+    if (newAnalysis) {
+      timeframeRequest++;
+      chartTf = entryTf;
+      last.chartSeries = res[entryTf] || null;
+      viewCount = DEFAULT_BARS;
+      viewEnd = null;
+      draft = null;
+      if (chartTf !== '—') loadAnnotations(last.chartSymbol, chartTf);
+    }
+    if (!last.chartSeries) last.chartSeries = res[chartTf] || null;
+    const rows = newAnalysis ? conceptRows(res, data.levels) : null;
     const tbody = W.document && W.document.getElementById('smc-concept-rows');
-    renderConcepts(rows, tbody);
+    if (rows) renderConcepts(rows, tbody);
     const meta = W.document && W.document.getElementById('smc-chart-meta');
-    if (meta) meta.textContent = (data.symbol || '—') + ' · ' + entryTf + ' · ' + candlesFor(entry).length + ' bougies · ' + (data.syn && data.syn.signal || '—') + (marketStatus ? ' · ' + marketStatus : '');
-    draw(W.document && W.document.getElementById('smc-analysis-chart'), candlesFor(entry), entry, data.levels, data.price);
-    return rows;
+    if (meta) meta.textContent = (data.symbol || '—') + ' · ' + chartTf + ' · ' + candlesFor(chartEntry()).length + ' bougies · ' + (data.syn && data.syn.signal || '—') + (marketStatus ? ' · ' + marketStatus : '');
+    const timeframe = W.document && W.document.getElementById('smc-chart-timeframe');
+    if (timeframe && timeframe.value !== chartTf) timeframe.value = chartTf;
+    bindControls();
+    redraw();
+    if (newAnalysis && chartTf !== entryTf) selectTimeframe(chartTf);
+    return rows || [];
   }
 
   function updateMarketPrice(value, timestamp) {
     const priceValue = num(value);
     if (priceValue == null || !last) return false;
-    const tfs = Object.keys(last.res || {});
-    const tf = tfs[tfs.length - 1];
-    const seconds = TF_SECONDS[tf];
-    const entry = last.res[tf];
+    const seconds = TF_SECONDS[chartTf];
+    const entry = chartEntry();
     if (!entry || !seconds) return false;
 
     let epoch = num(timestamp);
@@ -243,7 +508,7 @@
     let candle = entry._liveCandle;
     if (!candle || +candle.time < barTime) {
       const closed = entry._c || [];
-      const previous = closed[closed.length - 1];
+      const previous = candle || closed[closed.length - 1];
       const open = previous ? +previous.close : priceValue;
       candle = { time: barTime, open, high: Math.max(open, priceValue),
         low: Math.min(open, priceValue), close: priceValue };
@@ -265,6 +530,10 @@
     if (last) render(last);
   }
 
+  function setTimeframeLoader(loader) {
+    timeframeLoader = typeof loader === 'function' ? loader : null;
+  }
+
   if (W.addEventListener) {
     W.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
@@ -272,5 +541,8 @@
     });
   }
 
-  W.SMC_CHART = { MAX_BARS, conceptRows, renderConcepts, draw, render, updateMarketPrice, setMarketStatus };
+  W.SMC_CHART = {
+    MAX_BARS, conceptRows, renderConcepts, draw, render, updateMarketPrice, setMarketStatus,
+    setTimeframeLoader, selectTimeframe, zoom,
+  };
 })();
