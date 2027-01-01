@@ -215,3 +215,54 @@ test('wheel zooms the plot and drawing tools persist annotations by symbol and t
   assert.ok(canvasCalls.some((call) => call[0] === 'fillText' && String(call[1]).includes('61.8%')),
     'Fibonacci retracement levels are drawn');
 });
+
+test('zoom controls and touch pinch change the number of visible candles', () => {
+  const handlers = {};
+  const toolbarHandlers = {};
+  const canvasCalls = [];
+  const ctx2d = new Proxy({}, {
+    get(_target, key) {
+      if (key === 'measureText') return () => ({ width: 12 });
+      return (...args) => canvasCalls.push([key, ...args]);
+    },
+    set() { return true; },
+  });
+  const canvas = {
+    addEventListener: (name, fn) => { handlers[name] = fn; },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 320 }),
+    getContext: () => ctx2d, setPointerCapture() {},
+  };
+  const toolbar = { addEventListener: (name, fn) => { toolbarHandlers[name] = fn; } };
+  const timeframe = { value: '', addEventListener() {} };
+  const toolSelect = { value: 'cursor', addEventListener() {} };
+  const document = {
+    body: { classList: { contains: () => true } },
+    getElementById: (id) => ({
+      'smc-analysis-chart': canvas, 'smc-chart-timeframe': timeframe,
+      'smc-chart-tool': toolSelect,
+    }[id] || null),
+    querySelector: () => toolbar,
+  };
+  const chart = loadChart({ document, window: { document } });
+  const candles = Array.from({ length: 40 }, (_, i) => ({
+    time: 1700000000 + i * 300, open: 100 + i, high: 103 + i, low: 98 + i, close: 101 + i,
+  }));
+  chart.render({ res: { M5: { _c: candles, st: { events: [] } } }, levels: {}, price: 140, symbol: 'EUR/USD' });
+  const visibleBodies = () => canvasCalls.filter((call) => call[0] === 'fillRect'
+    && call[1] >= 8 && call[1] < 430 && call[3] > 0 && call[3] <= 12).length;
+
+  assert.equal(visibleBodies(), 40);
+  canvasCalls.length = 0;
+  toolbarHandlers.click({
+    target: { closest: () => ({ dataset: { chartAction: 'zoom-in' } }) },
+  });
+  assert.equal(visibleBodies(), 32, 'zoom-in button narrows the visible candle range');
+  canvasCalls.length = 0;
+
+  handlers.pointerdown({ clientX: 100, clientY: 120, pointerId: 1, pointerType: 'touch' });
+  handlers.pointerdown({ clientX: 300, clientY: 120, pointerId: 2, pointerType: 'touch' });
+  handlers.pointermove({ clientX: 400, clientY: 120, pointerId: 2, pointerType: 'touch' });
+  assert.equal(visibleBodies(), 21, 'spreading two fingers zooms in');
+  handlers.pointerup({ clientX: 400, clientY: 120, pointerId: 2 });
+  handlers.pointerup({ clientX: 100, clientY: 120, pointerId: 1 });
+});

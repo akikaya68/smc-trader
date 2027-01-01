@@ -15,6 +15,8 @@
   let chartTf = '';
   let tool = 'cursor';
   let drag = null;
+  const pointers = new Map();
+  let pinch = null;
   let crosshair = null;
   let draft = null;
   let annotations = [];
@@ -220,6 +222,28 @@
       zoom(event.deltaY < 0 ? 0.8 : 1.25, event);
     }, { passive: false });
     canvas.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'touch') {
+        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (pointers.size === 2) {
+          const [first, second] = [...pointers.values()];
+          const centerX = (first.x + second.x) / 2;
+          const centerY = (first.y + second.y) / 2;
+          const candles = chartCandles();
+          const oldCount = Math.max(2, Math.min(candles.length, viewCount));
+          const oldEnd = viewEnd == null ? candles.length - 1 : viewEnd;
+          const anchorPoint = pointFromEvent({ clientX: centerX, clientY: centerY });
+          pinch = {
+            distance: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)),
+            count: oldCount,
+            anchor: anchorPoint ? anchorPoint.index : oldEnd,
+            ratio: anchorPoint && frame
+              ? (anchorPoint.index - (oldEnd - oldCount + 1)) / oldCount : 1,
+          };
+          drag = null;
+          draft = null;
+        }
+      }
+      if (pinch) return;
       const point = pointFromEvent(event);
       if (!point) return;
       if (tool === 'cursor') drag = { x: point.x, end: viewEnd == null ? frame.end : viewEnd };
@@ -232,6 +256,17 @@
     });
     canvas.addEventListener('pointermove', (event) => {
       if (!frame) return;
+      if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pinch && pointers.size >= 2) {
+        const [first, second] = [...pointers.values()];
+        const distance = Math.max(1, Math.hypot(first.x - second.x, first.y - second.y));
+        const candles = chartCandles();
+        viewCount = Math.min(candles.length, Math.max(10, Math.round(pinch.count * pinch.distance / distance)));
+        viewEnd = Math.max(viewCount - 1, Math.min(candles.length - 1,
+          Math.round(pinch.anchor + (viewCount - 1) * (1 - pinch.ratio))));
+        redraw();
+        return;
+      }
       const point = pointFromEvent(event);
       if (drag && drag.drawing && point && draft) {
         draft.b = { time: point.time, price: point.price };
@@ -244,6 +279,15 @@
       redraw();
     });
     const finish = (event) => {
+      if (pointers.has(event.pointerId)) pointers.delete(event.pointerId);
+      if (pinch) {
+        if (pointers.size < 2) {
+          pinch = null;
+          drag = null;
+          redraw();
+        }
+        return;
+      }
       if (!drag) return;
       if (drag.drawing && draft) {
         const point = pointFromEvent(event);
@@ -270,7 +314,7 @@
     const point = event && pointFromEvent(event);
     const ratio = point && frame ? (point.index - (oldEnd - oldCount + 1)) / oldCount : 1;
     const anchor = point ? point.index : oldEnd;
-    viewCount = Math.max(10, Math.min(candles.length, Math.round(oldCount * factor)));
+    viewCount = Math.min(candles.length, Math.max(10, Math.round(oldCount * factor)));
     viewEnd = Math.max(viewCount - 1, Math.min(candles.length - 1, Math.round(anchor + (viewCount - 1) * (1 - ratio))));
     redraw();
   }
